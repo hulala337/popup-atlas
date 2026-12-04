@@ -1,0 +1,351 @@
+import * as THREE from 'three';
+
+function hash2(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+export function createPaperTextures() {
+  // 1. Fine-grain 300gsm cold-press watercolor paper fiber texture (bright, clean, airy)
+  const size = 512;
+  const fiberCanvas = document.createElement('canvas');
+  fiberCanvas.width = size;
+  fiberCanvas.height = size;
+  const ctx = fiberCanvas.getContext('2d');
+
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  for (let y = 0; y < size; y++) {
+    const laidLine = Math.sin((y / size) * Math.PI * 120) * 3.5;
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const n1 = hash2(x * 0.6, y * 0.6) * 12;
+      const n2 = hash2(Math.floor(x * 0.15), Math.floor(y * 0.15)) * 9;
+      const fleck = hash2(x * 1.3, y * 1.7) > 0.997 ? -14 : 0;
+      const v = Math.max(222, Math.min(255, 244 + laidLine * 0.5 + (n1 + n2) * 0.45 - 6 + fleck));
+      data[idx] = v;
+      data[idx + 1] = Math.max(220, v - 1);
+      data[idx + 2] = Math.max(216, v - 3);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const paperFiberMap = new THREE.CanvasTexture(fiberCanvas);
+  paperFiberMap.wrapS = paperFiberMap.wrapT = THREE.RepeatWrapping;
+  paperFiberMap.repeat.set(10, 10);
+  paperFiberMap.colorSpace = THREE.SRGBColorSpace;
+
+  const paperBumpMap = new THREE.CanvasTexture(fiberCanvas);
+  paperBumpMap.wrapS = paperBumpMap.wrapT = THREE.RepeatWrapping;
+  paperBumpMap.repeat.set(10, 10);
+
+  // 2. Crisp Sunlit Ivory Atlas Page Texture (delicate botanical-cartographic lines, zero muddy brown stains)
+  const pageW = 1024, pageH = 1024;
+  const pageCanvas = document.createElement('canvas');
+  pageCanvas.width = pageW;
+  pageCanvas.height = pageH;
+  const pctx = pageCanvas.getContext('2d');
+
+  pctx.fillStyle = '#fcf8ef';
+  pctx.fillRect(0, 0, pageW, pageH);
+
+  pctx.globalAlpha = 0.18;
+  for (let gx = 0; gx < pageW; gx += 256) {
+    for (let gy = 0; gy < pageH; gy += 256) {
+      pctx.drawImage(fiberCanvas, gx, gy, 256, 256);
+    }
+  }
+  pctx.globalAlpha = 1.0;
+
+  // Very gentle, clean book-gutter fold shading (no dark sepia muddiness)
+  const spineGrad = pctx.createLinearGradient(0, 0, pageW, 0);
+  spineGrad.addColorStop(0.0, 'rgba(165, 148, 124, 0.12)');
+  spineGrad.addColorStop(0.04, 'rgba(165, 148, 124, 0.0)');
+  spineGrad.addColorStop(0.47, 'rgba(255, 255, 255, 0.0)');
+  spineGrad.addColorStop(0.50, 'rgba(140, 126, 108, 0.16)');
+  spineGrad.addColorStop(0.53, 'rgba(255, 255, 255, 0.0)');
+  spineGrad.addColorStop(0.96, 'rgba(165, 148, 124, 0.0)');
+  spineGrad.addColorStop(1.0, 'rgba(165, 148, 124, 0.12)');
+  pctx.fillStyle = spineGrad;
+  pctx.fillRect(0, 0, pageW, pageH);
+
+  // Delicate sage-grey & warm-sand folio ruled border
+  pctx.strokeStyle = 'rgba(122, 142, 132, 0.30)';
+  const drawFolioBorder = (ox, ow) => {
+    pctx.lineWidth = 1.5;
+    pctx.strokeRect(ox + 26, 28, ow - 52, pageH - 56);
+    pctx.lineWidth = 0.8;
+    pctx.strokeRect(ox + 32, 34, ow - 64, pageH - 68);
+    for (let t = 56; t < pageH - 56; t += 44) {
+      pctx.beginPath();
+      pctx.moveTo(ox + 26, t);
+      pctx.lineTo(ox + 32, t);
+      pctx.moveTo(ox + ow - 32, t);
+      pctx.lineTo(ox + ow - 26, t);
+      pctx.stroke();
+    }
+  };
+  drawFolioBorder(0, pageW * 0.5);
+  drawFolioBorder(pageW * 0.5, pageW * 0.5);
+
+  // Fine cartographic graticule & contour rings
+  pctx.strokeStyle = 'rgba(130, 152, 142, 0.11)';
+  pctx.lineWidth = 0.9;
+  for (let gx = 64; gx < pageW; gx += 88) {
+    pctx.beginPath();
+    pctx.moveTo(gx, 36);
+    pctx.lineTo(gx, pageH - 36);
+    pctx.stroke();
+  }
+  for (let gy = 64; gy < pageH; gy += 88) {
+    pctx.beginPath();
+    pctx.moveTo(36, gy);
+    pctx.lineTo(pageW - 36, gy);
+    pctx.stroke();
+  }
+
+  // Crisp compass roses
+  const drawCompass = (cx, cy, r) => {
+    pctx.save();
+    pctx.translate(cx, cy);
+    pctx.strokeStyle = 'rgba(118, 138, 128, 0.28)';
+    pctx.lineWidth = 1.0;
+    pctx.beginPath();
+    pctx.arc(0, 0, r, 0, Math.PI * 2);
+    pctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+    pctx.stroke();
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      const len = k % 2 === 0 ? r * 1.25 : r * 0.85;
+      pctx.beginPath();
+      pctx.moveTo(0, 0);
+      pctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      pctx.stroke();
+    }
+    pctx.restore();
+  };
+  drawCompass(108, 110, 32);
+  drawCompass(pageW - 108, pageH - 110, 30);
+
+  pctx.strokeStyle = 'rgba(138, 154, 140, 0.13)';
+  for (let c = 0; c < 11; c++) {
+    const cx = 120 + hash2(c, 9.1) * (pageW - 240);
+    const cy = 120 + hash2(c, 4.7) * (pageH - 240);
+    for (let ring = 1; ring <= 4; ring++) {
+      pctx.beginPath();
+      pctx.ellipse(cx, cy, ring * 22, ring * 14, hash2(c, 2.2) * Math.PI, 0, Math.PI * 2);
+      pctx.stroke();
+    }
+  }
+
+  const bookPageMap = new THREE.CanvasTexture(pageCanvas);
+  bookPageMap.colorSpace = THREE.SRGBColorSpace;
+  bookPageMap.anisotropy = 8;
+
+  // 3. Delicate Miniature Cobblestone Path Texture (clean warm travertine-biscuit stones so they read crisply on ivory paper!)
+  const cobCanvas = document.createElement('canvas');
+  cobCanvas.width = 256;
+  cobCanvas.height = 256;
+  const cctx = cobCanvas.getContext('2d');
+  cctx.fillStyle = '#e8dfd0';
+  cctx.fillRect(0, 0, 256, 256);
+
+  // Subtle left & right curbstones
+  cctx.fillStyle = '#d6c9b4';
+  cctx.fillRect(0, 0, 10, 256);
+  cctx.fillRect(246, 0, 10, 256);
+
+  const rows = 10;
+  const rowH = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowH;
+    let x = 10 + (r % 2) * -10;
+    while (x < 246) {
+      const w = Math.min(246 - x, 22 + hash2(x + 3, r * 7) * 14);
+      if (w < 8) break;
+      const h = rowH - 4;
+      const pad = 2.0;
+      const rx = x + pad;
+      const ry = y + pad;
+      const rw = w - pad * 2;
+      const rh = h - pad;
+      const tone = Math.floor(196 + hash2(x * 1.7, r * 3.1) * 24);
+      cctx.fillStyle = `rgb(${tone + 6}, ${tone - 1}, ${tone - 12})`;
+      cctx.strokeStyle = 'rgba(116, 98, 76, 0.58)';
+      cctx.lineWidth = 1.3;
+      cctx.beginPath();
+      cctx.roundRect(rx, ry, rw, rh, 4);
+      cctx.fill();
+      cctx.stroke();
+
+      cctx.strokeStyle = 'rgba(255, 252, 244, 0.68)';
+      cctx.lineWidth = 0.9;
+      cctx.beginPath();
+      cctx.moveTo(rx + 3, ry + 1.5);
+      cctx.lineTo(rx + rw - 3, ry + 1.5);
+      cctx.stroke();
+
+      x += w;
+    }
+  }
+  const cobbleMap = new THREE.CanvasTexture(cobCanvas);
+  cobbleMap.wrapS = cobbleMap.wrapT = THREE.RepeatWrapping;
+  cobbleMap.colorSpace = THREE.SRGBColorSpace;
+  cobbleMap.anisotropy = 8;
+
+  // 4. Sunlit Natural Honey-Oak / Light Ash Craft Table Wood Texture (fresh, warm, Nordic studio feel!)
+  const woodCanvas = document.createElement('canvas');
+  woodCanvas.width = 512;
+  woodCanvas.height = 512;
+  const wctx = woodCanvas.getContext('2d');
+  wctx.fillStyle = '#c8a882';
+  wctx.fillRect(0, 0, 512, 512);
+
+  for (let y = 0; y < 512; y++) {
+    for (let x = 0; x < 512; x += 2) {
+      const plank = Math.floor(y / 128);
+      const grain = Math.sin((x * 0.032) + Math.sin(y * 0.08 + plank * 2.1) * 2.1 + plank * 3.7);
+      const fine = hash2(x, y * 0.25) * 10;
+      const base = 176 + grain * 10 + fine + (plank % 2) * 5;
+      wctx.fillStyle = `rgb(${Math.min(242, Math.floor(base * 1.12))}, ${Math.min(225, Math.floor(base * 0.96))}, ${Math.min(198, Math.floor(base * 0.78))})`;
+      wctx.fillRect(x, y, 2, 1);
+    }
+  }
+  wctx.fillStyle = 'rgba(118, 92, 64, 0.35)';
+  for (let py = 128; py < 512; py += 128) {
+    wctx.fillRect(0, py - 1, 512, 2);
+  }
+  const walnutMap = new THREE.CanvasTexture(woodCanvas);
+  walnutMap.wrapS = walnutMap.wrapT = THREE.RepeatWrapping;
+  walnutMap.repeat.set(7, 7);
+  walnutMap.colorSpace = THREE.SRGBColorSpace;
+
+  // 5. Crisp Subtle Contact Ambient Occlusion Shadow Texture
+  const aoCanvas = document.createElement('canvas');
+  aoCanvas.width = 128;
+  aoCanvas.height = 128;
+  const actx = aoCanvas.getContext('2d');
+  const rad = actx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  rad.addColorStop(0.0, 'rgba(48, 56, 52, 0.38)');
+  rad.addColorStop(0.48, 'rgba(58, 66, 62, 0.16)');
+  rad.addColorStop(1.0, 'rgba(58, 66, 62, 0.0)');
+  actx.fillStyle = rad;
+  actx.fillRect(0, 0, 128, 128);
+  const softShadowMap = new THREE.CanvasTexture(aoCanvas);
+
+  // 6. Subtle Tiny Candle Core Texture (strictly restrained, no oversized halo!)
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 64;
+  glowCanvas.height = 64;
+  const gctx = glowCanvas.getContext('2d');
+  const grad = gctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+  grad.addColorStop(0.0, 'rgba(255, 246, 214, 0.85)');
+  grad.addColorStop(0.35, 'rgba(255, 204, 112, 0.28)');
+  grad.addColorStop(1.0, 'rgba(255, 180, 80, 0.0)');
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, 64, 64);
+  const haloMap = new THREE.CanvasTexture(glowCanvas);
+
+  return {
+    paperFiberMap,
+    paperBumpMap,
+    bookPageMap,
+    cobbleMap,
+    walnutMap,
+    softShadowMap,
+    haloMap
+  };
+}
+
+export function createPaperMaterialLibrary(maps) {
+  const makeCard = (hex, opts = {}) => new THREE.MeshStandardMaterial({
+    color: hex,
+    map: maps.paperFiberMap,
+    bumpMap: maps.paperBumpMap,
+    bumpScale: opts.bumpScale ?? 0.015,
+    roughness: opts.roughness ?? 0.88,
+    metalness: opts.metalness ?? 0.01,
+    side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
+  });
+
+  // Crisp pure milk-white paper core cut edge!
+  const cutEdgeRim = new THREE.MeshStandardMaterial({
+    color: 0xfffdf8,
+    roughness: 0.84,
+    metalness: 0.0
+  });
+
+  const laserScorchedRim = new THREE.MeshStandardMaterial({
+    color: 0x8c6b4f,
+    roughness: 0.9,
+    metalness: 0.0
+  });
+
+  // Warm backlit vellum paper (gentle translucent warmth — NO blinding neon glow!)
+  const glowingVellum = new THREE.MeshStandardMaterial({
+    color: 0xffe8ad,
+    emissive: new THREE.Color(0xffb347),
+    emissiveIntensity: 0.68,
+    roughness: 0.72
+  });
+
+  const unlitVellum = new THREE.MeshStandardMaterial({
+    color: 0xf0e8d8,
+    emissive: new THREE.Color(0x4a3d2c),
+    emissiveIntensity: 0.05,
+    roughness: 0.88
+  });
+
+  return {
+    makeCard,
+    cutEdgeRim,
+    laserScorchedRim,
+    glowingVellum,
+    unlitVellum,
+    // Fresh sunlit birch & honey-kraft architectural cardstock
+    kraftLight: makeCard(0xe2c199, { bumpScale: 0.018 }),
+    kraftMid: makeCard(0xc89d70, { bumpScale: 0.018 }),
+    kraftDark: makeCard(0x8c6544, { bumpScale: 0.02 }),
+    roofTerracotta: makeCard(0xd96b52, { bumpScale: 0.018 }), // Fresh coral-terracotta roof
+    roofSlate: makeCard(0x5e7d91, { bumpScale: 0.018 }),      // Airy slate-cerulean roof
+    ivoryCard: makeCard(0xfcf7ed, { bumpScale: 0.014 }),
+    parchmentWarm: makeCard(0xf2e7d3, { bumpScale: 0.016 }),
+    goldFoil: new THREE.MeshStandardMaterial({
+      color: 0xeac164,
+      roughness: 0.38,
+      metalness: 0.52
+    }),
+    crimsonTab: makeCard(0xd95348, { bumpScale: 0.016 }),
+    // Fresh Botanical Gouache Foliage Palette!
+    pineDeep: makeCard(0x48805c, { bumpScale: 0.018 }),
+    pineMoss: makeCard(0x6da671, { bumpScale: 0.018 }),
+    ginkgoGold: makeCard(0xf2be4e, { bumpScale: 0.018 }),
+    mapleRust: makeCard(0xe67358, { bumpScale: 0.018 }),
+    sakuraPink: makeCard(0xf4b2bd, { bumpScale: 0.018 }),
+    frostSpruce: makeCard(0x69a2ab, { bumpScale: 0.018 }),
+    snowCap: makeCard(0xffffff, { bumpScale: 0.012 }),
+    // Fresh 5-Layer Crystal Mint -> Aquamarine -> Serene Turquoise River Strata!
+    riverStrata: [
+      makeCard(0xd9f0e6, { bumpScale: 0.014 }), // 1. Pastel mint-celadon top lip
+      makeCard(0xb6e3d6, { bumpScale: 0.014 }), // 2. Fresh seafoam paper
+      makeCard(0x8ad2c8, { bumpScale: 0.014 }), // 3. Clear aquamarine cardstock
+      makeCard(0x5fbcb8, { bumpScale: 0.014 }), // 4. Bright robin-turquoise
+      makeCard(0x3fa3a6, { bumpScale: 0.014 })  // 5. Refreshing crystal teal riverbed
+    ],
+    cobblePath: new THREE.MeshStandardMaterial({
+      color: 0xfbf6ec,
+      map: maps.cobbleMap,
+      bumpMap: maps.cobbleMap,
+      bumpScale: 0.022,
+      roughness: 0.87,
+      metalness: 0.01
+    }),
+    contactShadow: new THREE.MeshBasicMaterial({
+      map: maps.softShadowMap,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.52
+    })
+  };
+}

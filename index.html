@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pop-up Atlas — 立体书漫游奇境</title>
+  <style>
+    :root {
+      --ink-dark: #28332f;
+      --ink-muted: #5b6963;
+      --sage-accent: #3f7568;
+      --seal-coral: #d45145;
+      --vellum-glass: rgba(252, 249, 242, 0.80);
+      --vellum-border: rgba(110, 132, 122, 0.22);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #dbe7ec;
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;
+      color: var(--ink-dark);
+    }
+    #canvas-wrap {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      cursor: crosshair;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Fresh, airy frosted-vellum artbook HUD */
+    .hud-top {
+      position: fixed; top: 16px; left: 20px; right: 20px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10;
+      gap: 14px;
+    }
+    .title-group {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 10px 15px;
+      border-radius: 8px;
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 18px rgba(45, 58, 52, 0.06);
+    }
+    .title-main {
+      font-size: 15px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--ink-dark);
+    }
+    .title-sub {
+      font-size: 11.5px; font-weight: 400; letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+    .status-strip {
+      display: flex; align-items: center; gap: 9px; margin-top: 3px; flex-wrap: wrap;
+      font-size: 11px; letter-spacing: 0.05em; color: var(--ink-dark);
+    }
+    .chapter-badge {
+      color: var(--sage-accent);
+      font-weight: 600;
+    }
+    .pill-divider { opacity: 0.32; }
+    .mode-pill {
+      padding: 1.5px 8px;
+      border-radius: 999px;
+      background: rgba(63, 117, 104, 0.12);
+      border: 1px solid rgba(63, 117, 104, 0.30);
+      color: var(--sage-accent);
+      font-size: 10.5px; font-weight: 500;
+    }
+
+    .hud-right {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+      pointer-events: auto;
+    }
+    .hud-actions {
+      display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end;
+      padding: 7px 14px;
+      border-radius: 8px;
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 18px rgba(45, 58, 52, 0.06);
+    }
+    .text-action {
+      background: none; border: none; outline: none; cursor: pointer;
+      color: var(--ink-muted); font-size: 11px; font-family: inherit; font-weight: 500;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      padding: 3px 2px;
+      border-bottom: 1.5px solid transparent;
+      transition: color 0.18s ease, border-color 0.18s ease;
+    }
+    .text-action:hover, .text-action.active {
+      color: var(--ink-dark);
+      border-bottom-color: var(--seal-coral);
+    }
+
+    .chapter-tabs {
+      display: flex; gap: 5px; align-items: center;
+    }
+    .chapter-tab {
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      color: var(--ink-muted);
+      font-size: 10.5px; font-family: inherit; font-weight: 500; letter-spacing: 0.05em;
+      padding: 4px 10px; border-radius: 5px; cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: all 0.18s ease;
+    }
+    .chapter-tab:hover, .chapter-tab.active {
+      background: var(--sage-accent);
+      border-color: var(--sage-accent);
+      color: #ffffff;
+    }
+
+    #ui-prompt {
+      position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%) translateY(8px);
+      padding: 7px 18px; border-radius: 999px;
+      background: rgba(253, 250, 243, 0.92);
+      border: 1px solid rgba(212, 81, 69, 0.45);
+      color: var(--ink-dark); font-size: 12px; font-weight: 500; letter-spacing: 0.05em;
+      box-shadow: 0 6px 22px rgba(40, 51, 47, 0.14);
+      backdrop-filter: blur(8px);
+      opacity: 0; pointer-events: none; z-index: 12;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #ui-prompt.visible {
+      opacity: 1; transform: translateX(-50%) translateY(0);
+    }
+
+    #stamp-toast {
+      position: fixed; top: 88px; left: 50%; transform: translateX(-50%) scale(0.95);
+      padding: 8px 20px; border-radius: 6px;
+      background: rgba(212, 81, 69, 0.94);
+      border: 1px solid rgba(255, 240, 220, 0.7);
+      color: #fffaf3; font-size: 12.5px; font-weight: 500; letter-spacing: 0.09em;
+      box-shadow: 0 8px 24px rgba(120, 42, 34, 0.22);
+      opacity: 0; pointer-events: none; z-index: 15;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #stamp-toast.show {
+      opacity: 1; transform: translateX(-50%) scale(1);
+    }
+
+    .hud-bottom {
+      position: fixed; bottom: 14px; left: 20px; right: 20px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 10; gap: 12px;
+      font-size: 11px; letter-spacing: 0.04em; color: var(--ink-dark);
+    }
+    .bottom-pill {
+      padding: 5px 12px;
+      border-radius: 6px;
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      backdrop-filter: blur(8px);
+    }
+    .telemetry-line {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      color: var(--ink-muted);
+    }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 25;
+      display: none; pointer-events: none;
+      background: rgba(38, 48, 44, 0.36);
+      backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 32px 24px;
+    }
+    .modal-overlay.open { display: flex; pointer-events: auto; }
+
+    .ledger-sheet {
+      max-width: 860px; width: 100%;
+      background: #fcf9f2;
+      border: 1px solid rgba(110, 132, 122, 0.28);
+      border-radius: 10px; padding: 26px 28px;
+      box-shadow: 0 20px 55px rgba(32, 44, 39, 0.22);
+      color: var(--ink-dark);
+    }
+    .ledger-header { margin-bottom: 18px; }
+    .ledger-header h2 { font-size: 16px; font-weight: 600; letter-spacing: 0.08em; color: var(--ink-dark); }
+    .ledger-header p { font-size: 12px; color: var(--ink-muted); margin-top: 5px; letter-spacing: 0.03em; }
+    .ledger-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px;
+    }
+    .wonder-card {
+      padding: 13px; border-radius: 6px;
+      background: rgba(110, 132, 122, 0.05);
+      border: 1px solid rgba(110, 132, 122, 0.16);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .wonder-card.unlocked {
+      background: rgba(63, 117, 104, 0.08);
+      border-color: rgba(63, 117, 104, 0.38);
+    }
+    .wonder-top { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; }
+    .wonder-ch { color: var(--ink-muted); }
+    .wonder-seal {
+      padding: 1.5px 6px; border-radius: 3px; font-size: 10px; letter-spacing: 0.06em;
+      border: 1px solid rgba(110, 132, 122, 0.25); color: var(--ink-muted);
+    }
+    .wonder-card.unlocked .wonder-seal {
+      background: var(--seal-coral);
+      border-color: var(--seal-coral); color: #ffffff;
+    }
+    .wonder-name { font-size: 13px; font-weight: 600; color: var(--ink-dark); }
+    .wonder-desc { font-size: 10.5px; color: var(--ink-muted); line-height: 1.4; }
+
+    .postcard-frame {
+      max-width: 900px; width: 100%;
+      background: #fdfaf3; color: var(--ink-dark);
+      padding: 15px 15px 17px; border-radius: 8px;
+      box-shadow: 0 20px 60px rgba(32, 44, 39, 0.26);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .postcard-frame img {
+      width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px;
+    }
+    .postcard-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      font-size: 12px; letter-spacing: 0.05em;
+    }
+    .postcard-btn {
+      background: var(--sage-accent); color: #ffffff; border: none; border-radius: 5px;
+      padding: 7px 15px; font-size: 12px; cursor: pointer; letter-spacing: 0.05em;
+    }
+
+    @media (max-width: 860px) {
+      .hud-top { top: 10px; left: 12px; right: 12px; flex-direction: column; }
+      .hud-right { align-items: flex-start; }
+      .hud-bottom { bottom: 10px; left: 12px; right: 12px; flex-direction: column; align-items: flex-start; gap: 5px; }
+      .ledger-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <header class="hud-top">
+    <div class="title-group">
+      <div class="title-main" id="ui-title">POP-UP ATLAS · 立体书漫游奇境</div>
+      <div class="title-sub" id="ui-subtitle">晴风微缩折纸山河 · 前方层峦翻起，身后折归书页</div>
+      <div class="status-strip">
+        <span class="chapter-badge" id="ui-chapter">第一章 · 晴风翠谷水坊</span>
+        <span class="pill-divider">·</span>
+        <span class="mode-pill" id="ui-mode-pill">提灯漫步</span>
+        <span class="pill-divider">·</span>
+        <span id="stat-stamps">藏书印 0/8</span>
+        <span class="pill-divider">·</span>
+        <span id="stat-relics">✦ 折纸星 0</span>
+        <span class="pill-divider">·</span>
+        <span id="stat-lanterns">☀ 街灯 1</span>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <nav class="hud-actions" aria-label="Controls">
+        <button class="text-action" id="btn-wander" type="button">自动漫游 · 关</button>
+        <button class="text-action active" id="btn-audio" type="button">纸音 · 开</button>
+        <button class="text-action" id="btn-light" type="button">晴光 [L]</button>
+        <button class="text-action" id="btn-wave" type="button">翻折波 [G]</button>
+        <button class="text-action" id="btn-ledger" type="button">奇观印章 [J]</button>
+        <button class="text-action" id="btn-photo" type="button">明信片 [R]</button>
+        <button class="text-action" id="btn-lang" type="button">EN</button>
+      </nav>
+      <div class="chapter-tabs" aria-label="Chapters">
+        <button class="chapter-tab active" data-ch="0" type="button">I · 晴风翠谷</button>
+        <button class="chapter-tab" data-ch="1" type="button">II · 暖阳花野</button>
+        <button class="chapter-tab" data-ch="2" type="button">III · 桃霞水乡</button>
+        <button class="chapter-tab" data-ch="3" type="button">IV · 晴雪云城</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="stamp-toast"></div>
+  <div id="ui-prompt"></div>
+
+  <footer class="hud-bottom">
+    <div class="bottom-pill" id="ui-hint">WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 · 右键拖拽/滚轮调微距视角</div>
+    <div class="bottom-pill telemetry-line" id="ui-stats">60 FPS · 0/0 POP-UPS · 雕花水车木坊</div>
+  </footer>
+
+  <div class="modal-overlay" id="ledger-overlay">
+    <div class="ledger-sheet">
+      <div class="ledger-header">
+        <h2 id="ledger-title">立体书八大奇观藏书印谱</h2>
+        <p id="ledger-sub">漫步四章晴风山河、抽拉书签机关或乘风滑翔，寻访奇观即可加盖朱砂藏书章</p>
+      </div>
+      <div class="ledger-grid" id="ledger-grid"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="postcard-overlay">
+    <div class="postcard-frame">
+      <img id="postcard-img" alt="Pop-up Atlas Postcard Snapshot" />
+      <div class="postcard-bar">
+        <div>
+          <strong id="postcard-caption">微距折纸明信片 · 实时渲染定格</strong>
+          <div style="font-size: 11px; opacity: 0.75; margin-top: 2px;" id="postcard-hint">按 [R] 或点击空白处返回漫游</div>
+        </div>
+        <button class="postcard-btn" id="btn-save-postcard" type="button">保存明信片 PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

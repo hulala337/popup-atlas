@@ -1,0 +1,634 @@
+import * as THREE from 'three';
+import { createPaperTextures, createPaperMaterialLibrary } from './textures.js';
+import { PaperSoundEngine } from './audio.js';
+import { createLightingAndPostFX } from './lighting.js';
+import { createGrandAtlasBook, BOOK_WIDTH } from './bookBase.js';
+import { createPapercraftTraveler } from './models.js';
+import {
+  PopupWorldManager,
+  CHAPTERS,
+  WONDERS_CATALOG,
+  CHUNK_LEN,
+  getRoadCenterX
+} from './world.js';
+
+const I18N = {
+  zh: {
+    title: 'POP-UP ATLAS · 立体书漫游奇境',
+    subtitle: '晴风微缩折纸山河 · 前方层峦翻起，身后折归书页',
+    wanderOff: '自动漫游 · 关',
+    wanderOn: '自动漫游 · 开',
+    audioOn: '纸音 · 开',
+    audioOff: '纸音 · 关',
+    ledgerBtn: '奇观印章 [J]',
+    lightBtn: '晴光 [L]',
+    waveBtn: '翻折波 [G]',
+    photoBtn: '明信片 [R]',
+    langBtn: 'EN',
+    hint: 'WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 · 右键拖拽/滚轮调微距视角',
+    modeWalk: '提灯漫步',
+    modeBoat: '折纸轻舟',
+    modeGlide: '折纸滑翔翼',
+    stampsLabel: '藏书印',
+    relicsLabel: '折纸星',
+    lanternsLabel: '街灯',
+    ledgerTitle: '立体书八大奇观藏书印谱',
+    ledgerSub: '漫步四章晴风山河、抽拉书签机关或乘风滑翔，寻访奇观即可加盖朱砂藏书章',
+    undiscovered: '尚未寻访 · 继续前行翻开新书页',
+    stampToastPrefix: '已加盖奇观藏书章 · ',
+    postcardTitle: '微距折纸明信片 · 实时渲染定格',
+    postcardHint: '按 [R] 或点击空白处返回漫游 · 点击右侧按钮保存高清 PNG',
+    downloadSnap: '保存明信片 PNG'
+  },
+  en: {
+    title: 'POP-UP ATLAS · MINIATURE EDITION',
+    subtitle: 'Sunlit Miniature Papercraft Diorama · Unfolding Ahead, Folding Flat Behind',
+    wanderOff: 'Auto-Wander · OFF',
+    wanderOn: 'Auto-Wander · ON',
+    audioOn: 'Paper Sound · ON',
+    audioOff: 'Paper Sound · OFF',
+    ledgerBtn: 'Wonders [J]',
+    lightBtn: 'Daylight [L]',
+    waveBtn: 'Fold Wave [G]',
+    photoBtn: 'Postcard [R]',
+    langBtn: '中文',
+    hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab · Right-Drag / Scroll',
+    modeWalk: 'Miniature Walk',
+    modeBoat: 'Origami Boat',
+    modeGlide: 'Origami Glider',
+    stampsLabel: 'Seals',
+    relicsLabel: 'Stars',
+    lanternsLabel: 'Lamps',
+    ledgerTitle: 'Atlas Ledger of Eight Miniature Wonders',
+    ledgerSub: 'Explore four sunlit chapters, slide crimson pull-tabs, and ride wind updrafts to collect seals',
+    undiscovered: 'Uncharted · Journey deeper across the folio',
+    stampToastPrefix: 'Wonder Seal Stamped · ',
+    postcardTitle: 'Macro Papercraft Postcard · Live WebGL Capture',
+    postcardHint: 'Press [R] or Click Outside to Resume · Save Snapshot Right',
+    downloadSnap: 'Save Postcard PNG'
+  }
+};
+
+const wrap = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: true
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.localClippingEnabled = true;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xe3ecef, 0.0026);
+
+const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.4, 180);
+
+const maps = createPaperTextures();
+const mats = createPaperMaterialLibrary(maps);
+const audio = new PaperSoundEngine();
+const lighting = createLightingAndPostFX(renderer, scene, camera);
+const atlasBook = createGrandAtlasBook(maps, mats);
+scene.add(atlasBook.root);
+
+const traveler = createPapercraftTraveler(maps, mats);
+const startX = getRoadCenterX(2.4);
+traveler.root.position.set(startX, 0.065, 2.4);
+scene.add(traveler.root);
+
+// Crisp coral-vermilion ink target ring on ivory paper
+const targetRingGeo = new THREE.RingGeometry(0.18, 0.25, 24);
+targetRingGeo.rotateX(-Math.PI / 2);
+const targetRingMat = new THREE.MeshBasicMaterial({
+  color: 0xd95348,
+  transparent: true,
+  opacity: 0.0,
+  side: THREE.DoubleSide
+});
+const targetRing = new THREE.Mesh(targetRingGeo, targetRingMat);
+scene.add(targetRing);
+
+let lang = 'zh';
+let autoWander = false;
+let ledgerOpen = false;
+let postcardOpen = false;
+
+const keys = new Set();
+let walkTarget = null;
+let playerVel = new THREE.Vector3();
+let playerHeading = Math.PI;
+let verticalVel = 0;
+let traversalMode = 'walk';
+let cameraOrbitYaw = -0.23;
+let cameraZoom = 1.0;
+let isRightDragging = false;
+let dragPrevX = 0;
+
+const world = new PopupWorldManager(scene, maps, mats, audio, {
+  onWonderDiscovered: (info) => {
+    showStampToast(info);
+    renderLedgerGrid();
+    updateCountersUI();
+  },
+  onRelicCollected: () => updateCountersUI(),
+  onLanternLit: () => updateCountersUI(),
+  onPullTabActivated: () => updateCountersUI()
+});
+
+// UI Elements
+const elTitle = document.getElementById('ui-title');
+const elSub = document.getElementById('ui-subtitle');
+const elHint = document.getElementById('ui-hint');
+const elStats = document.getElementById('ui-stats');
+const elChapterBadge = document.getElementById('ui-chapter');
+const elModePill = document.getElementById('ui-mode-pill');
+const elPromptBanner = document.getElementById('ui-prompt');
+const elStampToast = document.getElementById('stamp-toast');
+const elLedgerModal = document.getElementById('ledger-overlay');
+const elLedgerGrid = document.getElementById('ledger-grid');
+const elPostcardModal = document.getElementById('postcard-overlay');
+const elPostcardImg = document.getElementById('postcard-img');
+
+const btnWander = document.getElementById('btn-wander');
+const btnAudio = document.getElementById('btn-audio');
+const btnLight = document.getElementById('btn-light');
+const btnWave = document.getElementById('btn-wave');
+const btnLedger = document.getElementById('btn-ledger');
+const btnPhoto = document.getElementById('btn-photo');
+const btnLang = document.getElementById('btn-lang');
+const btnSavePostcard = document.getElementById('btn-save-postcard');
+
+function refreshUIText() {
+  const t = I18N[lang];
+  elTitle.textContent = t.title;
+  elSub.textContent = t.subtitle;
+  elHint.textContent = t.hint;
+
+  btnWander.textContent = autoWander ? t.wanderOn : t.wanderOff;
+  btnWander.classList.toggle('active', autoWander);
+
+  btnAudio.textContent = audio.enabled ? t.audioOn : t.audioOff;
+  btnAudio.classList.toggle('active', audio.enabled);
+
+  const preset = lighting.getCurrentPreset();
+  btnLight.textContent = `${t.lightBtn} · ${lang === 'zh' ? preset.nameZh : preset.nameEn}`;
+  btnWave.textContent = t.waveBtn;
+  btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
+  btnPhoto.textContent = t.photoBtn;
+  btnLang.textContent = t.langBtn;
+
+  document.getElementById('ledger-title').textContent = t.ledgerTitle;
+  document.getElementById('ledger-sub').textContent = t.ledgerSub;
+  document.getElementById('postcard-caption').textContent = t.postcardTitle;
+  document.getElementById('postcard-hint').textContent = t.postcardHint;
+  btnSavePostcard.textContent = t.downloadSnap;
+
+  updateCountersUI();
+  renderLedgerGrid();
+}
+
+function updateCountersUI() {
+  const t = I18N[lang];
+  btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
+  document.getElementById('stat-stamps').textContent = `${t.stampsLabel} ${world.discoveredWonders.size}/8`;
+  document.getElementById('stat-relics').textContent = `✦ ${t.relicsLabel} ${world.collectedRelics}`;
+  document.getElementById('stat-lanterns').textContent = `☀ ${t.lanternsLabel} ${world.litLanterns}`;
+
+  const modeLabel =
+    traversalMode === 'glide' ? t.modeGlide :
+    traversalMode === 'boat' ? t.modeBoat : t.modeWalk;
+  elModePill.textContent = modeLabel;
+}
+
+let toastTimer = null;
+function showStampToast(info) {
+  const t = I18N[lang];
+  const name = lang === 'zh' ? `${info.nameZh}「${info.sealZh}」` : info.nameEn;
+  elStampToast.textContent = `${t.stampToastPrefix}${name}`;
+  elStampToast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => elStampToast.classList.remove('show'), 3400);
+}
+
+function renderLedgerGrid() {
+  const t = I18N[lang];
+  elLedgerGrid.innerHTML = '';
+  WONDERS_CATALOG.forEach((w) => {
+    const unlocked = world.discoveredWonders.has(w.id);
+    const card = document.createElement('div');
+    card.className = `wonder-card ${unlocked ? 'unlocked' : 'locked'}`;
+    const ch = CHAPTERS[w.chapter];
+    const chLabel = lang === 'zh' ? ch.titleZh.split('·')[0] : `Ch. ${w.chapter + 1}`;
+    const title = lang === 'zh' ? w.nameZh : w.nameEn;
+    card.innerHTML = `
+      <div class="wonder-top">
+        <span class="wonder-ch">${chLabel}</span>
+        <span class="wonder-seal">${unlocked ? w.sealZh : '未印'}</span>
+      </div>
+      <div class="wonder-name">${unlocked ? title : '？？？'}</div>
+      <div class="wonder-desc">${unlocked ? (lang === 'zh' ? w.nameEn : w.nameZh) : t.undiscovered}</div>
+    `;
+    elLedgerGrid.appendChild(card);
+  });
+}
+
+function jumpToChapter(chapterIdx) {
+  const targetChunk = -(chapterIdx * 3);
+  const targetZ = targetChunk * CHUNK_LEN;
+  const targetX = getRoadCenterX(targetZ);
+  traveler.root.position.set(targetX, 0.065, targetZ);
+  walkTarget = null;
+  traversalMode = 'walk';
+  verticalVel = 0;
+  lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
+  world.triggerPageFoldWave(targetZ);
+  refreshUIText();
+  document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
+    b.classList.toggle('active', idx === chapterIdx);
+  });
+}
+
+function togglePostcard() {
+  postcardOpen = !postcardOpen;
+  if (postcardOpen) {
+    lighting.composer.render();
+    elPostcardImg.src = renderer.domElement.toDataURL('image/png');
+  }
+  elPostcardModal.classList.toggle('open', postcardOpen);
+}
+
+function toggleLedger() {
+  ledgerOpen = !ledgerOpen;
+  if (ledgerOpen) renderLedgerGrid();
+  elLedgerModal.classList.toggle('open', ledgerOpen);
+}
+
+btnWander.addEventListener('click', () => {
+  audio.ensureContext();
+  autoWander = !autoWander;
+  walkTarget = null;
+  refreshUIText();
+});
+
+btnAudio.addEventListener('click', () => {
+  audio.toggle();
+  refreshUIText();
+});
+
+btnLight.addEventListener('click', () => {
+  audio.ensureContext();
+  lighting.setPreset(lighting.getPresetIndex() + 1);
+  audio.playPaperFold(1.15, 0.06);
+  refreshUIText();
+});
+
+btnWave.addEventListener('click', () => {
+  audio.ensureContext();
+  world.triggerPageFoldWave(traveler.root.position.z);
+});
+
+btnLedger.addEventListener('click', () => {
+  audio.ensureContext();
+  toggleLedger();
+});
+
+btnPhoto.addEventListener('click', () => {
+  audio.ensureContext();
+  togglePostcard();
+});
+
+btnLang.addEventListener('click', () => {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  refreshUIText();
+});
+
+btnSavePostcard.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const a = document.createElement('a');
+  a.href = elPostcardImg.src;
+  a.download = `popup-atlas-${Date.now()}.png`;
+  a.click();
+});
+
+elLedgerModal.addEventListener('click', (e) => {
+  if (e.target === elLedgerModal) toggleLedger();
+});
+elPostcardModal.addEventListener('click', (e) => {
+  if (e.target === elPostcardModal) togglePostcard();
+});
+
+document.querySelectorAll('.chapter-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.ensureContext();
+    jumpToChapter(Number(btn.dataset.ch));
+  });
+});
+
+function startGliderJump() {
+  audio.ensureContext();
+  const pos = traveler.root.position;
+  const surf = world.sampleSurface(pos.x, pos.z);
+  const nearUpdraft = world.checkUpdraftAt(pos.x, pos.z);
+
+  if (traversalMode !== 'glide') {
+    traversalMode = 'glide';
+    verticalVel = nearUpdraft ? 5.8 : 3.9;
+    if (pos.y <= surf.y + 0.1) {
+      pos.y += 0.22;
+    }
+    audio.playPaperFold(1.35, 0.1);
+    updateCountersUI();
+  } else if (nearUpdraft) {
+    verticalVel = 5.4;
+    audio.playPaperFold(1.4, 0.08);
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  audio.ensureContext();
+  const code = e.code;
+
+  if (code === 'Space') {
+    e.preventDefault();
+    startGliderJump();
+    return;
+  }
+  if (code === 'KeyE') {
+    const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
+    if (nearTab) world.activatePullTab(nearTab);
+    return;
+  }
+  if (code === 'KeyL') {
+    lighting.setPreset(lighting.getPresetIndex() + 1);
+    refreshUIText();
+    return;
+  }
+  if (code === 'KeyG') {
+    world.triggerPageFoldWave(traveler.root.position.z);
+    return;
+  }
+  if (code === 'KeyJ') {
+    toggleLedger();
+    return;
+  }
+  if (code === 'KeyR') {
+    togglePostcard();
+    return;
+  }
+  if (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4') {
+    jumpToChapter(Number(code.replace('Digit', '')) - 1);
+    return;
+  }
+
+  keys.add(code);
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    autoWander = false;
+    walkTarget = null;
+    refreshUIText();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+});
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.06);
+
+wrap.addEventListener('contextmenu', (e) => e.preventDefault());
+
+wrap.addEventListener('pointerdown', (e) => {
+  audio.ensureContext();
+  if (e.button === 2) {
+    isRightDragging = true;
+    dragPrevX = e.clientX;
+    return;
+  }
+  if (e.button !== 0 || ledgerOpen || postcardOpen) return;
+
+  pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+
+  const hit = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+    const clickedTab = world.findNearestPullTab(hit.x, hit.z, 1.8);
+    if (clickedTab) {
+      const distPlayer = Math.hypot(
+        clickedTab.x - traveler.root.position.x,
+        clickedTab.z - traveler.root.position.z
+      );
+      if (distPlayer < 6.5) {
+        world.activatePullTab(clickedTab);
+        return;
+      }
+    }
+
+    const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
+    hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
+    walkTarget = hit;
+    autoWander = false;
+    targetRing.position.set(hit.x, 0.09, hit.z);
+    targetRingMat.opacity = 0.78;
+    refreshUIText();
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!isRightDragging) return;
+  const dx = e.clientX - dragPrevX;
+  dragPrevX = e.clientX;
+  cameraOrbitYaw = Math.max(-0.85, Math.min(0.85, cameraOrbitYaw - dx * 0.0045));
+});
+
+window.addEventListener('pointerup', () => {
+  isRightDragging = false;
+});
+
+window.addEventListener('wheel', (e) => {
+  cameraZoom = Math.max(0.72, Math.min(1.38, cameraZoom + e.deltaY * 0.0006));
+  lighting.tiltShiftPass.uniforms.uFocusBand.value = 0.28 + (cameraZoom - 0.72) * 0.14;
+}, { passive: true });
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  lighting.resize(window.innerWidth, window.innerHeight);
+});
+
+let lastTime = performance.now();
+let fpsAccum = 0;
+let fpsFrames = 0;
+let displayedFps = 60;
+
+world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4);
+refreshUIText();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const time = now * 0.001;
+
+  fpsAccum += dt;
+  fpsFrames++;
+  if (fpsAccum >= 0.5) {
+    displayedFps = Math.round(fpsFrames / fpsAccum);
+    fpsAccum = 0;
+    fpsFrames = 0;
+  }
+
+  const pos = traveler.root.position;
+
+  let moveX = 0;
+  let moveZ = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) moveZ -= 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) moveZ += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) moveX -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) moveX += 1;
+  if (keys.has('KeyQ')) cameraOrbitYaw = Math.max(-0.85, cameraOrbitYaw - dt * 1.1);
+
+  const desiredDir = new THREE.Vector3();
+
+  if (moveX !== 0 || moveZ !== 0) {
+    const raw = new THREE.Vector3(moveX, 0, moveZ).normalize();
+    raw.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraOrbitYaw);
+    desiredDir.copy(raw);
+  } else if (autoWander) {
+    const aheadZ = pos.z - 3.8;
+    const targetX = getRoadCenterX(aheadZ) + Math.sin(time * 0.5) * 0.75;
+    desiredDir.set(targetX - pos.x, 0, aheadZ - pos.z).normalize();
+  } else if (walkTarget) {
+    const toTarget = new THREE.Vector3(walkTarget.x - pos.x, 0, walkTarget.z - pos.z);
+    if (toTarget.length() < 0.26) {
+      walkTarget = null;
+    } else {
+      desiredDir.copy(toTarget.normalize());
+    }
+  }
+
+  if (targetRingMat.opacity > 0.01) {
+    targetRingMat.opacity = walkTarget ? 0.5 + Math.sin(time * 5) * 0.2 : targetRingMat.opacity * 0.88;
+  }
+
+  const activeUpdraft = world.checkUpdraftAt(pos.x, pos.z);
+  if (activeUpdraft && (traversalMode === 'glide' || pos.y > 0.28)) {
+    traversalMode = 'glide';
+    verticalVel = Math.min(5.4, verticalVel + dt * 12.5);
+  }
+
+  // Proportionally scaled movement speeds matching 0.54x miniature world!
+  const maxSpeed =
+    traversalMode === 'glide' ? 6.4 :
+    traversalMode === 'boat' ? 4.6 : 3.8;
+
+  if (traversalMode === 'glide' && desiredDir.lengthSq() < 0.01) {
+    desiredDir.set(Math.sin(playerHeading), 0, Math.cos(playerHeading));
+  }
+
+  const targetVel = desiredDir.multiplyScalar(maxSpeed);
+  playerVel.lerp(targetVel, Math.min(1, dt * (traversalMode === 'glide' ? 3.8 : 9.0)));
+
+  pos.x += playerVel.x * dt;
+  pos.z += playerVel.z * dt;
+
+  const boundX = BOOK_WIDTH * 0.5 - 2.3;
+  pos.x = Math.max(-boundX, Math.min(boundX, pos.x));
+
+  const surf = world.sampleSurface(pos.x, pos.z);
+
+  if (traversalMode === 'glide') {
+    if (!activeUpdraft) {
+      verticalVel = Math.max(-1.35, verticalVel - dt * 3.8);
+    }
+    pos.y += verticalVel * dt;
+    if (pos.y <= surf.y + 0.04) {
+      pos.y = surf.y;
+      verticalVel = 0;
+      traversalMode = surf.inRiver ? 'boat' : 'walk';
+      audio.playPaperFold(0.95, 0.07);
+      updateCountersUI();
+    }
+  } else {
+    const prevMode = traversalMode;
+    traversalMode = surf.inRiver ? 'boat' : 'walk';
+    if (prevMode !== traversalMode) {
+      audio.playPaperFold(traversalMode === 'boat' ? 1.18 : 0.92, 0.08);
+      updateCountersUI();
+    }
+    pos.y += (surf.y - pos.y) * Math.min(1, dt * 13);
+  }
+
+  const horizSpeed = Math.hypot(playerVel.x, playerVel.z);
+  if (horizSpeed > 0.14) {
+    const targetHeading = Math.atan2(playerVel.x, playerVel.z);
+    let diff = targetHeading - playerHeading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    playerHeading += diff * Math.min(1, dt * 9.5);
+    audio.playStep(traversalMode);
+  }
+  traveler.root.rotation.y = playerHeading;
+
+  traveler.update(dt, time, horizSpeed, traversalMode, lighting.activeState.lanternPower);
+
+  const bookAnchorZ = pos.z - 3.6;
+  const telemetry = world.update(dt, time, pos, bookAnchorZ);
+  atlasBook.update(time, bookAnchorZ);
+
+  const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.2);
+  if (nearTab) {
+    elPromptBanner.textContent = lang === 'zh' ? nearTab.promptZh : nearTab.promptEn;
+    elPromptBanner.classList.add('visible');
+  } else if (activeUpdraft && traversalMode !== 'glide') {
+    elPromptBanner.textContent = lang === 'zh'
+      ? '已踏入上升纸风流 · 按 [Space] 展开折纸滑翔翼冲上晴空！'
+      : 'Inside Paper Wind Updraft · Press [Space] to Launch Origami Glider!';
+    elPromptBanner.classList.add('visible');
+  } else {
+    elPromptBanner.classList.remove('visible');
+  }
+
+  // Crisp Macro Camera framing the miniature diorama + open hardcover book edges
+  const camDist = 21.8 * cameraZoom;
+  const camHeight = (15.4 + Math.max(0, pos.y) * 0.45) * cameraZoom;
+  const desiredCamPos = new THREE.Vector3(
+    pos.x * 0.38 + Math.sin(cameraOrbitYaw) * camDist,
+    camHeight,
+    bookAnchorZ + Math.cos(cameraOrbitYaw) * camDist
+  );
+  camera.position.lerp(desiredCamPos, Math.min(1, dt * 5.5));
+
+  const lookTarget = new THREE.Vector3(
+    pos.x * 0.42,
+    Math.max(0, pos.y * 0.4) + 0.58,
+    pos.z - 2.8
+  );
+  camera.lookAt(lookTarget);
+
+  lighting.update(dt, new THREE.Vector3(0, 0, bookAnchorZ), mats);
+
+  const ch = telemetry.activeChapter;
+  elChapterBadge.textContent = lang === 'zh' ? ch.titleZh : ch.titleEn;
+  document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
+    b.classList.toggle('active', idx === ch.id);
+  });
+
+  const landmarkText = telemetry.nearestLandmark
+    ? (lang === 'zh' ? telemetry.nearestLandmark.landmarkNameZh : telemetry.nearestLandmark.landmarkNameEn)
+    : (lang === 'zh' ? ch.titleZh.split('·')[1].trim() : ch.titleEn.split('·')[1].trim());
+
+  elStats.textContent = `${displayedFps} FPS · ${telemetry.unfoldedCount}/${telemetry.totalPopups} POP-UPS · ${landmarkText}`;
+
+  lighting.composer.render();
+}
+
+requestAnimationFrame(animate);

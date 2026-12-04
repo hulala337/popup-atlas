@@ -1,0 +1,1439 @@
+import * as THREE from 'three';
+
+export const MINI_SCALE = 0.54; // Global miniature scale factor for delicate, jewel-like papercraft!
+
+// Helper: Extruded die-cut cardstock with crisp white paper-core cut edges
+export function makeDieCutMesh(shape, depth, faceMat, rimMat, bevel = 0.012) {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: bevel > 0,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    curveSegments: 14
+  });
+  const mesh = new THREE.Mesh(geo, [faceMat, rimMat]);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+export function addContactShadow(parent, mats, rx = 1.2, rz = 1.2, y = 0.012, opacity = 0.45) {
+  const geo = new THREE.PlaneGeometry(rx * 2, rz * 2);
+  geo.rotateX(-Math.PI / 2);
+  const mat = mats.contactShadow.clone();
+  mat.opacity = opacity;
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = y;
+  parent.add(m);
+  return m;
+}
+
+// ============================================================================
+// 1. MINIATURE PAPERCRAFT TRAVELER + DAINTY LANTERN + GLIDER + PAPER BOAT
+// ============================================================================
+export function createPapercraftTraveler(maps, mats) {
+  const outer = new THREE.Group();
+  const root = new THREE.Group();
+  root.scale.setScalar(MINI_SCALE);
+  outer.add(root);
+
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const groundShadow = addContactShadow(root, mats, 0.85, 0.85, 0.02, 0.48);
+
+  // Articulated Boots
+  const legGeo = new THREE.BoxGeometry(0.17, 0.46, 0.22);
+  const leftLeg = new THREE.Mesh(legGeo, mats.kraftDark);
+  leftLeg.position.set(-0.13, 0.23, 0);
+  leftLeg.castShadow = true;
+  const rightLeg = new THREE.Mesh(legGeo, mats.kraftDark);
+  rightLeg.position.set(0.13, 0.23, 0);
+  rightLeg.castShadow = true;
+  bodyPivot.add(leftLeg, rightLeg);
+
+  // Fresh Coral-Ochre & Birch-Ivory Origami Traveler Coat
+  const coatGroup = new THREE.Group();
+  coatGroup.position.y = 0.42;
+
+  const mainCoatGeo = new THREE.ConeGeometry(0.52, 1.06, 6, 1, true);
+  const mainCoat = new THREE.Mesh(
+    mainCoatGeo,
+    mats.makeCard(0xdf825f, { doubleSide: true, bumpScale: 0.018 })
+  );
+  mainCoat.position.y = 0.52;
+  mainCoat.castShadow = true;
+  mainCoat.receiveShadow = true;
+  coatGroup.add(mainCoat);
+
+  const hem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.53, 0.545, 0.06, 6, 1, true),
+    mats.cutEdgeRim
+  );
+  hem.position.y = 0.02;
+  coatGroup.add(hem);
+
+  // Pleated Ivory Shoulder Capelet
+  const cape = new THREE.Mesh(
+    new THREE.ConeGeometry(0.45, 0.42, 6),
+    [mats.ivoryCard, mats.cutEdgeRim]
+  );
+  cape.position.y = 0.88;
+  cape.castShadow = true;
+  coatGroup.add(cape);
+
+  // Miniature Folded Rucksack + Rolled Map Scroll
+  const packGroup = new THREE.Group();
+  packGroup.position.set(0, 0.66, -0.32);
+  const packBox = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.44, 0.22), mats.kraftMid);
+  packBox.castShadow = true;
+  const packFlap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.24), mats.ivoryCard);
+  packFlap.position.y = 0.16;
+  const mapRoll = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.52, 10),
+    mats.parchmentWarm
+  );
+  mapRoll.rotation.z = Math.PI / 2;
+  mapRoll.position.set(0, 0.28, 0);
+  packGroup.add(packBox, packFlap, mapRoll);
+  coatGroup.add(packGroup);
+
+  bodyPivot.add(coatGroup);
+
+  // Origami Head + Sunlit Straw/Birch Traveler Hat
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 1.54;
+  const headMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.23, 1), mats.ivoryCard);
+  headMesh.scale.set(0.95, 1.05, 0.95);
+  headMesh.castShadow = true;
+  headGroup.add(headMesh);
+
+  const brim = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.13, 6), mats.kraftLight);
+  brim.position.set(0, 0.12, -0.02);
+  brim.rotation.x = -0.12;
+  brim.castShadow = true;
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 5), mats.kraftMid);
+  crown.position.set(0, 0.27, -0.04);
+  crown.rotation.x = -0.16;
+  crown.castShadow = true;
+  headGroup.add(brim, crown);
+  bodyPivot.add(headGroup);
+
+  // Right Arm + Slender Lantern Staff + Crisp Vellum Lantern (NO oversized halo!)
+  const armGroup = new THREE.Group();
+  armGroup.position.set(0.31, 1.24, 0.08);
+
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), mats.ivoryCard);
+  sleeve.position.set(0.04, -0.14, 0.14);
+  sleeve.rotation.x = -0.85;
+  sleeve.castShadow = true;
+  armGroup.add(sleeve);
+
+  const poleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.05, -0.24, 0.18),
+    new THREE.Vector3(0.07, -0.04, 0.52),
+    new THREE.Vector3(0.07, 0.07, 0.78),
+    new THREE.Vector3(0.07, -0.04, 0.90)
+  ]);
+  const poleMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(poleCurve, 12, 0.02, 6, false),
+    mats.kraftDark
+  );
+  poleMesh.castShadow = true;
+  armGroup.add(poleMesh);
+
+  const lanternPivot = new THREE.Group();
+  lanternPivot.position.set(0.07, -0.04, 0.90);
+
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.09, 6), mats.kraftDark);
+  lanternCap.position.y = -0.08;
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.085, 0.045, 6), mats.kraftDark);
+  lanternBase.position.y = -0.32;
+  const lanternCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.095, 0.085, 0.20, 6),
+    mats.glowingVellum
+  );
+  lanternCore.position.y = -0.20;
+
+  for (let r = 0; r < 6; r++) {
+    const a = (r * Math.PI) / 3;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.22, 0.015), mats.kraftDark);
+    rib.position.set(Math.cos(a) * 0.096, -0.20, Math.sin(a) * 0.096);
+    lanternPivot.add(rib);
+  }
+
+  // Subtle short-range warm lantern light (no giant sprite blob!)
+  const lanternLight = new THREE.PointLight(0xffb85c, 0.65, 5.2, 1.6);
+  lanternLight.position.set(0, -0.20, 0.04);
+
+  lanternPivot.add(lanternCap, lanternBase, lanternCore, lanternLight);
+  armGroup.add(lanternPivot);
+  bodyPivot.add(armGroup);
+
+  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), mats.ivoryCard);
+  leftArm.position.set(-0.32, 1.12, 0);
+  leftArm.castShadow = true;
+  bodyPivot.add(leftArm);
+
+  // Origami Glider Wings
+  const gliderGroup = new THREE.Group();
+  gliderGroup.position.set(0, 1.36, -0.20);
+  gliderGroup.scale.setScalar(0.001);
+  gliderGroup.visible = false;
+
+  const buildPleatedWing = (side) => {
+    const wg = new THREE.Group();
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.lineTo(side * 2.25, 0.40);
+    wingShape.lineTo(side * 1.85, -0.32);
+    wingShape.lineTo(side * 0.92, -0.48);
+    wingShape.lineTo(0, -0.26);
+    wingShape.closePath();
+
+    const wMesh = makeDieCutMesh(wingShape, 0.025, mats.snowCap, mats.goldFoil, 0.008);
+    wMesh.rotation.x = -Math.PI * 0.36;
+    wg.add(wMesh);
+
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.03, 0.04), mats.goldFoil);
+    spar.position.set(side * 1.05, 0.11, -0.07);
+    spar.rotation.z = side * 0.18;
+    wg.add(spar);
+    return wg;
+  };
+  const leftWing = buildPleatedWing(-1);
+  const rightWing = buildPleatedWing(1);
+  gliderGroup.add(leftWing, rightWing);
+  bodyPivot.add(gliderGroup);
+
+  // Origami Paper Boat
+  const boatGroup = new THREE.Group();
+  boatGroup.scale.setScalar(0.001);
+  boatGroup.visible = false;
+
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(0, 1.50);
+  hullShape.lineTo(0.65, 0.36);
+  hullShape.lineTo(0.60, -0.60);
+  hullShape.lineTo(0, -1.44);
+  hullShape.lineTo(-0.60, -0.60);
+  hullShape.lineTo(-0.65, 0.36);
+  hullShape.closePath();
+
+  const hullMesh = makeDieCutMesh(hullShape, 0.25, mats.snowCap, mats.cutEdgeRim, 0.015);
+  hullMesh.rotation.x = Math.PI / 2;
+  hullMesh.position.y = 0.29;
+  boatGroup.add(hullMesh);
+
+  const peakMesh = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.54, 4), mats.ivoryCard);
+  peakMesh.position.set(0, 0.45, -0.25);
+  peakMesh.castShadow = true;
+  boatGroup.add(peakMesh);
+
+  const wakeGeo = new THREE.RingGeometry(0.72, 0.86, 24);
+  wakeGeo.rotateX(-Math.PI / 2);
+  const wakeMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide
+  });
+  const wakeRing = new THREE.Mesh(wakeGeo, wakeMat);
+  wakeRing.position.y = 0.05;
+  boatGroup.add(wakeRing);
+
+  root.add(boatGroup);
+
+  let walkCycle = 0;
+  let gliderBlend = 0;
+  let boatBlend = 0;
+
+  function update(dt, time, speed, mode, lanternBasePower = 0.65) {
+    const moving = speed > 0.1;
+    if (moving && mode === 'walk') {
+      walkCycle += dt * (6.2 + speed * 1.35);
+    }
+
+    const targetGlide = mode === 'glide' ? 1 : 0;
+    const targetBoat = mode === 'boat' ? 1 : 0;
+    gliderBlend += (targetGlide - gliderBlend) * Math.min(1, dt * 8.5);
+    boatBlend += (targetBoat - boatBlend) * Math.min(1, dt * 8.5);
+
+    gliderGroup.visible = gliderBlend > 0.02;
+    gliderGroup.scale.setScalar(Math.max(0.001, gliderBlend));
+    if (gliderGroup.visible) {
+      const wingBank = Math.sin(time * 3.8) * 0.08;
+      leftWing.rotation.z = wingBank;
+      rightWing.rotation.z = -wingBank;
+    }
+
+    boatGroup.visible = boatBlend > 0.02;
+    boatGroup.scale.setScalar(Math.max(0.001, boatBlend));
+    if (boatGroup.visible) {
+      boatGroup.rotation.z = Math.sin(time * 2.6) * 0.045;
+      boatGroup.rotation.x = Math.cos(time * 2.1) * 0.035;
+      const pulse = 1 + Math.sin(time * 3.5) * 0.10;
+      wakeRing.scale.set(pulse, pulse, 1);
+      wakeMat.opacity = 0.30 + Math.sin(time * 3.5) * 0.10;
+    }
+
+    groundShadow.visible = mode !== 'glide';
+
+    if (mode === 'walk') {
+      const stride = moving ? Math.sin(walkCycle) * 0.46 : 0;
+      leftLeg.rotation.x = stride;
+      rightLeg.rotation.x = -stride;
+      leftArm.rotation.x = -stride * 0.65;
+      bodyPivot.position.y = moving ? Math.abs(Math.cos(walkCycle)) * 0.075 : Math.sin(time * 2.0) * 0.012;
+      bodyPivot.rotation.x = moving ? 0.06 : 0;
+      bodyPivot.rotation.z = moving ? Math.sin(walkCycle) * 0.035 : 0;
+    } else if (mode === 'boat') {
+      leftLeg.rotation.x = 0;
+      rightLeg.rotation.x = 0;
+      bodyPivot.position.y = 0.20 + Math.sin(time * 2.6) * 0.025;
+      bodyPivot.rotation.x = 0.02;
+      bodyPivot.rotation.z = Math.sin(time * 2.6) * 0.035;
+    } else if (mode === 'glide') {
+      leftLeg.rotation.x = 0.34;
+      rightLeg.rotation.x = 0.26;
+      bodyPivot.position.y = 0.14;
+      bodyPivot.rotation.x = 0.34;
+      bodyPivot.rotation.z = 0;
+    }
+
+    lanternPivot.rotation.x = -bodyPivot.rotation.x * 0.6 + Math.sin(time * 4.2) * (0.05 + speed * 0.02);
+    lanternPivot.rotation.z = Math.cos(time * 3.3) * (0.04 + speed * 0.02);
+
+    const flicker = 0.96 + Math.sin(time * 9.5) * 0.04;
+    lanternLight.intensity = lanternBasePower * flicker;
+  }
+
+  return { root: outer, lanternLight, update };
+}
+
+// ============================================================================
+// 2. MINIATURE LAYERED DIE-CUT MOUNTAIN RANGE (Fine Cardstock + Fresh Palette)
+// ============================================================================
+export function createLayeredMountainRange(mats, opts = {}) {
+  const group = new THREE.Group();
+  const layers = opts.layers ?? 6;
+  const width = (opts.width ?? 10.5) * MINI_SCALE * 1.12;
+  const maxHeight = (opts.height ?? 6.2) * MINI_SCALE * 1.05;
+  const palette = opts.palette ?? [0x78b07e, 0xf0ba5c, 0xe58264, 0x68a389, 0x8cbd78];
+  const snowCapped = opts.snowCapped ?? false;
+
+  addContactShadow(group, mats, width * 0.52, layers * 0.28 + 0.55, 0.012, 0.42);
+
+  for (let i = 0; i < layers; i++) {
+    const t = i / Math.max(1, layers - 1);
+    const layerW = width * (0.76 + Math.sin(t * Math.PI) * 0.28);
+    const layerH = maxHeight * (0.48 + t * 0.52) * (i % 2 === 0 ? 1.0 : 0.86);
+    const zOff = (i - (layers - 1) * 0.5) * 0.34;
+    const xShift = ((i % 3) - 1) * 0.44;
+
+    const sh = new THREE.Shape();
+    const hw = layerW * 0.5;
+    sh.moveTo(-hw, 0);
+    const p1x = -hw * 0.44;
+    const p1y = layerH * (0.62 + (i % 2) * 0.16);
+    const valleyX = -hw * 0.05;
+    const valleyY = layerH * 0.45;
+    const p2x = hw * 0.28;
+    const p2y = layerH;
+
+    sh.bezierCurveTo(-hw * 0.82, layerH * 0.16, p1x - 0.65, p1y, p1x, p1y);
+    sh.bezierCurveTo(p1x + 0.5, p1y, valleyX - 0.36, valleyY, valleyX, valleyY);
+    sh.bezierCurveTo(valleyX + 0.4, valleyY, p2x - 0.58, p2y, p2x, p2y);
+    sh.bezierCurveTo(p2x + 0.62, p2y, hw * 0.82, layerH * 0.18, hw, 0);
+    sh.closePath();
+
+    const faceMat = mats.makeCard(palette[i % palette.length], { bumpScale: 0.016 });
+    const card = makeDieCutMesh(sh, 0.045, faceMat, mats.cutEdgeRim, 0.011);
+    card.position.set(xShift, 0, zOff);
+    card.rotation.x = (i % 2 === 0 ? -0.045 : 0.04);
+    group.add(card);
+
+    if (snowCapped && layerH > maxHeight * 0.72) {
+      const capShape = new THREE.Shape();
+      capShape.moveTo(p2x - 0.75, p2y * 0.68);
+      capShape.quadraticCurveTo(p2x, p2y * 1.02, p2x + 0.75, p2y * 0.68);
+      capShape.quadraticCurveTo(p2x + 0.2, p2y * 0.58, p2x - 0.15, p2y * 0.64);
+      capShape.closePath();
+      const capMesh = makeDieCutMesh(capShape, 0.052, mats.snowCap, mats.cutEdgeRim, 0.008);
+      capMesh.position.set(xShift, 0.01, zOff + 0.008);
+      capMesh.rotation.x = card.rotation.x;
+      group.add(capMesh);
+    }
+
+    const tabMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(layerW * 0.70, 0.02, 0.18),
+      faceMat
+    );
+    tabMesh.position.set(xShift, 0.01, zOff + 0.10);
+    tabMesh.receiveShadow = true;
+    group.add(tabMesh);
+  }
+
+  return group;
+}
+
+// ============================================================================
+// 3. MINIATURE LASER-CUT WATERMILL COTTAGE + VILLAGE MICRO-PROPS
+// ============================================================================
+export function createWatermillCottage(maps, mats, opts = {}) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  const w = 3.3, d = 2.7, wallH = 2.0, peakH = 3.35;
+  addContactShadow(group, mats, 2.3, 2.0, 0.02, 0.5);
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.18, d + 0.24), mats.ivoryCard);
+  plinth.position.y = 0.09;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  const vellumMat = opts.lit !== false ? mats.glowingVellum : mats.unlitVellum;
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(w - 0.22, wallH - 0.18, d - 0.22), vellumMat);
+  innerCore.position.y = 0.18 + (wallH - 0.18) * 0.5;
+  group.add(innerCore);
+
+  const wallFaceMat = opts.wallMat ?? mats.kraftLight;
+
+  const buildGableWall = (hasDoor) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w * 0.5, 0);
+    sh.lineTo(w * 0.5, 0);
+    sh.lineTo(w * 0.5, wallH);
+    sh.lineTo(0, peakH);
+    sh.lineTo(-w * 0.5, wallH);
+    sh.closePath();
+
+    const atticHole = new THREE.Path();
+    atticHole.moveTo(-0.24, wallH + 0.22);
+    atticHole.lineTo(0.24, wallH + 0.22);
+    atticHole.lineTo(0.24, wallH + 0.74);
+    atticHole.lineTo(-0.24, wallH + 0.74);
+    atticHole.closePath();
+    sh.holes.push(atticHole);
+
+    [-0.88, 0.88].forEach((wx) => {
+      const wh = new THREE.Path();
+      wh.moveTo(wx - 0.26, 0.68);
+      wh.lineTo(wx + 0.26, 0.68);
+      wh.lineTo(wx + 0.26, 1.44);
+      wh.lineTo(wx - 0.26, 1.44);
+      wh.closePath();
+      sh.holes.push(wh);
+    });
+
+    if (hasDoor) {
+      const dh = new THREE.Path();
+      dh.moveTo(-0.28, 0);
+      dh.lineTo(0.28, 0);
+      dh.lineTo(0.28, 1.24);
+      dh.lineTo(-0.28, 1.24);
+      dh.closePath();
+      sh.holes.push(dh);
+    }
+
+    return makeDieCutMesh(sh, 0.08, wallFaceMat, mats.cutEdgeRim, 0.012);
+  };
+
+  const frontWall = buildGableWall(true);
+  frontWall.position.set(0, 0.18, d * 0.5 - 0.06);
+  const backWall = buildGableWall(false);
+  backWall.position.set(0, 0.18, -d * 0.5 - 0.02);
+  group.add(frontWall, backWall);
+
+  [-0.88, 0.88].forEach((wx) => {
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.78, 0.05), mats.kraftDark);
+    vBar.position.set(wx, 1.24, d * 0.5 - 0.01);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.045, 0.05), mats.kraftDark);
+    hBar.position.set(wx, 1.24, d * 0.5 - 0.01);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.06, 0.15), mats.snowCap);
+    sill.position.set(wx, 0.84, d * 0.5 + 0.03);
+    group.add(vBar, hBar, sill);
+  });
+
+  // Wooden door frame so doorway looks architectural rather than a glowing rectangle
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.20, 0.05), mats.kraftMid);
+  doorPanel.position.set(0, 0.78, d * 0.5 - 0.03);
+  group.add(doorPanel);
+
+  const buildSideWall = () => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-d * 0.5, 0);
+    sh.lineTo(d * 0.5, 0);
+    sh.lineTo(d * 0.5, wallH);
+    sh.lineTo(-d * 0.5, wallH);
+    sh.closePath();
+    [-0.52, 0.52].forEach((wz) => {
+      const h = new THREE.Path();
+      h.moveTo(wz - 0.22, 0.70);
+      h.lineTo(wz + 0.22, 0.70);
+      h.lineTo(wz + 0.22, 1.42);
+      h.lineTo(wz - 0.22, 1.42);
+      h.closePath();
+      sh.holes.push(h);
+    });
+    return makeDieCutMesh(sh, 0.08, mats.parchmentWarm, mats.cutEdgeRim, 0.012);
+  };
+  const leftWall = buildSideWall();
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-w * 0.5 - 0.02, 0.18, 0);
+  const rightWall = buildSideWall();
+  rightWall.rotation.y = Math.PI / 2;
+  rightWall.position.set(w * 0.5 - 0.06, 0.18, 0);
+  group.add(leftWall, rightWall);
+
+  const slopeW = Math.hypot(w * 0.5 + 0.34, peakH - wallH + 0.2);
+  const slopeAng = Math.atan2(peakH - wallH, w * 0.5);
+  const roofMat = opts.roofMat ?? mats.roofTerracotta;
+
+  [-1, 1].forEach((side) => {
+    const roofPivot = new THREE.Group();
+    roofPivot.position.set(0, 0.18 + peakH + 0.03, 0);
+    roofPivot.rotation.z = -side * slopeAng;
+
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(slopeW, 0.075, d + 0.56),
+      [roofMat, roofMat, roofMat, mats.cutEdgeRim, mats.cutEdgeRim, mats.cutEdgeRim]
+    );
+    panel.position.set(side * (slopeW * 0.5 - 0.04), 0, 0);
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    roofPivot.add(panel);
+
+    for (let s = -5; s <= 5; s++) {
+      const slat = new THREE.Mesh(
+        new THREE.BoxGeometry(slopeW - 0.2, 0.04, 0.065),
+        mats.snowCap
+      );
+      slat.position.set(side * (slopeW * 0.5 - 0.04), 0.055, s * 0.26);
+      slat.castShadow = true;
+      roofPivot.add(slat);
+    }
+    group.add(roofPivot);
+  });
+
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, d + 0.64), mats.kraftDark);
+  ridge.position.set(0, 0.18 + peakH + 0.06, 0);
+  ridge.castShadow = true;
+  group.add(ridge);
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.25, 0.38), mats.ivoryCard);
+  chimney.position.set(-0.82, peakH + 0.12, -0.52);
+  chimney.castShadow = true;
+  group.add(chimney);
+
+  const smokeRings = [];
+  for (let k = 0; k < 3; k++) {
+    const sr = new THREE.Mesh(new THREE.TorusGeometry(0.14 + k * 0.04, 0.028, 6, 12), mats.snowCap);
+    sr.rotation.x = Math.PI / 2;
+    sr.position.set(-0.82, peakH + 0.85 + k * 0.42, -0.52);
+    group.add(sr);
+    smokeRings.push({ mesh: sr, offset: k / 3 });
+  }
+
+  // Optional 10-Paddle Waterwheel
+  let wheelGroup = null;
+  if (opts.hasWheel !== false) {
+    wheelGroup = new THREE.Group();
+    const wheelSide = opts.wheelSide ?? 1;
+    wheelGroup.position.set(wheelSide * (w * 0.5 + 0.22), 1.02, 0.08);
+
+    [-0.12, 0.12].forEach((xo) => {
+      const rimShape = new THREE.Shape();
+      rimShape.absarc(0, 0, 0.96, 0, Math.PI * 2, false);
+      const innerHole = new THREE.Path();
+      innerHole.absarc(0, 0, 0.78, 0, Math.PI * 2, true);
+      rimShape.holes.push(innerHole);
+
+      const rim = makeDieCutMesh(rimShape, 0.045, mats.kraftMid, mats.cutEdgeRim, 0.008);
+      rim.rotation.y = Math.PI / 2;
+      rim.position.x = xo;
+      wheelGroup.add(rim);
+    });
+
+    for (let p = 0; p < 10; p++) {
+      const a = (p / 10) * Math.PI * 2;
+      const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, 0.04), mats.ivoryCard);
+      paddle.position.set(0, Math.sin(a) * 0.87, Math.cos(a) * 0.87);
+      paddle.rotation.x = -a;
+      paddle.castShadow = true;
+      wheelGroup.add(paddle);
+
+      if (p % 2 === 0) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.78, 0.06), mats.kraftDark);
+        spoke.rotation.x = a;
+        wheelGroup.add(spoke);
+      }
+    }
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.5, 10), mats.kraftDark);
+    axle.rotation.z = Math.PI / 2;
+    wheelGroup.add(axle);
+    group.add(wheelGroup);
+  }
+
+  outer.userData.animate = (time) => {
+    if (wheelGroup) wheelGroup.rotation.x = -time * 1.15;
+    smokeRings.forEach((s) => {
+      const u = (time * 0.35 + s.offset) % 1;
+      s.mesh.position.y = peakH + 0.8 + u * 1.65;
+      s.mesh.position.x = -0.82 + Math.sin(time * 1.6 + s.offset * 6) * 0.15;
+      const sc = 0.6 + Math.sin(u * Math.PI) * 0.75;
+      s.mesh.scale.setScalar(sc);
+    });
+  };
+
+  return outer;
+}
+
+// Dainty Miniature Wooden Pier + Moored White Origami Boat
+export function createWoodenPier(mats) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+
+  for (let i = 0; i < 6; i++) {
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.06, 0.28),
+      i % 2 === 0 ? mats.kraftLight : mats.ivoryCard
+    );
+    plank.position.set(0, 0.16, i * 0.34 - 0.85);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    group.add(plank);
+  }
+
+  [[-0.48, -0.75], [0.48, -0.75], [-0.48, 0.75], [0.48, 0.75]].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.65, 6), mats.kraftDark);
+    post.position.set(px, 0.12, pz);
+    post.castShadow = true;
+    group.add(post);
+  });
+
+  // Tiny moored paper boat bobbing beside pier
+  const miniBoat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.85, 4), mats.snowCap);
+  miniBoat.rotation.x = Math.PI / 2;
+  miniBoat.scale.set(0.85, 1, 0.45);
+  miniBoat.position.set(0.95, -0.22, 0.2);
+  miniBoat.castShadow = true;
+  group.add(miniBoat);
+
+  group.userData.animate = (time) => {
+    miniBoat.position.y = -0.22 + Math.sin(time * 2.4) * 0.03;
+    miniBoat.rotation.z = Math.sin(time * 1.9) * 0.06;
+  };
+  return group;
+}
+
+// Dainty Miniature Picket Fence & Watercolor Wildflower Cluster
+export function createFenceAndFlowers(mats, seed = 0) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+
+  // 4-post ivory picket fence
+  const rail1 = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.05, 0.04), mats.ivoryCard);
+  rail1.position.y = 0.42;
+  const rail2 = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.05, 0.04), mats.ivoryCard);
+  rail2.position.y = 0.22;
+  group.add(rail1, rail2);
+
+  for (let p = -2; p <= 2; p++) {
+    const picket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.58, 0.05), mats.snowCap);
+    picket.position.set(p * 0.42, 0.29, 0);
+    picket.castShadow = true;
+    group.add(picket);
+  }
+
+  // Pastel paper wildflower tufts in front of fence
+  const flowerMats = [mats.mapleRust, mats.ginkgoGold, mats.sakuraPink, mats.pineMoss];
+  for (let f = 0; f < 5; f++) {
+    const fx = (f - 2) * 0.36 + Math.sin(seed + f) * 0.08;
+    const fz = 0.22 + (f % 2) * 0.14;
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), mats.pineMoss);
+    bush.scale.set(1.2, 0.75, 1.1);
+    bush.position.set(fx, 0.1, fz);
+    bush.castShadow = true;
+
+    const petal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.09, 0),
+      flowerMats[(f + Math.floor(seed)) % flowerMats.length]
+    );
+    petal.position.set(fx, 0.22, fz);
+    petal.castShadow = true;
+    group.add(bush, petal);
+  }
+
+  return group;
+}
+
+// ============================================================================
+// 4. WALKABLE MINIATURE ARCHED TIMBER-PAPER FOOTBRIDGE
+// ============================================================================
+export function createArchedBridge(maps, mats, worldSpan = 3.8, worldWidth = 1.35) {
+  // Built directly in world coordinates so bridge span matches exact river width cleanly!
+  const group = new THREE.Group();
+  const span = worldSpan;
+  const width = worldWidth;
+  const archH = 0.78;
+  addContactShadow(group, mats, width * 0.62, span * 0.5, 0.012, 0.38);
+
+  const buildArchRib = () => {
+    const sh = new THREE.Shape();
+    const hs = span * 0.5;
+    sh.moveTo(-hs, 0);
+    sh.quadraticCurveTo(0, archH * 1.85, hs, 0);
+    sh.lineTo(hs - 0.2, 0);
+    sh.quadraticCurveTo(0, archH * 1.35, -hs + 0.2, 0);
+    sh.closePath();
+    return makeDieCutMesh(sh, 0.065, mats.kraftMid, mats.cutEdgeRim, 0.009);
+  };
+
+  [-width * 0.5, width * 0.5 - 0.065].forEach((xo) => {
+    const rib = buildArchRib();
+    rib.rotation.y = Math.PI / 2;
+    rib.position.x = xo;
+    group.add(rib);
+  });
+
+  const plankCount = 15;
+  for (let i = 0; i < plankCount; i++) {
+    const u = (i / (plankCount - 1)) * 2 - 1;
+    const z = u * (span * 0.47);
+    const y = (1 - u * u) * archH + 0.07;
+    const slope = -2 * u * archH / (span * 0.47);
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 0.06, 0.045, (span / plankCount) * 0.86),
+      i % 2 === 0 ? mats.snowCap : mats.parchmentWarm
+    );
+    plank.position.set(0, y, z);
+    plank.rotation.x = Math.atan(slope);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    group.add(plank);
+
+    if (i % 3 === 0) {
+      [-width * 0.46, width * 0.46].forEach((px) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.05), mats.kraftDark);
+        post.position.set(px, y + 0.18, z);
+        post.castShadow = true;
+        group.add(post);
+      });
+    }
+  }
+
+  [-width * 0.46, width * 0.46].forEach((rx) => {
+    const pts = [];
+    for (let k = 0; k <= 10; k++) {
+      const u = (k / 10) * 2 - 1;
+      pts.push(new THREE.Vector3(rx, (1 - u * u) * archH + 0.42, u * span * 0.48));
+    }
+    const rail = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.024, 6, false),
+      mats.kraftLight
+    );
+    rail.castShadow = true;
+    group.add(rail);
+  });
+
+  return group;
+}
+
+// ============================================================================
+// 5. MINIATURE HIGHLAND LATTICE WINDMILL SPIRE (~4.9 Units Tall — Fits Frame!)
+// ============================================================================
+export function createHighlandWindmill(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 2.8, 2.8, 0.02, 0.5);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.38, 1.3, 8), mats.ivoryCard);
+  base.position.y = 0.65;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  group.add(base);
+
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.95, 5.4, 8), mats.kraftLight);
+  tower.position.y = 1.3 + 2.7;
+  tower.castShadow = true;
+  tower.receiveShadow = true;
+  group.add(tower);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.07, 5.45, 0.07), mats.cutEdgeRim);
+    rib.position.set(Math.cos(a) * 1.60, 4.0, Math.sin(a) * 1.60);
+    rib.rotation.z = Math.cos(a) * 0.125;
+    rib.rotation.x = -Math.sin(a) * 0.125;
+    group.add(rib);
+  }
+
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.25, 0.12, 8), mats.snowCap);
+  deck.position.y = 2.75;
+  deck.castShadow = true;
+  group.add(deck);
+
+  for (let w = 0; w < 4; w++) {
+    const wa = (w * Math.PI) / 2;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.10), mats.glowingVellum);
+    win.position.set(Math.sin(wa) * 1.66, 3.75, Math.cos(wa) * 1.66);
+    win.rotation.y = wa;
+    group.add(win);
+  }
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.46, 1.68, 8), mats.roofTerracotta);
+  cap.position.y = 7.52;
+  cap.castShadow = true;
+  group.add(cap);
+
+  const sailsPivot = new THREE.Group();
+  sailsPivot.position.set(0, 6.35, 1.46);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 8), mats.kraftDark);
+  hub.rotation.x = Math.PI / 2;
+  sailsPivot.add(hub);
+
+  for (let s = 0; s < 4; s++) {
+    const wing = new THREE.Group();
+    wing.rotation.z = (s * Math.PI) / 2;
+
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.10, 4.2, 0.10), mats.kraftDark);
+    mast.position.y = 2.1;
+    mast.castShadow = true;
+    wing.add(mast);
+
+    const sailShape = new THREE.Shape();
+    sailShape.moveTo(0.07, 0.60);
+    sailShape.lineTo(0.92, 0.74);
+    sailShape.lineTo(0.80, 4.05);
+    sailShape.lineTo(0.07, 4.12);
+    sailShape.closePath();
+    const sailMesh = makeDieCutMesh(sailShape, 0.03, mats.snowCap, mats.goldFoil, 0.008);
+    sailMesh.position.z = 0.035;
+    wing.add(sailMesh);
+
+    for (let r = 0; r < 6; r++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.04, 0.045), mats.kraftMid);
+      bar.position.set(0.46, 0.90 + r * 0.58, 0.07);
+      wing.add(bar);
+    }
+    sailsPivot.add(wing);
+  }
+  group.add(sailsPivot);
+
+  outer.userData.spinSpeed = 0.85;
+  outer.userData.animate = (time) => {
+    sailsPivot.rotation.z = -time * outer.userData.spinSpeed;
+  };
+
+  return outer;
+}
+
+// ============================================================================
+// 6. MINIATURE THREE-ARCH CANYON VIADUCT (~12.4 Units Wide, Boat-Passable!)
+// ============================================================================
+export function createGrandViaduct(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 1.04);
+  outer.add(group);
+
+  const totalW = 22.0;
+  const deckH = 5.1;
+  const depth = 2.4;
+
+  addContactShadow(group, mats, totalW * 0.48, 1.9, 0.02, 0.45);
+
+  const sh = new THREE.Shape();
+  sh.moveTo(-totalW * 0.5, 0);
+  sh.lineTo(totalW * 0.5, 0);
+  sh.lineTo(totalW * 0.5, deckH);
+  sh.lineTo(-totalW * 0.5, deckH);
+  sh.closePath();
+
+  [-6.2, 0, 6.2].forEach((ax, idx) => {
+    const archR = idx === 1 ? 2.55 : 2.05;
+    const springY = 1.95;
+    const hole = new THREE.Path();
+    hole.moveTo(ax - archR, 0);
+    hole.lineTo(ax - archR, springY);
+    hole.absarc(ax, springY, archR, Math.PI, 0, true);
+    hole.lineTo(ax + archR, 0);
+    hole.closePath();
+    sh.holes.push(hole);
+  });
+
+  [-3.2, 3.2].forEach((ox) => {
+    const oc = new THREE.Path();
+    oc.absarc(ox, 3.65, 0.46, 0, Math.PI * 2, true);
+    sh.holes.push(oc);
+  });
+
+  const frontWall = makeDieCutMesh(sh, 0.18, mats.ivoryCard, mats.cutEdgeRim, 0.018);
+  frontWall.position.z = depth * 0.5 - 0.18;
+  const backWall = makeDieCutMesh(sh, 0.18, mats.ivoryCard, mats.cutEdgeRim, 0.018);
+  backWall.position.z = -depth * 0.5;
+  group.add(frontWall, backWall);
+
+  [-9.6, -3.2, 3.2, 9.6].forEach((px) => {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, deckH, depth - 0.1), mats.parchmentWarm);
+    pier.position.set(px, deckH * 0.5, 0);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    group.add(pier);
+  });
+
+  const roadDeck = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.5, 0.22, depth + 0.34), mats.snowCap);
+  roadDeck.position.y = deckH + 0.11;
+  roadDeck.castShadow = true;
+  roadDeck.receiveShadow = true;
+  group.add(roadDeck);
+
+  [-depth * 0.5 - 0.08, depth * 0.5 + 0.08].forEach((pz) => {
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.5, 0.46, 0.10), mats.kraftLight);
+    parapet.position.set(0, deckH + 0.44, pz);
+    parapet.castShadow = true;
+    group.add(parapet);
+  });
+
+  [-7.5, -2.5, 2.5, 7.5].forEach((lx) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.95, 0.10), mats.kraftDark);
+    post.position.set(lx, deckH + 0.72, depth * 0.5 + 0.08);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.24, 6), mats.glowingVellum);
+    lamp.position.set(lx, deckH + 1.28, depth * 0.5 + 0.08);
+    group.add(post, lamp);
+  });
+
+  return outer;
+}
+
+// ============================================================================
+// 7. MINIATURE FIVE-TIER PAGODA (~5.8 Units Tall — Crisp Eaves, Zero Glow Blur!)
+// ============================================================================
+export function createLanternPagoda(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 3.0, 3.0, 0.02, 0.5);
+
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 4.2), mats.ivoryCard);
+  podium.position.y = 0.3;
+  podium.castShadow = true;
+  podium.receiveShadow = true;
+  group.add(podium);
+
+  let currY = 0.6;
+  const danglingLanterns = [];
+
+  for (let tier = 0; tier < 5; tier++) {
+    const scale = 1 - tier * 0.145;
+    const coreW = 2.55 * scale;
+    const coreH = 1.32 * (1 - tier * 0.06);
+
+    // Architectural kraft & ivory walls with delicate window panels (not giant glowing cylinders!)
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(coreW * 0.66, coreW * 0.7, coreH, 8),
+      mats.parchmentWarm
+    );
+    core.position.y = currY + coreH * 0.5;
+    core.castShadow = true;
+    core.receiveShadow = true;
+    group.add(core);
+
+    // Subtle warm window panels on 4 cardinal faces
+    for (let w = 0; w < 4; w++) {
+      const wa = (w * Math.PI) / 2;
+      const win = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36 * scale, coreH * 0.55, 0.06),
+        mats.glowingVellum
+      );
+      win.position.set(Math.sin(wa) * coreW * 0.66, currY + coreH * 0.5, Math.cos(wa) * coreW * 0.66);
+      win.rotation.y = wa;
+      group.add(win);
+    }
+
+    const roofR = coreW * 1.18;
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(roofR, 0.65, 8),
+      [mats.roofTerracotta, mats.cutEdgeRim]
+    );
+    roof.position.y = currY + coreH + 0.26;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    group.add(roof);
+
+    const eaveRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(roofR * 1.01, roofR * 1.03, 0.055, 8, 1, true),
+      mats.cutEdgeRim
+    );
+    eaveRim.position.y = currY + coreH - 0.025;
+    group.add(eaveRim);
+
+    if (tier < 3) {
+      for (let c = 0; c < 4; c++) {
+        const a = (c * Math.PI) / 2 + Math.PI / 4;
+        const lg = new THREE.Group();
+        lg.position.set(Math.cos(a) * roofR * 0.94, currY + coreH - 0.05, Math.sin(a) * roofR * 0.94);
+        const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.16, 6), mats.glowingVellum);
+        bulb.position.y = -0.14;
+        lg.add(bulb);
+        group.add(lg);
+        danglingLanterns.push({ group: lg, phase: tier * 1.3 + c });
+      }
+    }
+
+    currY += coreH + 0.34;
+  }
+
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.20, 1.8, 8), mats.goldFoil);
+  finial.position.y = currY + 0.88;
+  finial.castShadow = true;
+  group.add(finial);
+
+  outer.userData.animate = (time) => {
+    danglingLanterns.forEach((dl) => {
+      dl.group.rotation.z = Math.sin(time * 2.2 + dl.phase) * 0.10;
+      dl.group.rotation.x = Math.cos(time * 1.9 + dl.phase) * 0.08;
+    });
+  };
+
+  return outer;
+}
+
+// ============================================================================
+// 8. MINIATURE ASTROLABE OBSERVATORY & CLOUD-CROWN CITADEL (Full Spires Visible!)
+// ============================================================================
+export function createAstrolabeObservatory(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 3.2, 3.2, 0.02, 0.48);
+
+  for (let s = 0; s < 3; s++) {
+    const r = 3.0 - s * 0.68;
+    const tier = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 0.94, r, 0.56, 16),
+      s % 2 === 0 ? mats.snowCap : mats.parchmentWarm
+    );
+    tier.position.y = 0.28 + s * 0.56;
+    tier.castShadow = true;
+    tier.receiveShadow = true;
+    group.add(tier);
+  }
+
+  const armillaryCenter = new THREE.Group();
+  armillaryCenter.position.y = 4.25;
+
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.075, 8, 32), mats.goldFoil);
+  ring1.castShadow = true;
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.065, 8, 28), mats.snowCap);
+  ring2.castShadow = true;
+  const ring3 = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.055, 8, 24), mats.goldFoil);
+  ring3.castShadow = true;
+  const starCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), mats.goldFoil);
+
+  armillaryCenter.add(ring1, ring2, ring3, starCore);
+  group.add(armillaryCenter);
+
+  [-1.82, 1.82].forEach((px) => {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.55, 0.36), mats.kraftLight);
+    pillar.position.set(px, 2.95, 0);
+    pillar.castShadow = true;
+    group.add(pillar);
+  });
+
+  outer.userData.animate = (time) => {
+    ring1.rotation.y = time * 0.42;
+    ring1.rotation.x = 0.35;
+    ring2.rotation.x = time * 0.65;
+    ring2.rotation.z = 0.45;
+    ring3.rotation.y = -time * 0.88;
+    ring3.rotation.z = time * 0.52;
+    starCore.rotation.y = time * 1.2;
+  };
+
+  return outer;
+}
+
+export function createCloudCrownCitadel(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 0.84);
+  outer.add(group);
+
+  addContactShadow(group, mats, 5.6, 4.6, 0.02, 0.52);
+
+  const terrace = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.68, 7.0), mats.parchmentWarm);
+  terrace.position.y = 0.34;
+  terrace.castShadow = true;
+  terrace.receiveShadow = true;
+  group.add(terrace);
+
+  const hallW = 4.2, hallH = 4.8, hallD = 4.5;
+  const hallGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(hallW - 0.3, hallH - 0.3, hallD - 0.3),
+    mats.glowingVellum
+  );
+  hallGlow.position.y = 0.68 + hallH * 0.5;
+  group.add(hallGlow);
+
+  const frontShape = new THREE.Shape();
+  frontShape.moveTo(-hallW * 0.5, 0);
+  frontShape.lineTo(hallW * 0.5, 0);
+  frontShape.lineTo(hallW * 0.5, hallH);
+  frontShape.lineTo(0, hallH + 2.2);
+  frontShape.lineTo(-hallW * 0.5, hallH);
+  frontShape.closePath();
+
+  const rose = new THREE.Path();
+  rose.absarc(0, 3.55, 0.84, 0, Math.PI * 2, true);
+  frontShape.holes.push(rose);
+
+  const portal = new THREE.Path();
+  portal.moveTo(-0.64, 0);
+  portal.lineTo(-0.64, 1.32);
+  portal.absarc(0, 1.32, 0.64, Math.PI, 0, true);
+  portal.lineTo(0.64, 0);
+  portal.closePath();
+  frontShape.holes.push(portal);
+
+  const frontFacade = makeDieCutMesh(frontShape, 0.16, mats.snowCap, mats.cutEdgeRim, 0.015);
+  frontFacade.position.set(0, 0.68, hallD * 0.5 - 0.08);
+  const backFacade = makeDieCutMesh(frontShape, 0.16, mats.snowCap, mats.cutEdgeRim, 0.015);
+  backFacade.position.set(0, 0.68, -hallD * 0.5 - 0.08);
+  group.add(frontFacade, backFacade);
+
+  // Side walls on cathedral nave
+  [-hallW * 0.5, hallW * 0.5].forEach((sx) => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, hallH, hallD), mats.ivoryCard);
+    sw.position.set(sx, 0.68 + hallH * 0.5, 0);
+    sw.castShadow = true;
+    sw.receiveShadow = true;
+    group.add(sw);
+  });
+
+  // Crisp Golden Rose Window Tracery Spokes (sharp against soft vellum!)
+  for (let r = 0; r < 6; r++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.05, 0.07), mats.goldFoil);
+    spoke.position.set(0, 0.68 + 3.55, hallD * 0.5 + 0.01);
+    spoke.rotation.z = (r * Math.PI) / 6;
+    group.add(spoke);
+  }
+
+  const slopeLen = Math.hypot(hallW * 0.5 + 0.32, 2.35);
+  const slopeAng = Math.atan2(2.2, hallW * 0.5);
+  [-1, 1].forEach((s) => {
+    const rp = new THREE.Group();
+    rp.position.set(0, 0.68 + hallH + 2.2, 0);
+    rp.rotation.z = -s * slopeAng;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.10, hallD + 0.45), mats.roofSlate);
+    mesh.position.x = s * slopeLen * 0.5;
+    mesh.castShadow = true;
+    rp.add(mesh);
+    group.add(rp);
+  });
+
+  const pennants = [];
+  [-3.15, 3.15].forEach((tx, idx) => {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 6.6, 8), mats.ivoryCard);
+    tower.position.set(tx, 0.68 + 3.3, 0.45);
+    tower.castShadow = true;
+    tower.receiveShadow = true;
+    group.add(tower);
+
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.24, 3.0, 8), mats.roofSlate);
+    spire.position.set(tx, 0.68 + 6.6 + 1.5, 0.45);
+    spire.castShadow = true;
+    group.add(spire);
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 6), mats.goldFoil);
+    pole.position.set(tx, 0.68 + 9.9, 0.45);
+    group.add(pole);
+
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(0, 0);
+    flagShape.lineTo(1.05, 0.16);
+    flagShape.lineTo(0, 0.34);
+    flagShape.closePath();
+    const flag = makeDieCutMesh(flagShape, 0.02, mats.crimsonTab, mats.goldFoil, 0.005);
+    flag.position.set(tx, 0.68 + 10.15, 0.45);
+    group.add(flag);
+    pennants.push({ mesh: flag, phase: idx * 2.1 });
+  });
+
+  const centerSpire = new THREE.Mesh(new THREE.ConeGeometry(0.40, 3.1, 6), mats.goldFoil);
+  centerSpire.position.set(0, 0.68 + hallH + 2.2 + 1.4, 0);
+  centerSpire.castShadow = true;
+  group.add(centerSpire);
+
+  outer.userData.animate = (time) => {
+    pennants.forEach((p) => {
+      p.mesh.rotation.y = Math.sin(time * 3.8 + p.phase) * 0.35;
+    });
+  };
+
+  return outer;
+}
+
+// ============================================================================
+// 9. MINIATURE BOTANICAL TREES (Conifers + Round-Canopy Ginkgo/Sakura),
+//    HALO-FREE LANTERNS, CRISP ORIGAMI STARS & DAINTY PULL-TABS
+// ============================================================================
+export function createSlottedTree(mats, variant = 'pine', scale = 1.0) {
+  const group = new THREE.Group();
+  const s = scale * MINI_SCALE;
+  addContactShadow(group, mats, 0.85 * s, 0.85 * s, 0.012, 0.42);
+
+  // Symmetrical Scalloped Slotted Round-Canopy Origami Tree for Ginkgo & Sakura!
+  if (variant === 'ginkgo' || variant === 'sakura') {
+    const foliageMat = variant === 'sakura' ? mats.sakuraPink : mats.ginkgoGold;
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075 * s, 0.12 * s, 1.15 * s, 6),
+      mats.kraftDark
+    );
+    trunk.position.y = 0.58 * s;
+    trunk.castShadow = true;
+    group.add(trunk);
+
+    // Scalloped cloud-foliage silhouette centered cleanly over x=0 so 90° cross-slot aligns perfectly!
+    const crownShape = new THREE.Shape();
+    crownShape.moveTo(-0.62 * s, 1.12 * s);
+    crownShape.lineTo(0.62 * s, 1.12 * s);
+    crownShape.absarc(0.48 * s, 1.52 * s, 0.44 * s, -Math.PI * 0.35, Math.PI * 0.55, false);
+    crownShape.absarc(0, 1.96 * s, 0.54 * s, -Math.PI * 0.12, Math.PI * 1.12, false);
+    crownShape.absarc(-0.48 * s, 1.52 * s, 0.44 * s, Math.PI * 0.45, Math.PI * 1.35, false);
+    crownShape.closePath();
+
+    const cardA = makeDieCutMesh(crownShape, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.008 * s);
+    cardA.position.z = -0.015 * s;
+
+    const cardB = makeDieCutMesh(crownShape, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.008 * s);
+    cardB.rotation.y = Math.PI / 2;
+    cardB.position.x = -0.015 * s;
+
+    group.add(cardA, cardB);
+    return group;
+  }
+
+  let foliageMat = mats.pineDeep;
+  if (variant === 'moss') foliageMat = mats.pineMoss;
+  else if (variant === 'maple') foliageMat = mats.mapleRust;
+  else if (variant === 'frost') foliageMat = mats.frostSpruce;
+
+  const sh = new THREE.Shape();
+  const h = 3.05 * s;
+  const w = 1.18 * s;
+  sh.moveTo(-0.12 * s, 0);
+  sh.lineTo(-0.12 * s, 0.46 * s);
+  sh.lineTo(-w, 0.40 * s);
+  sh.lineTo(-w * 0.50, 1.14 * s);
+  sh.lineTo(-w * 0.82, 1.08 * s);
+  sh.lineTo(-w * 0.36, 1.82 * s);
+  sh.lineTo(-w * 0.62, 1.76 * s);
+  sh.lineTo(-w * 0.20, 2.45 * s);
+  sh.lineTo(-w * 0.40, 2.38 * s);
+  sh.lineTo(0, h);
+  sh.lineTo(w * 0.40, 2.38 * s);
+  sh.lineTo(w * 0.20, 2.45 * s);
+  sh.lineTo(w * 0.62, 1.76 * s);
+  sh.lineTo(w * 0.36, 1.82 * s);
+  sh.lineTo(w * 0.82, 1.08 * s);
+  sh.lineTo(w * 0.50, 1.14 * s);
+  sh.lineTo(w, 0.40 * s);
+  sh.lineTo(0.12 * s, 0.46 * s);
+  sh.lineTo(0.12 * s, 0);
+  sh.closePath();
+
+  const cardA = makeDieCutMesh(sh, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.007 * s);
+  cardA.position.z = -0.015 * s;
+  const cardB = makeDieCutMesh(sh, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.007 * s);
+  cardB.rotation.y = Math.PI / 2;
+  cardB.position.x = -0.015 * s;
+  group.add(cardA, cardB);
+
+  if (variant === 'frost') {
+    const snowTip = new THREE.Mesh(new THREE.ConeGeometry(0.35 * s, 0.70 * s, 4), mats.snowCap);
+    snowTip.position.y = h - 0.30 * s;
+    group.add(snowTip);
+  }
+
+  return group;
+}
+
+// Halo-free Dainty Shepherd-Hook Vellum Street Lantern!
+export function createStreetLantern(maps, mats, initiallyLit = false) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 0.4, 0.4, 0.015, 0.4);
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.68, 6), mats.kraftDark);
+  post.position.y = 0.84;
+  post.castShadow = true;
+  group.add(post);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.055, 0.055), mats.kraftDark);
+  arm.position.set(0.17, 1.64, 0);
+  arm.castShadow = true;
+  group.add(arm);
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.13, 4), mats.kraftDark);
+  cap.position.set(0.34, 1.52, 0);
+  cap.rotation.y = Math.PI / 4;
+  cap.castShadow = true;
+  group.add(cap);
+
+  const shadeMat = initiallyLit ? mats.glowingVellum : mats.unlitVellum;
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.095, 0.24, 4), shadeMat);
+  shade.position.set(0.34, 1.35, 0);
+  shade.rotation.y = Math.PI / 4;
+  group.add(shade);
+
+  outer.userData.isLit = initiallyLit;
+  outer.userData.ignite = () => {
+    if (outer.userData.isLit) return false;
+    outer.userData.isLit = true;
+    shade.material = mats.glowingVellum;
+    return true;
+  };
+
+  return outer;
+}
+
+// Halo-free Dainty Bookmark Pull-Tab Mechanism!
+export function createPullTabMechanism(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 1.05);
+  outer.add(group);
+
+  addContactShadow(group, mats, 1.05, 0.6, 0.012, 0.42);
+
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.055, 0.82), mats.snowCap);
+  sleeve.position.y = 0.028;
+  sleeve.receiveShadow = true;
+  group.add(sleeve);
+
+  const slider = new THREE.Group();
+  const stripShape = new THREE.Shape();
+  stripShape.moveTo(-1.05, -0.26);
+  stripShape.lineTo(0.92, -0.26);
+  stripShape.lineTo(1.24, 0);
+  stripShape.lineTo(0.92, 0.26);
+  stripShape.lineTo(-1.05, 0.26);
+  stripShape.closePath();
+
+  const fingerHole = new THREE.Path();
+  fingerHole.absarc(0.74, 0, 0.12, 0, Math.PI * 2, true);
+  stripShape.holes.push(fingerHole);
+
+  const stripMesh = makeDieCutMesh(stripShape, 0.04, mats.crimsonTab, mats.goldFoil, 0.008);
+  stripMesh.rotation.x = -Math.PI / 2;
+  stripMesh.position.y = 0.06;
+  slider.add(stripMesh);
+
+  for (let c = 0; c < 2; c++) {
+    const chev = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.20, 3), mats.goldFoil);
+    chev.rotation.z = -Math.PI / 2;
+    chev.position.set(-0.18 + c * 0.34, 0.075, 0);
+    slider.add(chev);
+  }
+
+  // Crisp non-glowing folded gold paper flag marker above unpulled tab
+  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), mats.goldFoil);
+  marker.position.set(0.62, 0.72, 0);
+  marker.castShadow = true;
+  group.add(slider, marker);
+
+  outer.userData.pulled = false;
+  outer.userData.pullProgress = 0;
+  outer.userData.update = (dt, time) => {
+    const target = outer.userData.pulled ? 1 : 0;
+    outer.userData.pullProgress += (target - outer.userData.pullProgress) * Math.min(1, dt * 5.2);
+    slider.position.x = outer.userData.pullProgress * 1.1;
+    if (!outer.userData.pulled) {
+      marker.visible = true;
+      marker.position.y = 0.72 + Math.sin(time * 3.6) * 0.12;
+      marker.rotation.y = time * 2.0;
+    } else {
+      marker.visible = false;
+    }
+  };
+
+  return outer;
+}
+
+export function createUpdraftSpiral(mats) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 1.08);
+  const ribbons = [];
+
+  for (let r = 0; r < 2; r++) {
+    const pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = i / 24;
+      const ang = u * Math.PI * 2.6 + r * Math.PI;
+      const rad = 1.25 - u * 0.38 + Math.sin(u * Math.PI) * 0.18;
+      pts.push(new THREE.Vector3(Math.cos(ang) * rad, u * 6.2 + 0.2, Math.sin(ang) * rad));
+    }
+    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.016, 5, false);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.32
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    group.add(mesh);
+    ribbons.push(mesh);
+  }
+
+  group.userData.animate = (time, active = true) => {
+    group.visible = active;
+    if (!active) return;
+    group.rotation.y = time * 2.2;
+    ribbons.forEach((rb, idx) => {
+      rb.position.y = Math.sin(time * 3.0 + idx * 2) * 0.16;
+    });
+  };
+
+  return group;
+}
+
+// Halo-free Jewel-Like Folded Gold Origami Star Relic!
+export function createOrigamiStarRelic(maps, mats) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), mats.goldFoil);
+  star.scale.set(1, 1.32, 1);
+  star.castShadow = true;
+
+  const innerStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), mats.snowCap);
+  innerStar.rotation.y = Math.PI / 4;
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.02, 6, 16), mats.goldFoil);
+
+  group.add(star, innerStar, ring);
+  group.userData.animate = (time, seed = 0) => {
+    group.rotation.y = time * 1.8 + seed;
+    ring.rotation.x = time * 1.3 + seed;
+    const bob = Math.sin(time * 3.1 + seed) * 0.10;
+    star.position.y = bob;
+    innerStar.position.y = bob;
+    ring.position.y = bob;
+  };
+  return group;
+}

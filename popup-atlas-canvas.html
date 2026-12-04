@@ -1,0 +1,4382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pop-up Atlas — 立体书漫游奇境</title>
+  <style>
+    :root {
+      --ink-dark: #28332f;
+      --ink-muted: #5b6963;
+      --sage-accent: #3f7568;
+      --seal-coral: #d45145;
+      --vellum-glass: rgba(252, 249, 242, 0.80);
+      --vellum-border: rgba(110, 132, 122, 0.22);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #dbe7ec;
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;
+      color: var(--ink-dark);
+    }
+    #canvas-wrap {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      cursor: crosshair;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Fresh, airy frosted-vellum artbook HUD */
+    .hud-top {
+      position: fixed; top: 16px; left: 20px; right: 20px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10;
+      gap: 14px;
+    }
+    .title-group {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 10px 15px;
+      border-radius: 8px;
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 18px rgba(45, 58, 52, 0.06);
+    }
+    .title-main {
+      font-size: 15px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--ink-dark);
+    }
+    .title-sub {
+      font-size: 11.5px; font-weight: 400; letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+    .status-strip {
+      display: flex; align-items: center; gap: 9px; margin-top: 3px; flex-wrap: wrap;
+      font-size: 11px; letter-spacing: 0.05em; color: var(--ink-dark);
+    }
+    .chapter-badge {
+      color: var(--sage-accent);
+      font-weight: 600;
+    }
+    .pill-divider { opacity: 0.32; }
+    .mode-pill {
+      padding: 1.5px 8px;
+      border-radius: 999px;
+      background: rgba(63, 117, 104, 0.12);
+      border: 1px solid rgba(63, 117, 104, 0.30);
+      color: var(--sage-accent);
+      font-size: 10.5px; font-weight: 500;
+    }
+
+    .hud-right {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+      pointer-events: auto;
+    }
+    .hud-actions {
+      display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end;
+      padding: 7px 14px;
+      border-radius: 8px;
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 18px rgba(45, 58, 52, 0.06);
+    }
+    .text-action {
+      background: none; border: none; outline: none; cursor: pointer;
+      color: var(--ink-muted); font-size: 11px; font-family: inherit; font-weight: 500;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      padding: 3px 2px;
+      border-bottom: 1.5px solid transparent;
+      transition: color 0.18s ease, border-color 0.18s ease;
+    }
+    .text-action:hover, .text-action.active {
+      color: var(--ink-dark);
+      border-bottom-color: var(--seal-coral);
+    }
+
+    .chapter-tabs {
+      display: flex; gap: 5px; align-items: center;
+    }
+    .chapter-tab {
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      color: var(--ink-muted);
+      font-size: 10.5px; font-family: inherit; font-weight: 500; letter-spacing: 0.05em;
+      padding: 4px 10px; border-radius: 5px; cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: all 0.18s ease;
+    }
+    .chapter-tab:hover, .chapter-tab.active {
+      background: var(--sage-accent);
+      border-color: var(--sage-accent);
+      color: #ffffff;
+    }
+
+    #ui-prompt {
+      position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%) translateY(8px);
+      padding: 7px 18px; border-radius: 999px;
+      background: rgba(253, 250, 243, 0.92);
+      border: 1px solid rgba(212, 81, 69, 0.45);
+      color: var(--ink-dark); font-size: 12px; font-weight: 500; letter-spacing: 0.05em;
+      box-shadow: 0 6px 22px rgba(40, 51, 47, 0.14);
+      backdrop-filter: blur(8px);
+      opacity: 0; pointer-events: none; z-index: 12;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #ui-prompt.visible {
+      opacity: 1; transform: translateX(-50%) translateY(0);
+    }
+
+    #stamp-toast {
+      position: fixed; top: 88px; left: 50%; transform: translateX(-50%) scale(0.95);
+      padding: 8px 20px; border-radius: 6px;
+      background: rgba(212, 81, 69, 0.94);
+      border: 1px solid rgba(255, 240, 220, 0.7);
+      color: #fffaf3; font-size: 12.5px; font-weight: 500; letter-spacing: 0.09em;
+      box-shadow: 0 8px 24px rgba(120, 42, 34, 0.22);
+      opacity: 0; pointer-events: none; z-index: 15;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #stamp-toast.show {
+      opacity: 1; transform: translateX(-50%) scale(1);
+    }
+
+    .hud-bottom {
+      position: fixed; bottom: 14px; left: 20px; right: 20px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 10; gap: 12px;
+      font-size: 11px; letter-spacing: 0.04em; color: var(--ink-dark);
+    }
+    .bottom-pill {
+      padding: 5px 12px;
+      border-radius: 6px;
+      background: var(--vellum-glass);
+      border: 1px solid var(--vellum-border);
+      backdrop-filter: blur(8px);
+    }
+    .telemetry-line {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      color: var(--ink-muted);
+    }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 25;
+      display: none; pointer-events: none;
+      background: rgba(38, 48, 44, 0.36);
+      backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 32px 24px;
+    }
+    .modal-overlay.open { display: flex; pointer-events: auto; }
+
+    .ledger-sheet {
+      max-width: 860px; width: 100%;
+      background: #fcf9f2;
+      border: 1px solid rgba(110, 132, 122, 0.28);
+      border-radius: 10px; padding: 26px 28px;
+      box-shadow: 0 20px 55px rgba(32, 44, 39, 0.22);
+      color: var(--ink-dark);
+    }
+    .ledger-header { margin-bottom: 18px; }
+    .ledger-header h2 { font-size: 16px; font-weight: 600; letter-spacing: 0.08em; color: var(--ink-dark); }
+    .ledger-header p { font-size: 12px; color: var(--ink-muted); margin-top: 5px; letter-spacing: 0.03em; }
+    .ledger-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px;
+    }
+    .wonder-card {
+      padding: 13px; border-radius: 6px;
+      background: rgba(110, 132, 122, 0.05);
+      border: 1px solid rgba(110, 132, 122, 0.16);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .wonder-card.unlocked {
+      background: rgba(63, 117, 104, 0.08);
+      border-color: rgba(63, 117, 104, 0.38);
+    }
+    .wonder-top { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; }
+    .wonder-ch { color: var(--ink-muted); }
+    .wonder-seal {
+      padding: 1.5px 6px; border-radius: 3px; font-size: 10px; letter-spacing: 0.06em;
+      border: 1px solid rgba(110, 132, 122, 0.25); color: var(--ink-muted);
+    }
+    .wonder-card.unlocked .wonder-seal {
+      background: var(--seal-coral);
+      border-color: var(--seal-coral); color: #ffffff;
+    }
+    .wonder-name { font-size: 13px; font-weight: 600; color: var(--ink-dark); }
+    .wonder-desc { font-size: 10.5px; color: var(--ink-muted); line-height: 1.4; }
+
+    .postcard-frame {
+      max-width: 900px; width: 100%;
+      background: #fdfaf3; color: var(--ink-dark);
+      padding: 15px 15px 17px; border-radius: 8px;
+      box-shadow: 0 20px 60px rgba(32, 44, 39, 0.26);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .postcard-frame img {
+      width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px;
+    }
+    .postcard-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      font-size: 12px; letter-spacing: 0.05em;
+    }
+    .postcard-btn {
+      background: var(--sage-accent); color: #ffffff; border: none; border-radius: 5px;
+      padding: 7px 15px; font-size: 12px; cursor: pointer; letter-spacing: 0.05em;
+    }
+
+    @media (max-width: 860px) {
+      .hud-top { top: 10px; left: 12px; right: 12px; flex-direction: column; }
+      .hud-right { align-items: flex-start; }
+      .hud-bottom { bottom: 10px; left: 12px; right: 12px; flex-direction: column; align-items: flex-start; gap: 5px; }
+      .ledger-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <header class="hud-top">
+    <div class="title-group">
+      <div class="title-main" id="ui-title">POP-UP ATLAS · 立体书漫游奇境</div>
+      <div class="title-sub" id="ui-subtitle">晴风微缩折纸山河 · 前方层峦翻起，身后折归书页</div>
+      <div class="status-strip">
+        <span class="chapter-badge" id="ui-chapter">第一章 · 晴风翠谷水坊</span>
+        <span class="pill-divider">·</span>
+        <span class="mode-pill" id="ui-mode-pill">提灯漫步</span>
+        <span class="pill-divider">·</span>
+        <span id="stat-stamps">藏书印 0/8</span>
+        <span class="pill-divider">·</span>
+        <span id="stat-relics">✦ 折纸星 0</span>
+        <span class="pill-divider">·</span>
+        <span id="stat-lanterns">☀ 街灯 1</span>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <nav class="hud-actions" aria-label="Controls">
+        <button class="text-action" id="btn-wander" type="button">自动漫游 · 关</button>
+        <button class="text-action active" id="btn-audio" type="button">纸音 · 开</button>
+        <button class="text-action" id="btn-light" type="button">晴光 [L]</button>
+        <button class="text-action" id="btn-wave" type="button">翻折波 [G]</button>
+        <button class="text-action" id="btn-ledger" type="button">奇观印章 [J]</button>
+        <button class="text-action" id="btn-photo" type="button">明信片 [R]</button>
+        <button class="text-action" id="btn-lang" type="button">EN</button>
+      </nav>
+      <div class="chapter-tabs" aria-label="Chapters">
+        <button class="chapter-tab active" data-ch="0" type="button">I · 晴风翠谷</button>
+        <button class="chapter-tab" data-ch="1" type="button">II · 暖阳花野</button>
+        <button class="chapter-tab" data-ch="2" type="button">III · 桃霞水乡</button>
+        <button class="chapter-tab" data-ch="3" type="button">IV · 晴雪云城</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="stamp-toast"></div>
+  <div id="ui-prompt"></div>
+
+  <footer class="hud-bottom">
+    <div class="bottom-pill" id="ui-hint">WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 · 右键拖拽/滚轮调微距视角</div>
+    <div class="bottom-pill telemetry-line" id="ui-stats">60 FPS · 0/0 POP-UPS · 雕花水车木坊</div>
+  </footer>
+
+  <div class="modal-overlay" id="ledger-overlay">
+    <div class="ledger-sheet">
+      <div class="ledger-header">
+        <h2 id="ledger-title">立体书八大奇观藏书印谱</h2>
+        <p id="ledger-sub">漫步四章晴风山河、抽拉书签机关或乘风滑翔，寻访奇观即可加盖朱砂藏书章</p>
+      </div>
+      <div class="ledger-grid" id="ledger-grid"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="postcard-overlay">
+    <div class="postcard-frame">
+      <img id="postcard-img" alt="Pop-up Atlas Postcard Snapshot" />
+      <div class="postcard-bar">
+        <div>
+          <strong id="postcard-caption">微距折纸明信片 · 实时渲染定格</strong>
+          <div style="font-size: 11px; opacity: 0.75; margin-top: 2px;" id="postcard-hint">按 [R] 或点击空白处返回漫游</div>
+        </div>
+        <button class="postcard-btn" id="btn-save-postcard" type="button">保存明信片 PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// --- textures.js ---
+
+function hash2(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function createPaperTextures() {
+  // 1. Fine-grain 300gsm cold-press watercolor paper fiber texture (bright, clean, airy)
+  const size = 512;
+  const fiberCanvas = document.createElement('canvas');
+  fiberCanvas.width = size;
+  fiberCanvas.height = size;
+  const ctx = fiberCanvas.getContext('2d');
+
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  for (let y = 0; y < size; y++) {
+    const laidLine = Math.sin((y / size) * Math.PI * 120) * 3.5;
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const n1 = hash2(x * 0.6, y * 0.6) * 12;
+      const n2 = hash2(Math.floor(x * 0.15), Math.floor(y * 0.15)) * 9;
+      const fleck = hash2(x * 1.3, y * 1.7) > 0.997 ? -14 : 0;
+      const v = Math.max(222, Math.min(255, 244 + laidLine * 0.5 + (n1 + n2) * 0.45 - 6 + fleck));
+      data[idx] = v;
+      data[idx + 1] = Math.max(220, v - 1);
+      data[idx + 2] = Math.max(216, v - 3);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const paperFiberMap = new THREE.CanvasTexture(fiberCanvas);
+  paperFiberMap.wrapS = paperFiberMap.wrapT = THREE.RepeatWrapping;
+  paperFiberMap.repeat.set(10, 10);
+  paperFiberMap.colorSpace = THREE.SRGBColorSpace;
+
+  const paperBumpMap = new THREE.CanvasTexture(fiberCanvas);
+  paperBumpMap.wrapS = paperBumpMap.wrapT = THREE.RepeatWrapping;
+  paperBumpMap.repeat.set(10, 10);
+
+  // 2. Crisp Sunlit Ivory Atlas Page Texture (delicate botanical-cartographic lines, zero muddy brown stains)
+  const pageW = 1024, pageH = 1024;
+  const pageCanvas = document.createElement('canvas');
+  pageCanvas.width = pageW;
+  pageCanvas.height = pageH;
+  const pctx = pageCanvas.getContext('2d');
+
+  pctx.fillStyle = '#fcf8ef';
+  pctx.fillRect(0, 0, pageW, pageH);
+
+  pctx.globalAlpha = 0.18;
+  for (let gx = 0; gx < pageW; gx += 256) {
+    for (let gy = 0; gy < pageH; gy += 256) {
+      pctx.drawImage(fiberCanvas, gx, gy, 256, 256);
+    }
+  }
+  pctx.globalAlpha = 1.0;
+
+  // Very gentle, clean book-gutter fold shading (no dark sepia muddiness)
+  const spineGrad = pctx.createLinearGradient(0, 0, pageW, 0);
+  spineGrad.addColorStop(0.0, 'rgba(165, 148, 124, 0.12)');
+  spineGrad.addColorStop(0.04, 'rgba(165, 148, 124, 0.0)');
+  spineGrad.addColorStop(0.47, 'rgba(255, 255, 255, 0.0)');
+  spineGrad.addColorStop(0.50, 'rgba(140, 126, 108, 0.16)');
+  spineGrad.addColorStop(0.53, 'rgba(255, 255, 255, 0.0)');
+  spineGrad.addColorStop(0.96, 'rgba(165, 148, 124, 0.0)');
+  spineGrad.addColorStop(1.0, 'rgba(165, 148, 124, 0.12)');
+  pctx.fillStyle = spineGrad;
+  pctx.fillRect(0, 0, pageW, pageH);
+
+  // Delicate sage-grey & warm-sand folio ruled border
+  pctx.strokeStyle = 'rgba(122, 142, 132, 0.30)';
+  const drawFolioBorder = (ox, ow) => {
+    pctx.lineWidth = 1.5;
+    pctx.strokeRect(ox + 26, 28, ow - 52, pageH - 56);
+    pctx.lineWidth = 0.8;
+    pctx.strokeRect(ox + 32, 34, ow - 64, pageH - 68);
+    for (let t = 56; t < pageH - 56; t += 44) {
+      pctx.beginPath();
+      pctx.moveTo(ox + 26, t);
+      pctx.lineTo(ox + 32, t);
+      pctx.moveTo(ox + ow - 32, t);
+      pctx.lineTo(ox + ow - 26, t);
+      pctx.stroke();
+    }
+  };
+  drawFolioBorder(0, pageW * 0.5);
+  drawFolioBorder(pageW * 0.5, pageW * 0.5);
+
+  // Fine cartographic graticule & contour rings
+  pctx.strokeStyle = 'rgba(130, 152, 142, 0.11)';
+  pctx.lineWidth = 0.9;
+  for (let gx = 64; gx < pageW; gx += 88) {
+    pctx.beginPath();
+    pctx.moveTo(gx, 36);
+    pctx.lineTo(gx, pageH - 36);
+    pctx.stroke();
+  }
+  for (let gy = 64; gy < pageH; gy += 88) {
+    pctx.beginPath();
+    pctx.moveTo(36, gy);
+    pctx.lineTo(pageW - 36, gy);
+    pctx.stroke();
+  }
+
+  // Crisp compass roses
+  const drawCompass = (cx, cy, r) => {
+    pctx.save();
+    pctx.translate(cx, cy);
+    pctx.strokeStyle = 'rgba(118, 138, 128, 0.28)';
+    pctx.lineWidth = 1.0;
+    pctx.beginPath();
+    pctx.arc(0, 0, r, 0, Math.PI * 2);
+    pctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+    pctx.stroke();
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      const len = k % 2 === 0 ? r * 1.25 : r * 0.85;
+      pctx.beginPath();
+      pctx.moveTo(0, 0);
+      pctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      pctx.stroke();
+    }
+    pctx.restore();
+  };
+  drawCompass(108, 110, 32);
+  drawCompass(pageW - 108, pageH - 110, 30);
+
+  pctx.strokeStyle = 'rgba(138, 154, 140, 0.13)';
+  for (let c = 0; c < 11; c++) {
+    const cx = 120 + hash2(c, 9.1) * (pageW - 240);
+    const cy = 120 + hash2(c, 4.7) * (pageH - 240);
+    for (let ring = 1; ring <= 4; ring++) {
+      pctx.beginPath();
+      pctx.ellipse(cx, cy, ring * 22, ring * 14, hash2(c, 2.2) * Math.PI, 0, Math.PI * 2);
+      pctx.stroke();
+    }
+  }
+
+  const bookPageMap = new THREE.CanvasTexture(pageCanvas);
+  bookPageMap.colorSpace = THREE.SRGBColorSpace;
+  bookPageMap.anisotropy = 8;
+
+  // 3. Delicate Miniature Cobblestone Path Texture (clean warm travertine-biscuit stones so they read crisply on ivory paper!)
+  const cobCanvas = document.createElement('canvas');
+  cobCanvas.width = 256;
+  cobCanvas.height = 256;
+  const cctx = cobCanvas.getContext('2d');
+  cctx.fillStyle = '#e8dfd0';
+  cctx.fillRect(0, 0, 256, 256);
+
+  // Subtle left & right curbstones
+  cctx.fillStyle = '#d6c9b4';
+  cctx.fillRect(0, 0, 10, 256);
+  cctx.fillRect(246, 0, 10, 256);
+
+  const rows = 10;
+  const rowH = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowH;
+    let x = 10 + (r % 2) * -10;
+    while (x < 246) {
+      const w = Math.min(246 - x, 22 + hash2(x + 3, r * 7) * 14);
+      if (w < 8) break;
+      const h = rowH - 4;
+      const pad = 2.0;
+      const rx = x + pad;
+      const ry = y + pad;
+      const rw = w - pad * 2;
+      const rh = h - pad;
+      const tone = Math.floor(196 + hash2(x * 1.7, r * 3.1) * 24);
+      cctx.fillStyle = `rgb(${tone + 6}, ${tone - 1}, ${tone - 12})`;
+      cctx.strokeStyle = 'rgba(116, 98, 76, 0.58)';
+      cctx.lineWidth = 1.3;
+      cctx.beginPath();
+      cctx.roundRect(rx, ry, rw, rh, 4);
+      cctx.fill();
+      cctx.stroke();
+
+      cctx.strokeStyle = 'rgba(255, 252, 244, 0.68)';
+      cctx.lineWidth = 0.9;
+      cctx.beginPath();
+      cctx.moveTo(rx + 3, ry + 1.5);
+      cctx.lineTo(rx + rw - 3, ry + 1.5);
+      cctx.stroke();
+
+      x += w;
+    }
+  }
+  const cobbleMap = new THREE.CanvasTexture(cobCanvas);
+  cobbleMap.wrapS = cobbleMap.wrapT = THREE.RepeatWrapping;
+  cobbleMap.colorSpace = THREE.SRGBColorSpace;
+  cobbleMap.anisotropy = 8;
+
+  // 4. Sunlit Natural Honey-Oak / Light Ash Craft Table Wood Texture (fresh, warm, Nordic studio feel!)
+  const woodCanvas = document.createElement('canvas');
+  woodCanvas.width = 512;
+  woodCanvas.height = 512;
+  const wctx = woodCanvas.getContext('2d');
+  wctx.fillStyle = '#c8a882';
+  wctx.fillRect(0, 0, 512, 512);
+
+  for (let y = 0; y < 512; y++) {
+    for (let x = 0; x < 512; x += 2) {
+      const plank = Math.floor(y / 128);
+      const grain = Math.sin((x * 0.032) + Math.sin(y * 0.08 + plank * 2.1) * 2.1 + plank * 3.7);
+      const fine = hash2(x, y * 0.25) * 10;
+      const base = 176 + grain * 10 + fine + (plank % 2) * 5;
+      wctx.fillStyle = `rgb(${Math.min(242, Math.floor(base * 1.12))}, ${Math.min(225, Math.floor(base * 0.96))}, ${Math.min(198, Math.floor(base * 0.78))})`;
+      wctx.fillRect(x, y, 2, 1);
+    }
+  }
+  wctx.fillStyle = 'rgba(118, 92, 64, 0.35)';
+  for (let py = 128; py < 512; py += 128) {
+    wctx.fillRect(0, py - 1, 512, 2);
+  }
+  const walnutMap = new THREE.CanvasTexture(woodCanvas);
+  walnutMap.wrapS = walnutMap.wrapT = THREE.RepeatWrapping;
+  walnutMap.repeat.set(7, 7);
+  walnutMap.colorSpace = THREE.SRGBColorSpace;
+
+  // 5. Crisp Subtle Contact Ambient Occlusion Shadow Texture
+  const aoCanvas = document.createElement('canvas');
+  aoCanvas.width = 128;
+  aoCanvas.height = 128;
+  const actx = aoCanvas.getContext('2d');
+  const rad = actx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  rad.addColorStop(0.0, 'rgba(48, 56, 52, 0.38)');
+  rad.addColorStop(0.48, 'rgba(58, 66, 62, 0.16)');
+  rad.addColorStop(1.0, 'rgba(58, 66, 62, 0.0)');
+  actx.fillStyle = rad;
+  actx.fillRect(0, 0, 128, 128);
+  const softShadowMap = new THREE.CanvasTexture(aoCanvas);
+
+  // 6. Subtle Tiny Candle Core Texture (strictly restrained, no oversized halo!)
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 64;
+  glowCanvas.height = 64;
+  const gctx = glowCanvas.getContext('2d');
+  const grad = gctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+  grad.addColorStop(0.0, 'rgba(255, 246, 214, 0.85)');
+  grad.addColorStop(0.35, 'rgba(255, 204, 112, 0.28)');
+  grad.addColorStop(1.0, 'rgba(255, 180, 80, 0.0)');
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, 64, 64);
+  const haloMap = new THREE.CanvasTexture(glowCanvas);
+
+  return {
+    paperFiberMap,
+    paperBumpMap,
+    bookPageMap,
+    cobbleMap,
+    walnutMap,
+    softShadowMap,
+    haloMap
+  };
+}
+
+function createPaperMaterialLibrary(maps) {
+  const makeCard = (hex, opts = {}) => new THREE.MeshStandardMaterial({
+    color: hex,
+    map: maps.paperFiberMap,
+    bumpMap: maps.paperBumpMap,
+    bumpScale: opts.bumpScale ?? 0.015,
+    roughness: opts.roughness ?? 0.88,
+    metalness: opts.metalness ?? 0.01,
+    side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
+  });
+
+  // Crisp pure milk-white paper core cut edge!
+  const cutEdgeRim = new THREE.MeshStandardMaterial({
+    color: 0xfffdf8,
+    roughness: 0.84,
+    metalness: 0.0
+  });
+
+  const laserScorchedRim = new THREE.MeshStandardMaterial({
+    color: 0x8c6b4f,
+    roughness: 0.9,
+    metalness: 0.0
+  });
+
+  // Warm backlit vellum paper (gentle translucent warmth — NO blinding neon glow!)
+  const glowingVellum = new THREE.MeshStandardMaterial({
+    color: 0xffe8ad,
+    emissive: new THREE.Color(0xffb347),
+    emissiveIntensity: 0.68,
+    roughness: 0.72
+  });
+
+  const unlitVellum = new THREE.MeshStandardMaterial({
+    color: 0xf0e8d8,
+    emissive: new THREE.Color(0x4a3d2c),
+    emissiveIntensity: 0.05,
+    roughness: 0.88
+  });
+
+  return {
+    makeCard,
+    cutEdgeRim,
+    laserScorchedRim,
+    glowingVellum,
+    unlitVellum,
+    // Fresh sunlit birch & honey-kraft architectural cardstock
+    kraftLight: makeCard(0xe2c199, { bumpScale: 0.018 }),
+    kraftMid: makeCard(0xc89d70, { bumpScale: 0.018 }),
+    kraftDark: makeCard(0x8c6544, { bumpScale: 0.02 }),
+    roofTerracotta: makeCard(0xd96b52, { bumpScale: 0.018 }), // Fresh coral-terracotta roof
+    roofSlate: makeCard(0x5e7d91, { bumpScale: 0.018 }),      // Airy slate-cerulean roof
+    ivoryCard: makeCard(0xfcf7ed, { bumpScale: 0.014 }),
+    parchmentWarm: makeCard(0xf2e7d3, { bumpScale: 0.016 }),
+    goldFoil: new THREE.MeshStandardMaterial({
+      color: 0xeac164,
+      roughness: 0.38,
+      metalness: 0.52
+    }),
+    crimsonTab: makeCard(0xd95348, { bumpScale: 0.016 }),
+    // Fresh Botanical Gouache Foliage Palette!
+    pineDeep: makeCard(0x48805c, { bumpScale: 0.018 }),
+    pineMoss: makeCard(0x6da671, { bumpScale: 0.018 }),
+    ginkgoGold: makeCard(0xf2be4e, { bumpScale: 0.018 }),
+    mapleRust: makeCard(0xe67358, { bumpScale: 0.018 }),
+    sakuraPink: makeCard(0xf4b2bd, { bumpScale: 0.018 }),
+    frostSpruce: makeCard(0x69a2ab, { bumpScale: 0.018 }),
+    snowCap: makeCard(0xffffff, { bumpScale: 0.012 }),
+    // Fresh 5-Layer Crystal Mint -> Aquamarine -> Serene Turquoise River Strata!
+    riverStrata: [
+      makeCard(0xd9f0e6, { bumpScale: 0.014 }), // 1. Pastel mint-celadon top lip
+      makeCard(0xb6e3d6, { bumpScale: 0.014 }), // 2. Fresh seafoam paper
+      makeCard(0x8ad2c8, { bumpScale: 0.014 }), // 3. Clear aquamarine cardstock
+      makeCard(0x5fbcb8, { bumpScale: 0.014 }), // 4. Bright robin-turquoise
+      makeCard(0x3fa3a6, { bumpScale: 0.014 })  // 5. Refreshing crystal teal riverbed
+    ],
+    cobblePath: new THREE.MeshStandardMaterial({
+      color: 0xfbf6ec,
+      map: maps.cobbleMap,
+      bumpMap: maps.cobbleMap,
+      bumpScale: 0.022,
+      roughness: 0.87,
+      metalness: 0.01
+    }),
+    contactShadow: new THREE.MeshBasicMaterial({
+      map: maps.softShadowMap,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.52
+    })
+  };
+}
+
+
+// --- audio.js ---
+// Procedural Web Audio Foley & Pentatonic Celesta Chimes (Zero external dependencies)
+class PaperSoundEngine {
+  constructor() {
+    this.enabled = true;
+    this.ctx = null;
+    this.noiseBuffer = null;
+    this.lastRustleTime = 0;
+    this.lastStepTime = 0;
+  }
+
+  ensureContext() {
+    if (!this.enabled) return false;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      this.ctx = new AudioCtx();
+      this.buildNoiseBuffer();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx.state === 'running';
+  }
+
+  buildNoiseBuffer() {
+    const len = this.ctx.sampleRate * 1.5;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.96300 * b1 + white * 0.2965164;
+      b2 = 0.57000 * b2 + white * 1.0526913;
+      ch[i] = (b0 + b1 + b2 + white * 0.1848) * 0.16;
+    }
+    this.noiseBuffer = buf;
+  }
+
+  toggle() {
+    this.enabled = !this.enabled;
+    if (this.enabled) this.ensureContext();
+    return this.enabled;
+  }
+
+  // Soft crisp cardstock fold / unfold rustle
+  playPaperFold(pitch = 1.0, volume = 0.09) {
+    if (!this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastRustleTime < 0.065) return;
+    this.lastRustleTime = now;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = (0.85 + Math.random() * 0.35) * pitch;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1100 * pitch, now);
+    bp.frequency.exponentialRampToValueAtTime(2400 * pitch, now + 0.11);
+    bp.Q.value = 2.2;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now, Math.random() * 0.7, 0.17);
+  }
+
+  // Tactile pull-tab cardboard slide + mechanical pop snap
+  playPullTab() {
+    if (!this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = 0.92;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(750, now);
+    filter.frequency.exponentialRampToValueAtTime(2900, now + 0.34);
+    filter.Q.value = 1.8;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now, 0.1, 0.4);
+
+    // Warm harmonic chord on mechanism completion
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      this.playChimeNote(freq, now + 0.12 + idx * 0.055, 0.065, 0.55);
+    });
+  }
+
+  // Footstep tap on thick paper / gentle water ripple
+  playStep(mode = 'walk') {
+    if (!this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    const minGap = mode === 'boat' ? 0.32 : 0.24;
+    if (now - this.lastStepTime < minGap) return;
+    this.lastStepTime = now;
+
+    if (mode === 'glide') return;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = mode === 'boat' ? 'lowpass' : 'bandpass';
+    filter.frequency.value = mode === 'boat' ? 680 + Math.random() * 240 : 1650 + Math.random() * 400;
+    filter.Q.value = 2.6;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(mode === 'boat' ? 0.045 : 0.032, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now, Math.random() * 0.8, 0.09);
+  }
+
+  playChimeNote(freq, startTime, peakGain = 0.08, duration = 0.65) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc2.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, startTime);
+    osc2.frequency.setValueAtTime(freq * 2, startTime);
+
+    const g = this.ctx.createGain();
+    const g2 = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, startTime);
+    g.gain.linearRampToValueAtTime(peakGain, startTime + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    g2.gain.setValueAtTime(0.0001, startTime);
+    g2.gain.linearRampToValueAtTime(peakGain * 0.22, startTime + 0.01);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 0.45);
+
+    osc.connect(g);
+    osc2.connect(g2);
+    g.connect(this.ctx.destination);
+    g2.connect(this.ctx.destination);
+
+    osc.start(startTime);
+    osc2.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+    osc2.stop(startTime + duration + 0.02);
+  }
+
+  playLanternIgnite(combo = 0) {
+    if (!this.ensureContext()) return;
+    const scale = [587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5];
+    const f = scale[combo % scale.length];
+    const now = this.ctx.currentTime;
+    this.playPaperFold(1.25, 0.06);
+    this.playChimeNote(f, now + 0.01, 0.075, 0.72);
+  }
+
+  playWonderStamp() {
+    if (!this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    this.playPaperFold(0.7, 0.16);
+    [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+      this.playChimeNote(f, now + 0.04 + i * 0.07, 0.085, 0.95);
+    });
+  }
+}
+
+
+// --- lighting.js ---
+
+// Fresh, bright, natural watercolor-daylight presets (zero murky darkness, minimal bloom!)
+const LIGHTING_PRESETS = [
+  {
+    id: 'morning',
+    nameEn: 'Crisp Morning Breeze',
+    nameZh: '晴风翠谷晨光',
+    bgHex: 0xdbe7ec,
+    fogHex: 0xe3ecef,
+    sunHex: 0xfff5e4,
+    sunIntensity: 2.65,
+    sunOffset: new THREE.Vector3(-20, 29, 22),
+    hemiSky: 0xf0f8ff,
+    hemiGround: 0xd6cbb8,
+    hemiIntensity: 1.25,
+    rimHex: 0xfff2da,
+    rimIntensity: 0.45,
+    lanternPower: 0.55,
+    windowGlow: 0.58,
+    bloomStrength: 0.04,
+    exposure: 1.06
+  },
+  {
+    id: 'meadow',
+    nameEn: 'Sunlit Meadow Noon',
+    nameZh: '暖阳花野晴昼',
+    bgHex: 0xe6dfd2,
+    fogHex: 0xede7dc,
+    sunHex: 0xfff8eb,
+    sunIntensity: 2.8,
+    sunOffset: new THREE.Vector3(-16, 33, 24),
+    hemiSky: 0xf5faff,
+    hemiGround: 0xdfd2be,
+    hemiIntensity: 1.32,
+    rimHex: 0xffeed2,
+    rimIntensity: 0.42,
+    lanternPower: 0.45,
+    windowGlow: 0.5,
+    bloomStrength: 0.03,
+    exposure: 1.08
+  },
+  {
+    id: 'sunset',
+    nameEn: 'Rosy Apricot Afterglow',
+    nameZh: '桃霞虹桥晚晴',
+    bgHex: 0xdfd0cb,
+    fogHex: 0xe8d9d2,
+    sunHex: 0xffcfb0,
+    sunIntensity: 2.35,
+    sunOffset: new THREE.Vector3(-25, 21, 20),
+    hemiSky: 0xdce6f7,
+    hemiGround: 0xc8b2a6,
+    hemiIntensity: 1.08,
+    rimHex: 0xffd7ba,
+    rimIntensity: 0.48,
+    lanternPower: 0.95,
+    windowGlow: 0.92,
+    bloomStrength: 0.07,
+    exposure: 1.05
+  },
+  {
+    id: 'alpine',
+    nameEn: 'Clear Alpine Sky',
+    nameZh: '晴雪云冠朗空',
+    bgHex: 0xd2e3ee,
+    fogHex: 0xdceaf3,
+    sunHex: 0xf7fbff,
+    sunIntensity: 2.55,
+    sunOffset: new THREE.Vector3(20, 28, 22),
+    hemiSky: 0xeaf5ff,
+    hemiGround: 0xc8d6de,
+    hemiIntensity: 1.28,
+    rimHex: 0xffe8c8,
+    rimIntensity: 0.4,
+    lanternPower: 0.72,
+    windowGlow: 0.75,
+    bloomStrength: 0.05,
+    exposure: 1.06
+  }
+];
+
+const CleanTiltShiftShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uResolution: { value: new THREE.Vector2(1280, 720) },
+    uFocusY: { value: 0.50 },
+    uFocusBand: { value: 0.34 },
+    uBlurMax: { value: 2.35 },
+    uVignette: { value: 0.10 }
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform vec2 uResolution;
+    uniform float uFocusY;
+    uniform float uFocusBand;
+    uniform float uBlurMax;
+    uniform float uVignette;
+    varying vec2 vUv;
+
+    void main() {
+      // Wide razor-sharp center band so miniature details shine; gentle macro lens softness only at far fore/aft edges
+      float distFromFocus = abs(vUv.y - uFocusY);
+      float coc = smoothstep(uFocusBand * 0.65, uFocusBand * 1.85, distFromFocus);
+      float radius = coc * uBlurMax;
+
+      vec2 texel = 1.0 / uResolution;
+      vec4 sum = texture2D(tDiffuse, vUv);
+      float totalW = 1.0;
+
+      if (radius > 0.15) {
+        const int TAPS = 10;
+        for (int i = 0; i < TAPS; i++) {
+          float fi = float(i) + 1.0;
+          float ang = fi * 2.39996323;
+          float r = sqrt(fi / float(TAPS)) * radius;
+          vec2 offset = vec2(cos(ang), sin(ang)) * r * texel;
+          vec4 sampleCol = texture2D(tDiffuse, clamp(vUv + offset, 0.001, 0.999));
+          sum += sampleCol;
+          totalW += 1.0;
+        }
+      }
+
+      vec3 col = sum.rgb / totalW;
+
+      // Very subtle optical corner falloff (keeps corners bright and clean)
+      vec2 centered = vUv - 0.5;
+      float vig = 1.0 - dot(centered, centered) * uVignette;
+      col *= clamp(vig, 0.92, 1.0);
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+};
+
+function createLightingAndPostFX(renderer, scene, camera) {
+  // High-density miniature shadow map (tight 22-unit span for ultra-crisp tiny shadows!)
+  const sunLight = new THREE.DirectionalLight(0xfff5e4, 2.65);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 4;
+  sunLight.shadow.camera.far = 95;
+  const shadowSpan = 23;
+  sunLight.shadow.camera.left = -shadowSpan;
+  sunLight.shadow.camera.right = shadowSpan;
+  sunLight.shadow.camera.top = shadowSpan;
+  sunLight.shadow.camera.bottom = -shadowSpan;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.014;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
+
+  const hemiLight = new THREE.HemisphereLight(0xf0f8ff, 0xd6cbb8, 1.25);
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(0xfff2da, 0.45);
+  rimLight.position.set(20, 14, 18);
+  scene.add(rimLight);
+  scene.add(rimLight.target);
+
+  const composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
+
+  // Strictly restrained bloom (high threshold 0.96, tiny strength 0.04 — zero glow abuse!)
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.04,
+    0.24,
+    0.96
+  );
+  composer.addPass(bloomPass);
+
+  const tiltShiftPass = new ShaderPass(CleanTiltShiftShader);
+  tiltShiftPass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
+  composer.addPass(tiltShiftPass);
+
+  const outputPass = new OutputPass();
+  composer.addPass(outputPass);
+
+  let currentPresetIdx = 0;
+  const activeState = {
+    bg: new THREE.Color(LIGHTING_PRESETS[0].bgHex),
+    fog: new THREE.Color(LIGHTING_PRESETS[0].fogHex),
+    sunColor: new THREE.Color(LIGHTING_PRESETS[0].sunHex),
+    sunIntensity: LIGHTING_PRESETS[0].sunIntensity,
+    sunOffset: LIGHTING_PRESETS[0].sunOffset.clone(),
+    hemiSky: new THREE.Color(LIGHTING_PRESETS[0].hemiSky),
+    hemiGround: new THREE.Color(LIGHTING_PRESETS[0].hemiGround),
+    hemiIntensity: LIGHTING_PRESETS[0].hemiIntensity,
+    rimColor: new THREE.Color(LIGHTING_PRESETS[0].rimHex),
+    rimIntensity: LIGHTING_PRESETS[0].rimIntensity,
+    lanternPower: LIGHTING_PRESETS[0].lanternPower,
+    windowGlow: LIGHTING_PRESETS[0].windowGlow,
+    bloomStrength: LIGHTING_PRESETS[0].bloomStrength,
+    exposure: LIGHTING_PRESETS[0].exposure
+  };
+
+  function setPreset(idx) {
+    currentPresetIdx = ((idx % LIGHTING_PRESETS.length) + LIGHTING_PRESETS.length) % LIGHTING_PRESETS.length;
+    return LIGHTING_PRESETS[currentPresetIdx];
+  }
+
+  function update(dt, anchorPos, mats) {
+    const target = LIGHTING_PRESETS[currentPresetIdx];
+    const k = Math.min(1, dt * 2.6);
+
+    activeState.bg.lerp(new THREE.Color(target.bgHex), k);
+    activeState.fog.lerp(new THREE.Color(target.fogHex), k);
+    activeState.sunColor.lerp(new THREE.Color(target.sunHex), k);
+    activeState.sunIntensity += (target.sunIntensity - activeState.sunIntensity) * k;
+    activeState.sunOffset.lerp(target.sunOffset, k);
+    activeState.hemiSky.lerp(new THREE.Color(target.hemiSky), k);
+    activeState.hemiGround.lerp(new THREE.Color(target.hemiGround), k);
+    activeState.hemiIntensity += (target.hemiIntensity - activeState.hemiIntensity) * k;
+    activeState.rimColor.lerp(new THREE.Color(target.rimHex), k);
+    activeState.rimIntensity += (target.rimIntensity - activeState.rimIntensity) * k;
+    activeState.lanternPower += (target.lanternPower - activeState.lanternPower) * k;
+    activeState.windowGlow += (target.windowGlow - activeState.windowGlow) * k;
+    activeState.bloomStrength += (target.bloomStrength - activeState.bloomStrength) * k;
+    activeState.exposure += (target.exposure - activeState.exposure) * k;
+
+    scene.background = activeState.bg;
+    if (scene.fog) scene.fog.color.copy(activeState.fog);
+
+    sunLight.color.copy(activeState.sunColor);
+    sunLight.intensity = activeState.sunIntensity;
+    sunLight.target.position.set(anchorPos.x, 0, anchorPos.z);
+    sunLight.position.copy(sunLight.target.position).add(activeState.sunOffset);
+
+    rimLight.color.copy(activeState.rimColor);
+    rimLight.intensity = activeState.rimIntensity;
+    rimLight.target.position.set(anchorPos.x, 0, anchorPos.z);
+    rimLight.position.set(anchorPos.x + 20, 14, anchorPos.z + 18);
+
+    hemiLight.color.copy(activeState.hemiSky);
+    hemiLight.groundColor.copy(activeState.hemiGround);
+    hemiLight.intensity = activeState.hemiIntensity;
+
+    bloomPass.strength = activeState.bloomStrength;
+    renderer.toneMappingExposure = activeState.exposure;
+
+    if (mats?.glowingVellum) {
+      mats.glowingVellum.emissiveIntensity = activeState.windowGlow;
+    }
+  }
+
+  function resize(w, h) {
+    composer.setSize(w, h);
+    bloomPass.setSize(w, h);
+    tiltShiftPass.uniforms.uResolution.value.set(w, h);
+  }
+
+  return {
+    composer,
+    sunLight,
+    hemiLight,
+    tiltShiftPass,
+    activeState,
+    getPresetIndex: () => currentPresetIdx,
+    getCurrentPreset: () => LIGHTING_PRESETS[currentPresetIdx],
+    setPreset,
+    update,
+    resize
+  };
+}
+
+
+// --- bookBase.js ---
+
+const BOOK_WIDTH = 38;   // Crisp macro two-page spread width (X: -19 .. +19)
+const BOOK_DEPTH = 52;   // Crisp macro two-page spread depth (Z: -26 .. +26)
+
+function getBookArchY(x) {
+  const nx = Math.min(1, Math.abs(x) / (BOOK_WIDTH * 0.5));
+  const spineDip = -0.12 * Math.exp(-Math.pow(x / 1.6, 2));
+  const pageArch = Math.sin(nx * Math.PI) * 0.18;
+  return spineDip + pageArch;
+}
+
+function createGrandAtlasBook(maps, mats) {
+  const root = new THREE.Group();
+
+  // 1. Sunlit Natural Honey-Oak Studio Table
+  const deskGeo = new THREE.PlaneGeometry(220, 220);
+  deskGeo.rotateX(-Math.PI / 2);
+  const deskMat = new THREE.MeshStandardMaterial({
+    map: maps.walnutMap,
+    bumpMap: maps.walnutMap,
+    bumpScale: 0.022,
+    roughness: 0.72,
+    metalness: 0.02
+  });
+  const desk = new THREE.Mesh(deskGeo, deskMat);
+  desk.position.y = -1.45;
+  desk.receiveShadow = true;
+  root.add(desk);
+
+  // Clean soft contact shadow beneath hardcover book on light oak desk
+  const bookDropGeo = new THREE.PlaneGeometry(BOOK_WIDTH + 6, BOOK_DEPTH + 6);
+  bookDropGeo.rotateX(-Math.PI / 2);
+  const bookDropMat = new THREE.MeshBasicMaterial({
+    color: 0x5c4732,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false
+  });
+  const bookDrop = new THREE.Mesh(bookDropGeo, bookDropMat);
+  bookDrop.position.y = -1.42;
+  root.add(bookDrop);
+
+  // 2. Fresh Celadon-Sage Linen Hardcover Boards + Satin Brass Corners
+  const coverMat = new THREE.MeshStandardMaterial({
+    color: 0x4b7a6e,
+    bumpMap: maps.paperBumpMap,
+    bumpScale: 0.02,
+    roughness: 0.82,
+    metalness: 0.04
+  });
+
+  const boardW = BOOK_WIDTH * 0.5 + 1.3;
+  const boardD = BOOK_DEPTH + 2.4;
+  const boardGeo = new THREE.BoxGeometry(boardW, 0.28, boardD);
+
+  const leftBoard = new THREE.Mesh(boardGeo, coverMat);
+  leftBoard.position.set(-boardW * 0.5 - 0.2, -1.26, 0);
+  leftBoard.castShadow = true;
+  leftBoard.receiveShadow = true;
+  root.add(leftBoard);
+
+  const rightBoard = new THREE.Mesh(boardGeo, coverMat);
+  rightBoard.position.set(boardW * 0.5 + 0.2, -1.26, 0);
+  rightBoard.castShadow = true;
+  rightBoard.receiveShadow = true;
+  root.add(rightBoard);
+
+  // Spine safely tucked below riverbed (-0.42)
+  const spineGeo = new THREE.CylinderGeometry(0.65, 0.78, boardD + 0.3, 16, 1, false, 0, Math.PI);
+  spineGeo.rotateZ(Math.PI / 2);
+  spineGeo.rotateY(Math.PI / 2);
+  const spineMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6359,
+    roughness: 0.76,
+    metalness: 0.05
+  });
+  const spine = new THREE.Mesh(spineGeo, spineMat);
+  spine.position.set(0, -1.32, 0);
+  root.add(spine);
+
+  // Delicate brass corner plates
+  const cornerGeo = new THREE.BoxGeometry(1.5, 0.32, 1.5);
+  [
+    [-BOOK_WIDTH * 0.5 - 0.75, -BOOK_DEPTH * 0.5 - 0.45],
+    [-BOOK_WIDTH * 0.5 - 0.75,  BOOK_DEPTH * 0.5 + 0.45],
+    [ BOOK_WIDTH * 0.5 + 0.75, -BOOK_DEPTH * 0.5 - 0.45],
+    [ BOOK_WIDTH * 0.5 + 0.75,  BOOK_DEPTH * 0.5 + 0.45]
+  ].forEach(([cx, cz]) => {
+    const corner = new THREE.Mesh(cornerGeo, mats.goldFoil);
+    corner.position.set(cx, -1.25, cz);
+    root.add(corner);
+  });
+
+  // 3. Crisp Stacked Milk-Ivory Page Strata
+  const pageStackGroup = new THREE.Group();
+  const strataCount = 12;
+  for (let i = 0; i < strataCount; i++) {
+    const t = i / (strataCount - 1);
+    const y = -1.08 + t * 1.06;
+    const inset = (1 - t) * 0.85;
+    const w = BOOK_WIDTH + inset * 1.3;
+    const d = BOOK_DEPTH + inset * 0.75;
+    const shade = new THREE.Color().setHSL(0.105, 0.32, 0.86 + (i % 2 === 0 ? 0.03 : -0.015) + t * 0.06);
+    const layerMat = new THREE.MeshStandardMaterial({
+      color: shade,
+      roughness: 0.88
+    });
+    const rimT = 1.65;
+    const lrGeo = new THREE.BoxGeometry(rimT, 0.075, d);
+    const lMesh = new THREE.Mesh(lrGeo, layerMat);
+    lMesh.position.set(-w * 0.5 + rimT * 0.5, y, 0);
+    lMesh.receiveShadow = true;
+    lMesh.castShadow = true;
+    pageStackGroup.add(lMesh);
+
+    const rMesh = new THREE.Mesh(lrGeo, layerMat);
+    rMesh.position.set(w * 0.5 - rimT * 0.5, y, 0);
+    rMesh.receiveShadow = true;
+    rMesh.castShadow = true;
+    pageStackGroup.add(rMesh);
+
+    const fbGeo = new THREE.BoxGeometry(w - rimT * 2, 0.075, rimT);
+    const fMesh = new THREE.Mesh(fbGeo, layerMat);
+    fMesh.position.set(0, y, d * 0.5 - rimT * 0.5);
+    fMesh.receiveShadow = true;
+    pageStackGroup.add(fMesh);
+
+    const bMesh = new THREE.Mesh(fbGeo, layerMat);
+    bMesh.position.set(0, y, -d * 0.5 + rimT * 0.5);
+    bMesh.receiveShadow = true;
+    pageStackGroup.add(bMesh);
+  }
+  root.add(pageStackGroup);
+
+  // Coral-crimson silk bookmark ribbon draping onto honey-oak table
+  const ribbonCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.15, -0.1, BOOK_DEPTH * 0.5 - 0.4),
+    new THREE.Vector3(0.85, -0.65, BOOK_DEPTH * 0.5 + 1.8),
+    new THREE.Vector3(2.1, -1.38, BOOK_DEPTH * 0.5 + 4.2),
+    new THREE.Vector3(1.6, -1.40, BOOK_DEPTH * 0.5 + 6.8)
+  ]);
+  const ribbonGeo = new THREE.TubeGeometry(ribbonCurve, 20, 0.2, 6, false);
+  ribbonGeo.scale(1.6, 0.16, 1.0);
+  const ribbon = new THREE.Mesh(ribbonGeo, mats.crimsonTab);
+  ribbon.castShadow = true;
+  root.add(ribbon);
+
+  // 4. Delicate Miniature Sky Mobile (Slender Brass Arch + Dainty Paper Clouds + Tiny Origami Cranes)
+  const skyMobile = new THREE.Group();
+
+  const archPts = [];
+  for (let i = 0; i <= 32; i++) {
+    const u = i / 32;
+    const x = (u - 0.5) * (BOOK_WIDTH + 1.5);
+    const y = Math.sin(u * Math.PI) * 12.8 - 0.4;
+    const z = -7.5 + Math.cos(u * Math.PI * 2) * 1.6;
+    archPts.push(new THREE.Vector3(x, y, z));
+  }
+  const wireGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 48, 0.024, 6, false);
+  const wireMesh = new THREE.Mesh(wireGeo, mats.goldFoil);
+  skyMobile.add(wireMesh);
+
+  // Dainty Gilded Sun Medallion
+  const sunDiscGroup = new THREE.Group();
+  sunDiscGroup.position.set(-9.5, 10.2, -8.2);
+  const thread = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 2.1, 6), mats.goldFoil);
+  thread.position.y = 1.05;
+  sunDiscGroup.add(thread);
+
+  const discShape = new THREE.Shape();
+  discShape.absarc(0, 0, 0.92, 0, Math.PI * 2, false);
+  const discGeo = new THREE.ExtrudeGeometry(discShape, {
+    depth: 0.045,
+    bevelEnabled: true,
+    bevelSize: 0.015,
+    bevelThickness: 0.015
+  });
+  const disc = new THREE.Mesh(discGeo, [mats.goldFoil, mats.cutEdgeRim]);
+  disc.castShadow = true;
+  sunDiscGroup.add(disc);
+  skyMobile.add(sunDiscGroup);
+
+  // Proportionally miniaturized Paper Clouds
+  const clouds = [];
+  const cloudSpecs = [
+    { x: -13.5, y: 8.6, z: -11, s: 0.68 },
+    { x: -4.2,  y: 9.8, z: -13, s: 0.78 },
+    { x: 6.5,   y: 9.2, z: -10, s: 0.65 },
+    { x: 14.2,  y: 8.1, z: -6.5, s: 0.72 },
+    { x: -9.5,  y: 7.8, z: 4.5, s: 0.56 },
+    { x: 11.5,  y: 8.4, z: 6.0, s: 0.60 }
+  ];
+  cloudSpecs.forEach((cs, idx) => {
+    const cg = new THREE.Group();
+    cg.position.set(cs.x, cs.y, cs.z);
+
+    for (let layer = 0; layer < 2; layer++) {
+      const sh = new THREE.Shape();
+      sh.moveTo(-2.1, -0.42);
+      sh.lineTo(2.1, -0.42);
+      sh.absarc(1.4, 0.05, 0.68, -Math.PI * 0.4, Math.PI * 0.75, false);
+      sh.absarc(0.32, 0.45, 0.96, -Math.PI * 0.15, Math.PI * 0.85, false);
+      sh.absarc(-0.9, 0.2, 0.78, Math.PI * 0.1, Math.PI * 0.95, false);
+      sh.absarc(-1.7, -0.08, 0.52, Math.PI * 0.2, Math.PI * 1.1, false);
+      sh.closePath();
+
+      const cGeo = new THREE.ExtrudeGeometry(sh, {
+        depth: 0.04,
+        bevelEnabled: true,
+        bevelSize: 0.012,
+        bevelThickness: 0.012
+      });
+      const cMesh = new THREE.Mesh(
+        cGeo,
+        [layer === 0 ? mats.snowCap : mats.ivoryCard, mats.cutEdgeRim]
+      );
+      cMesh.position.set(layer * 0.14, -layer * 0.08, -layer * 0.18);
+      cMesh.scale.setScalar(cs.s * (1 - layer * 0.12));
+      cMesh.castShadow = true;
+      cg.add(cMesh);
+    }
+
+    const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 2.8, 4), mats.goldFoil);
+    cw.position.y = 1.5;
+    cg.add(cw);
+
+    skyMobile.add(cg);
+    clouds.push({ group: cg, baseX: cs.x, baseY: cs.y, phase: idx * 1.37 });
+  });
+
+  // Dainty Miniature Origami Cranes
+  const cranes = [];
+  for (let i = 0; i < 9; i++) {
+    const crane = new THREE.Group();
+    const wingGeo = new THREE.BufferGeometry();
+    const verts = new Float32Array([
+      0, 0, 0.20,   0, 0, -0.20,   0.36, 0.07, -0.03
+    ]);
+    wingGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    wingGeo.computeVertexNormals();
+
+    const rWing = new THREE.Mesh(wingGeo, mats.makeCard(0xffffff, { doubleSide: true }));
+    const lWing = rWing.clone();
+    lWing.scale.x = -1;
+    rWing.castShadow = true;
+    lWing.castShadow = true;
+
+    const bodyGeo = new THREE.ConeGeometry(0.06, 0.44, 4);
+    bodyGeo.rotateX(Math.PI / 2);
+    const body = new THREE.Mesh(bodyGeo, mats.ivoryCard);
+    crane.add(body, rWing, lWing);
+    skyMobile.add(crane);
+
+    cranes.push({
+      group: crane,
+      rWing,
+      lWing,
+      radius: 8.5 + (i % 3) * 3.8,
+      height: 5.4 + (i % 4) * 1.1,
+      speed: 0.28 + (i % 3) * 0.05,
+      angle: (i / 9) * Math.PI * 2
+    });
+  }
+
+  root.add(skyMobile);
+
+  function update(time, anchorZ) {
+    root.position.z = anchorZ;
+    sunDiscGroup.rotation.y = Math.sin(time * 0.45) * 0.35;
+
+    clouds.forEach((c) => {
+      c.group.position.x = c.baseX + Math.sin(time * 0.28 + c.phase) * 0.55;
+      c.group.position.y = c.baseY + Math.cos(time * 0.42 + c.phase) * 0.14;
+    });
+
+    cranes.forEach((cr, idx) => {
+      const a = cr.angle + time * cr.speed;
+      const nx = Math.cos(a) * cr.radius;
+      const nz = Math.sin(a) * (cr.radius * 0.68) - 3;
+      const ny = cr.height + Math.sin(time * 1.4 + idx) * 0.28;
+      const prevPos = cr.group.position.clone();
+      cr.group.position.set(nx, ny, nz);
+      const vel = cr.group.position.clone().sub(prevPos);
+      if (vel.lengthSq() > 0.00001) {
+        cr.group.rotation.y = Math.atan2(vel.x, vel.z);
+      }
+      const flap = Math.sin(time * 7.5 + idx * 1.1) * 0.55;
+      cr.rWing.rotation.z = flap;
+      cr.lWing.rotation.z = -flap;
+    });
+  }
+
+  return { root, update };
+}
+
+
+// --- models.js ---
+
+const MINI_SCALE = 0.54; // Global miniature scale factor for delicate, jewel-like papercraft!
+
+// Helper: Extruded die-cut cardstock with crisp white paper-core cut edges
+function makeDieCutMesh(shape, depth, faceMat, rimMat, bevel = 0.012) {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: bevel > 0,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    curveSegments: 14
+  });
+  const mesh = new THREE.Mesh(geo, [faceMat, rimMat]);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function addContactShadow(parent, mats, rx = 1.2, rz = 1.2, y = 0.012, opacity = 0.45) {
+  const geo = new THREE.PlaneGeometry(rx * 2, rz * 2);
+  geo.rotateX(-Math.PI / 2);
+  const mat = mats.contactShadow.clone();
+  mat.opacity = opacity;
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = y;
+  parent.add(m);
+  return m;
+}
+
+// ============================================================================
+// 1. MINIATURE PAPERCRAFT TRAVELER + DAINTY LANTERN + GLIDER + PAPER BOAT
+// ============================================================================
+function createPapercraftTraveler(maps, mats) {
+  const outer = new THREE.Group();
+  const root = new THREE.Group();
+  root.scale.setScalar(MINI_SCALE);
+  outer.add(root);
+
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const groundShadow = addContactShadow(root, mats, 0.85, 0.85, 0.02, 0.48);
+
+  // Articulated Boots
+  const legGeo = new THREE.BoxGeometry(0.17, 0.46, 0.22);
+  const leftLeg = new THREE.Mesh(legGeo, mats.kraftDark);
+  leftLeg.position.set(-0.13, 0.23, 0);
+  leftLeg.castShadow = true;
+  const rightLeg = new THREE.Mesh(legGeo, mats.kraftDark);
+  rightLeg.position.set(0.13, 0.23, 0);
+  rightLeg.castShadow = true;
+  bodyPivot.add(leftLeg, rightLeg);
+
+  // Fresh Coral-Ochre & Birch-Ivory Origami Traveler Coat
+  const coatGroup = new THREE.Group();
+  coatGroup.position.y = 0.42;
+
+  const mainCoatGeo = new THREE.ConeGeometry(0.52, 1.06, 6, 1, true);
+  const mainCoat = new THREE.Mesh(
+    mainCoatGeo,
+    mats.makeCard(0xdf825f, { doubleSide: true, bumpScale: 0.018 })
+  );
+  mainCoat.position.y = 0.52;
+  mainCoat.castShadow = true;
+  mainCoat.receiveShadow = true;
+  coatGroup.add(mainCoat);
+
+  const hem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.53, 0.545, 0.06, 6, 1, true),
+    mats.cutEdgeRim
+  );
+  hem.position.y = 0.02;
+  coatGroup.add(hem);
+
+  // Pleated Ivory Shoulder Capelet
+  const cape = new THREE.Mesh(
+    new THREE.ConeGeometry(0.45, 0.42, 6),
+    [mats.ivoryCard, mats.cutEdgeRim]
+  );
+  cape.position.y = 0.88;
+  cape.castShadow = true;
+  coatGroup.add(cape);
+
+  // Miniature Folded Rucksack + Rolled Map Scroll
+  const packGroup = new THREE.Group();
+  packGroup.position.set(0, 0.66, -0.32);
+  const packBox = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.44, 0.22), mats.kraftMid);
+  packBox.castShadow = true;
+  const packFlap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.24), mats.ivoryCard);
+  packFlap.position.y = 0.16;
+  const mapRoll = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 0.52, 10),
+    mats.parchmentWarm
+  );
+  mapRoll.rotation.z = Math.PI / 2;
+  mapRoll.position.set(0, 0.28, 0);
+  packGroup.add(packBox, packFlap, mapRoll);
+  coatGroup.add(packGroup);
+
+  bodyPivot.add(coatGroup);
+
+  // Origami Head + Sunlit Straw/Birch Traveler Hat
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 1.54;
+  const headMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.23, 1), mats.ivoryCard);
+  headMesh.scale.set(0.95, 1.05, 0.95);
+  headMesh.castShadow = true;
+  headGroup.add(headMesh);
+
+  const brim = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.13, 6), mats.kraftLight);
+  brim.position.set(0, 0.12, -0.02);
+  brim.rotation.x = -0.12;
+  brim.castShadow = true;
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 5), mats.kraftMid);
+  crown.position.set(0, 0.27, -0.04);
+  crown.rotation.x = -0.16;
+  crown.castShadow = true;
+  headGroup.add(brim, crown);
+  bodyPivot.add(headGroup);
+
+  // Right Arm + Slender Lantern Staff + Crisp Vellum Lantern (NO oversized halo!)
+  const armGroup = new THREE.Group();
+  armGroup.position.set(0.31, 1.24, 0.08);
+
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), mats.ivoryCard);
+  sleeve.position.set(0.04, -0.14, 0.14);
+  sleeve.rotation.x = -0.85;
+  sleeve.castShadow = true;
+  armGroup.add(sleeve);
+
+  const poleCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.05, -0.24, 0.18),
+    new THREE.Vector3(0.07, -0.04, 0.52),
+    new THREE.Vector3(0.07, 0.07, 0.78),
+    new THREE.Vector3(0.07, -0.04, 0.90)
+  ]);
+  const poleMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(poleCurve, 12, 0.02, 6, false),
+    mats.kraftDark
+  );
+  poleMesh.castShadow = true;
+  armGroup.add(poleMesh);
+
+  const lanternPivot = new THREE.Group();
+  lanternPivot.position.set(0.07, -0.04, 0.90);
+
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.09, 6), mats.kraftDark);
+  lanternCap.position.y = -0.08;
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.085, 0.045, 6), mats.kraftDark);
+  lanternBase.position.y = -0.32;
+  const lanternCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.095, 0.085, 0.20, 6),
+    mats.glowingVellum
+  );
+  lanternCore.position.y = -0.20;
+
+  for (let r = 0; r < 6; r++) {
+    const a = (r * Math.PI) / 3;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.22, 0.015), mats.kraftDark);
+    rib.position.set(Math.cos(a) * 0.096, -0.20, Math.sin(a) * 0.096);
+    lanternPivot.add(rib);
+  }
+
+  // Subtle short-range warm lantern light (no giant sprite blob!)
+  const lanternLight = new THREE.PointLight(0xffb85c, 0.65, 5.2, 1.6);
+  lanternLight.position.set(0, -0.20, 0.04);
+
+  lanternPivot.add(lanternCap, lanternBase, lanternCore, lanternLight);
+  armGroup.add(lanternPivot);
+  bodyPivot.add(armGroup);
+
+  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), mats.ivoryCard);
+  leftArm.position.set(-0.32, 1.12, 0);
+  leftArm.castShadow = true;
+  bodyPivot.add(leftArm);
+
+  // Origami Glider Wings
+  const gliderGroup = new THREE.Group();
+  gliderGroup.position.set(0, 1.36, -0.20);
+  gliderGroup.scale.setScalar(0.001);
+  gliderGroup.visible = false;
+
+  const buildPleatedWing = (side) => {
+    const wg = new THREE.Group();
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.lineTo(side * 2.25, 0.40);
+    wingShape.lineTo(side * 1.85, -0.32);
+    wingShape.lineTo(side * 0.92, -0.48);
+    wingShape.lineTo(0, -0.26);
+    wingShape.closePath();
+
+    const wMesh = makeDieCutMesh(wingShape, 0.025, mats.snowCap, mats.goldFoil, 0.008);
+    wMesh.rotation.x = -Math.PI * 0.36;
+    wg.add(wMesh);
+
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.03, 0.04), mats.goldFoil);
+    spar.position.set(side * 1.05, 0.11, -0.07);
+    spar.rotation.z = side * 0.18;
+    wg.add(spar);
+    return wg;
+  };
+  const leftWing = buildPleatedWing(-1);
+  const rightWing = buildPleatedWing(1);
+  gliderGroup.add(leftWing, rightWing);
+  bodyPivot.add(gliderGroup);
+
+  // Origami Paper Boat
+  const boatGroup = new THREE.Group();
+  boatGroup.scale.setScalar(0.001);
+  boatGroup.visible = false;
+
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(0, 1.50);
+  hullShape.lineTo(0.65, 0.36);
+  hullShape.lineTo(0.60, -0.60);
+  hullShape.lineTo(0, -1.44);
+  hullShape.lineTo(-0.60, -0.60);
+  hullShape.lineTo(-0.65, 0.36);
+  hullShape.closePath();
+
+  const hullMesh = makeDieCutMesh(hullShape, 0.25, mats.snowCap, mats.cutEdgeRim, 0.015);
+  hullMesh.rotation.x = Math.PI / 2;
+  hullMesh.position.y = 0.29;
+  boatGroup.add(hullMesh);
+
+  const peakMesh = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.54, 4), mats.ivoryCard);
+  peakMesh.position.set(0, 0.45, -0.25);
+  peakMesh.castShadow = true;
+  boatGroup.add(peakMesh);
+
+  const wakeGeo = new THREE.RingGeometry(0.72, 0.86, 24);
+  wakeGeo.rotateX(-Math.PI / 2);
+  const wakeMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide
+  });
+  const wakeRing = new THREE.Mesh(wakeGeo, wakeMat);
+  wakeRing.position.y = 0.05;
+  boatGroup.add(wakeRing);
+
+  root.add(boatGroup);
+
+  let walkCycle = 0;
+  let gliderBlend = 0;
+  let boatBlend = 0;
+
+  function update(dt, time, speed, mode, lanternBasePower = 0.65) {
+    const moving = speed > 0.1;
+    if (moving && mode === 'walk') {
+      walkCycle += dt * (6.2 + speed * 1.35);
+    }
+
+    const targetGlide = mode === 'glide' ? 1 : 0;
+    const targetBoat = mode === 'boat' ? 1 : 0;
+    gliderBlend += (targetGlide - gliderBlend) * Math.min(1, dt * 8.5);
+    boatBlend += (targetBoat - boatBlend) * Math.min(1, dt * 8.5);
+
+    gliderGroup.visible = gliderBlend > 0.02;
+    gliderGroup.scale.setScalar(Math.max(0.001, gliderBlend));
+    if (gliderGroup.visible) {
+      const wingBank = Math.sin(time * 3.8) * 0.08;
+      leftWing.rotation.z = wingBank;
+      rightWing.rotation.z = -wingBank;
+    }
+
+    boatGroup.visible = boatBlend > 0.02;
+    boatGroup.scale.setScalar(Math.max(0.001, boatBlend));
+    if (boatGroup.visible) {
+      boatGroup.rotation.z = Math.sin(time * 2.6) * 0.045;
+      boatGroup.rotation.x = Math.cos(time * 2.1) * 0.035;
+      const pulse = 1 + Math.sin(time * 3.5) * 0.10;
+      wakeRing.scale.set(pulse, pulse, 1);
+      wakeMat.opacity = 0.30 + Math.sin(time * 3.5) * 0.10;
+    }
+
+    groundShadow.visible = mode !== 'glide';
+
+    if (mode === 'walk') {
+      const stride = moving ? Math.sin(walkCycle) * 0.46 : 0;
+      leftLeg.rotation.x = stride;
+      rightLeg.rotation.x = -stride;
+      leftArm.rotation.x = -stride * 0.65;
+      bodyPivot.position.y = moving ? Math.abs(Math.cos(walkCycle)) * 0.075 : Math.sin(time * 2.0) * 0.012;
+      bodyPivot.rotation.x = moving ? 0.06 : 0;
+      bodyPivot.rotation.z = moving ? Math.sin(walkCycle) * 0.035 : 0;
+    } else if (mode === 'boat') {
+      leftLeg.rotation.x = 0;
+      rightLeg.rotation.x = 0;
+      bodyPivot.position.y = 0.20 + Math.sin(time * 2.6) * 0.025;
+      bodyPivot.rotation.x = 0.02;
+      bodyPivot.rotation.z = Math.sin(time * 2.6) * 0.035;
+    } else if (mode === 'glide') {
+      leftLeg.rotation.x = 0.34;
+      rightLeg.rotation.x = 0.26;
+      bodyPivot.position.y = 0.14;
+      bodyPivot.rotation.x = 0.34;
+      bodyPivot.rotation.z = 0;
+    }
+
+    lanternPivot.rotation.x = -bodyPivot.rotation.x * 0.6 + Math.sin(time * 4.2) * (0.05 + speed * 0.02);
+    lanternPivot.rotation.z = Math.cos(time * 3.3) * (0.04 + speed * 0.02);
+
+    const flicker = 0.96 + Math.sin(time * 9.5) * 0.04;
+    lanternLight.intensity = lanternBasePower * flicker;
+  }
+
+  return { root: outer, lanternLight, update };
+}
+
+// ============================================================================
+// 2. MINIATURE LAYERED DIE-CUT MOUNTAIN RANGE (Fine Cardstock + Fresh Palette)
+// ============================================================================
+function createLayeredMountainRange(mats, opts = {}) {
+  const group = new THREE.Group();
+  const layers = opts.layers ?? 6;
+  const width = (opts.width ?? 10.5) * MINI_SCALE * 1.12;
+  const maxHeight = (opts.height ?? 6.2) * MINI_SCALE * 1.05;
+  const palette = opts.palette ?? [0x78b07e, 0xf0ba5c, 0xe58264, 0x68a389, 0x8cbd78];
+  const snowCapped = opts.snowCapped ?? false;
+
+  addContactShadow(group, mats, width * 0.52, layers * 0.28 + 0.55, 0.012, 0.42);
+
+  for (let i = 0; i < layers; i++) {
+    const t = i / Math.max(1, layers - 1);
+    const layerW = width * (0.76 + Math.sin(t * Math.PI) * 0.28);
+    const layerH = maxHeight * (0.48 + t * 0.52) * (i % 2 === 0 ? 1.0 : 0.86);
+    const zOff = (i - (layers - 1) * 0.5) * 0.34;
+    const xShift = ((i % 3) - 1) * 0.44;
+
+    const sh = new THREE.Shape();
+    const hw = layerW * 0.5;
+    sh.moveTo(-hw, 0);
+    const p1x = -hw * 0.44;
+    const p1y = layerH * (0.62 + (i % 2) * 0.16);
+    const valleyX = -hw * 0.05;
+    const valleyY = layerH * 0.45;
+    const p2x = hw * 0.28;
+    const p2y = layerH;
+
+    sh.bezierCurveTo(-hw * 0.82, layerH * 0.16, p1x - 0.65, p1y, p1x, p1y);
+    sh.bezierCurveTo(p1x + 0.5, p1y, valleyX - 0.36, valleyY, valleyX, valleyY);
+    sh.bezierCurveTo(valleyX + 0.4, valleyY, p2x - 0.58, p2y, p2x, p2y);
+    sh.bezierCurveTo(p2x + 0.62, p2y, hw * 0.82, layerH * 0.18, hw, 0);
+    sh.closePath();
+
+    const faceMat = mats.makeCard(palette[i % palette.length], { bumpScale: 0.016 });
+    const card = makeDieCutMesh(sh, 0.045, faceMat, mats.cutEdgeRim, 0.011);
+    card.position.set(xShift, 0, zOff);
+    card.rotation.x = (i % 2 === 0 ? -0.045 : 0.04);
+    group.add(card);
+
+    if (snowCapped && layerH > maxHeight * 0.72) {
+      const capShape = new THREE.Shape();
+      capShape.moveTo(p2x - 0.75, p2y * 0.68);
+      capShape.quadraticCurveTo(p2x, p2y * 1.02, p2x + 0.75, p2y * 0.68);
+      capShape.quadraticCurveTo(p2x + 0.2, p2y * 0.58, p2x - 0.15, p2y * 0.64);
+      capShape.closePath();
+      const capMesh = makeDieCutMesh(capShape, 0.052, mats.snowCap, mats.cutEdgeRim, 0.008);
+      capMesh.position.set(xShift, 0.01, zOff + 0.008);
+      capMesh.rotation.x = card.rotation.x;
+      group.add(capMesh);
+    }
+
+    const tabMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(layerW * 0.70, 0.02, 0.18),
+      faceMat
+    );
+    tabMesh.position.set(xShift, 0.01, zOff + 0.10);
+    tabMesh.receiveShadow = true;
+    group.add(tabMesh);
+  }
+
+  return group;
+}
+
+// ============================================================================
+// 3. MINIATURE LASER-CUT WATERMILL COTTAGE + VILLAGE MICRO-PROPS
+// ============================================================================
+function createWatermillCottage(maps, mats, opts = {}) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  const w = 3.3, d = 2.7, wallH = 2.0, peakH = 3.35;
+  addContactShadow(group, mats, 2.3, 2.0, 0.02, 0.5);
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.18, d + 0.24), mats.ivoryCard);
+  plinth.position.y = 0.09;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  const vellumMat = opts.lit !== false ? mats.glowingVellum : mats.unlitVellum;
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(w - 0.22, wallH - 0.18, d - 0.22), vellumMat);
+  innerCore.position.y = 0.18 + (wallH - 0.18) * 0.5;
+  group.add(innerCore);
+
+  const wallFaceMat = opts.wallMat ?? mats.kraftLight;
+
+  const buildGableWall = (hasDoor) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w * 0.5, 0);
+    sh.lineTo(w * 0.5, 0);
+    sh.lineTo(w * 0.5, wallH);
+    sh.lineTo(0, peakH);
+    sh.lineTo(-w * 0.5, wallH);
+    sh.closePath();
+
+    const atticHole = new THREE.Path();
+    atticHole.moveTo(-0.24, wallH + 0.22);
+    atticHole.lineTo(0.24, wallH + 0.22);
+    atticHole.lineTo(0.24, wallH + 0.74);
+    atticHole.lineTo(-0.24, wallH + 0.74);
+    atticHole.closePath();
+    sh.holes.push(atticHole);
+
+    [-0.88, 0.88].forEach((wx) => {
+      const wh = new THREE.Path();
+      wh.moveTo(wx - 0.26, 0.68);
+      wh.lineTo(wx + 0.26, 0.68);
+      wh.lineTo(wx + 0.26, 1.44);
+      wh.lineTo(wx - 0.26, 1.44);
+      wh.closePath();
+      sh.holes.push(wh);
+    });
+
+    if (hasDoor) {
+      const dh = new THREE.Path();
+      dh.moveTo(-0.28, 0);
+      dh.lineTo(0.28, 0);
+      dh.lineTo(0.28, 1.24);
+      dh.lineTo(-0.28, 1.24);
+      dh.closePath();
+      sh.holes.push(dh);
+    }
+
+    return makeDieCutMesh(sh, 0.08, wallFaceMat, mats.cutEdgeRim, 0.012);
+  };
+
+  const frontWall = buildGableWall(true);
+  frontWall.position.set(0, 0.18, d * 0.5 - 0.06);
+  const backWall = buildGableWall(false);
+  backWall.position.set(0, 0.18, -d * 0.5 - 0.02);
+  group.add(frontWall, backWall);
+
+  [-0.88, 0.88].forEach((wx) => {
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.78, 0.05), mats.kraftDark);
+    vBar.position.set(wx, 1.24, d * 0.5 - 0.01);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.045, 0.05), mats.kraftDark);
+    hBar.position.set(wx, 1.24, d * 0.5 - 0.01);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.06, 0.15), mats.snowCap);
+    sill.position.set(wx, 0.84, d * 0.5 + 0.03);
+    group.add(vBar, hBar, sill);
+  });
+
+  // Wooden door frame so doorway looks architectural rather than a glowing rectangle
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.20, 0.05), mats.kraftMid);
+  doorPanel.position.set(0, 0.78, d * 0.5 - 0.03);
+  group.add(doorPanel);
+
+  const buildSideWall = () => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-d * 0.5, 0);
+    sh.lineTo(d * 0.5, 0);
+    sh.lineTo(d * 0.5, wallH);
+    sh.lineTo(-d * 0.5, wallH);
+    sh.closePath();
+    [-0.52, 0.52].forEach((wz) => {
+      const h = new THREE.Path();
+      h.moveTo(wz - 0.22, 0.70);
+      h.lineTo(wz + 0.22, 0.70);
+      h.lineTo(wz + 0.22, 1.42);
+      h.lineTo(wz - 0.22, 1.42);
+      h.closePath();
+      sh.holes.push(h);
+    });
+    return makeDieCutMesh(sh, 0.08, mats.parchmentWarm, mats.cutEdgeRim, 0.012);
+  };
+  const leftWall = buildSideWall();
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-w * 0.5 - 0.02, 0.18, 0);
+  const rightWall = buildSideWall();
+  rightWall.rotation.y = Math.PI / 2;
+  rightWall.position.set(w * 0.5 - 0.06, 0.18, 0);
+  group.add(leftWall, rightWall);
+
+  const slopeW = Math.hypot(w * 0.5 + 0.34, peakH - wallH + 0.2);
+  const slopeAng = Math.atan2(peakH - wallH, w * 0.5);
+  const roofMat = opts.roofMat ?? mats.roofTerracotta;
+
+  [-1, 1].forEach((side) => {
+    const roofPivot = new THREE.Group();
+    roofPivot.position.set(0, 0.18 + peakH + 0.03, 0);
+    roofPivot.rotation.z = -side * slopeAng;
+
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(slopeW, 0.075, d + 0.56),
+      [roofMat, roofMat, roofMat, mats.cutEdgeRim, mats.cutEdgeRim, mats.cutEdgeRim]
+    );
+    panel.position.set(side * (slopeW * 0.5 - 0.04), 0, 0);
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    roofPivot.add(panel);
+
+    for (let s = -5; s <= 5; s++) {
+      const slat = new THREE.Mesh(
+        new THREE.BoxGeometry(slopeW - 0.2, 0.04, 0.065),
+        mats.snowCap
+      );
+      slat.position.set(side * (slopeW * 0.5 - 0.04), 0.055, s * 0.26);
+      slat.castShadow = true;
+      roofPivot.add(slat);
+    }
+    group.add(roofPivot);
+  });
+
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, d + 0.64), mats.kraftDark);
+  ridge.position.set(0, 0.18 + peakH + 0.06, 0);
+  ridge.castShadow = true;
+  group.add(ridge);
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.25, 0.38), mats.ivoryCard);
+  chimney.position.set(-0.82, peakH + 0.12, -0.52);
+  chimney.castShadow = true;
+  group.add(chimney);
+
+  const smokeRings = [];
+  for (let k = 0; k < 3; k++) {
+    const sr = new THREE.Mesh(new THREE.TorusGeometry(0.14 + k * 0.04, 0.028, 6, 12), mats.snowCap);
+    sr.rotation.x = Math.PI / 2;
+    sr.position.set(-0.82, peakH + 0.85 + k * 0.42, -0.52);
+    group.add(sr);
+    smokeRings.push({ mesh: sr, offset: k / 3 });
+  }
+
+  // Optional 10-Paddle Waterwheel
+  let wheelGroup = null;
+  if (opts.hasWheel !== false) {
+    wheelGroup = new THREE.Group();
+    const wheelSide = opts.wheelSide ?? 1;
+    wheelGroup.position.set(wheelSide * (w * 0.5 + 0.22), 1.02, 0.08);
+
+    [-0.12, 0.12].forEach((xo) => {
+      const rimShape = new THREE.Shape();
+      rimShape.absarc(0, 0, 0.96, 0, Math.PI * 2, false);
+      const innerHole = new THREE.Path();
+      innerHole.absarc(0, 0, 0.78, 0, Math.PI * 2, true);
+      rimShape.holes.push(innerHole);
+
+      const rim = makeDieCutMesh(rimShape, 0.045, mats.kraftMid, mats.cutEdgeRim, 0.008);
+      rim.rotation.y = Math.PI / 2;
+      rim.position.x = xo;
+      wheelGroup.add(rim);
+    });
+
+    for (let p = 0; p < 10; p++) {
+      const a = (p / 10) * Math.PI * 2;
+      const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.22, 0.04), mats.ivoryCard);
+      paddle.position.set(0, Math.sin(a) * 0.87, Math.cos(a) * 0.87);
+      paddle.rotation.x = -a;
+      paddle.castShadow = true;
+      wheelGroup.add(paddle);
+
+      if (p % 2 === 0) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.78, 0.06), mats.kraftDark);
+        spoke.rotation.x = a;
+        wheelGroup.add(spoke);
+      }
+    }
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.5, 10), mats.kraftDark);
+    axle.rotation.z = Math.PI / 2;
+    wheelGroup.add(axle);
+    group.add(wheelGroup);
+  }
+
+  outer.userData.animate = (time) => {
+    if (wheelGroup) wheelGroup.rotation.x = -time * 1.15;
+    smokeRings.forEach((s) => {
+      const u = (time * 0.35 + s.offset) % 1;
+      s.mesh.position.y = peakH + 0.8 + u * 1.65;
+      s.mesh.position.x = -0.82 + Math.sin(time * 1.6 + s.offset * 6) * 0.15;
+      const sc = 0.6 + Math.sin(u * Math.PI) * 0.75;
+      s.mesh.scale.setScalar(sc);
+    });
+  };
+
+  return outer;
+}
+
+// Dainty Miniature Wooden Pier + Moored White Origami Boat
+function createWoodenPier(mats) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+
+  for (let i = 0; i < 6; i++) {
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.06, 0.28),
+      i % 2 === 0 ? mats.kraftLight : mats.ivoryCard
+    );
+    plank.position.set(0, 0.16, i * 0.34 - 0.85);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    group.add(plank);
+  }
+
+  [[-0.48, -0.75], [0.48, -0.75], [-0.48, 0.75], [0.48, 0.75]].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.65, 6), mats.kraftDark);
+    post.position.set(px, 0.12, pz);
+    post.castShadow = true;
+    group.add(post);
+  });
+
+  // Tiny moored paper boat bobbing beside pier
+  const miniBoat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.85, 4), mats.snowCap);
+  miniBoat.rotation.x = Math.PI / 2;
+  miniBoat.scale.set(0.85, 1, 0.45);
+  miniBoat.position.set(0.95, -0.22, 0.2);
+  miniBoat.castShadow = true;
+  group.add(miniBoat);
+
+  group.userData.animate = (time) => {
+    miniBoat.position.y = -0.22 + Math.sin(time * 2.4) * 0.03;
+    miniBoat.rotation.z = Math.sin(time * 1.9) * 0.06;
+  };
+  return group;
+}
+
+// Dainty Miniature Picket Fence & Watercolor Wildflower Cluster
+function createFenceAndFlowers(mats, seed = 0) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+
+  // 4-post ivory picket fence
+  const rail1 = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.05, 0.04), mats.ivoryCard);
+  rail1.position.y = 0.42;
+  const rail2 = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.05, 0.04), mats.ivoryCard);
+  rail2.position.y = 0.22;
+  group.add(rail1, rail2);
+
+  for (let p = -2; p <= 2; p++) {
+    const picket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.58, 0.05), mats.snowCap);
+    picket.position.set(p * 0.42, 0.29, 0);
+    picket.castShadow = true;
+    group.add(picket);
+  }
+
+  // Pastel paper wildflower tufts in front of fence
+  const flowerMats = [mats.mapleRust, mats.ginkgoGold, mats.sakuraPink, mats.pineMoss];
+  for (let f = 0; f < 5; f++) {
+    const fx = (f - 2) * 0.36 + Math.sin(seed + f) * 0.08;
+    const fz = 0.22 + (f % 2) * 0.14;
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), mats.pineMoss);
+    bush.scale.set(1.2, 0.75, 1.1);
+    bush.position.set(fx, 0.1, fz);
+    bush.castShadow = true;
+
+    const petal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.09, 0),
+      flowerMats[(f + Math.floor(seed)) % flowerMats.length]
+    );
+    petal.position.set(fx, 0.22, fz);
+    petal.castShadow = true;
+    group.add(bush, petal);
+  }
+
+  return group;
+}
+
+// ============================================================================
+// 4. WALKABLE MINIATURE ARCHED TIMBER-PAPER FOOTBRIDGE
+// ============================================================================
+function createArchedBridge(maps, mats, worldSpan = 3.8, worldWidth = 1.35) {
+  // Built directly in world coordinates so bridge span matches exact river width cleanly!
+  const group = new THREE.Group();
+  const span = worldSpan;
+  const width = worldWidth;
+  const archH = 0.78;
+  addContactShadow(group, mats, width * 0.62, span * 0.5, 0.012, 0.38);
+
+  const buildArchRib = () => {
+    const sh = new THREE.Shape();
+    const hs = span * 0.5;
+    sh.moveTo(-hs, 0);
+    sh.quadraticCurveTo(0, archH * 1.85, hs, 0);
+    sh.lineTo(hs - 0.2, 0);
+    sh.quadraticCurveTo(0, archH * 1.35, -hs + 0.2, 0);
+    sh.closePath();
+    return makeDieCutMesh(sh, 0.065, mats.kraftMid, mats.cutEdgeRim, 0.009);
+  };
+
+  [-width * 0.5, width * 0.5 - 0.065].forEach((xo) => {
+    const rib = buildArchRib();
+    rib.rotation.y = Math.PI / 2;
+    rib.position.x = xo;
+    group.add(rib);
+  });
+
+  const plankCount = 15;
+  for (let i = 0; i < plankCount; i++) {
+    const u = (i / (plankCount - 1)) * 2 - 1;
+    const z = u * (span * 0.47);
+    const y = (1 - u * u) * archH + 0.07;
+    const slope = -2 * u * archH / (span * 0.47);
+    const plank = new THREE.Mesh(
+      new THREE.BoxGeometry(width - 0.06, 0.045, (span / plankCount) * 0.86),
+      i % 2 === 0 ? mats.snowCap : mats.parchmentWarm
+    );
+    plank.position.set(0, y, z);
+    plank.rotation.x = Math.atan(slope);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    group.add(plank);
+
+    if (i % 3 === 0) {
+      [-width * 0.46, width * 0.46].forEach((px) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.05), mats.kraftDark);
+        post.position.set(px, y + 0.18, z);
+        post.castShadow = true;
+        group.add(post);
+      });
+    }
+  }
+
+  [-width * 0.46, width * 0.46].forEach((rx) => {
+    const pts = [];
+    for (let k = 0; k <= 10; k++) {
+      const u = (k / 10) * 2 - 1;
+      pts.push(new THREE.Vector3(rx, (1 - u * u) * archH + 0.42, u * span * 0.48));
+    }
+    const rail = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.024, 6, false),
+      mats.kraftLight
+    );
+    rail.castShadow = true;
+    group.add(rail);
+  });
+
+  return group;
+}
+
+// ============================================================================
+// 5. MINIATURE HIGHLAND LATTICE WINDMILL SPIRE (~4.9 Units Tall — Fits Frame!)
+// ============================================================================
+function createHighlandWindmill(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 2.8, 2.8, 0.02, 0.5);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.38, 1.3, 8), mats.ivoryCard);
+  base.position.y = 0.65;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  group.add(base);
+
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.95, 5.4, 8), mats.kraftLight);
+  tower.position.y = 1.3 + 2.7;
+  tower.castShadow = true;
+  tower.receiveShadow = true;
+  group.add(tower);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.07, 5.45, 0.07), mats.cutEdgeRim);
+    rib.position.set(Math.cos(a) * 1.60, 4.0, Math.sin(a) * 1.60);
+    rib.rotation.z = Math.cos(a) * 0.125;
+    rib.rotation.x = -Math.sin(a) * 0.125;
+    group.add(rib);
+  }
+
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.25, 0.12, 8), mats.snowCap);
+  deck.position.y = 2.75;
+  deck.castShadow = true;
+  group.add(deck);
+
+  for (let w = 0; w < 4; w++) {
+    const wa = (w * Math.PI) / 2;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.10), mats.glowingVellum);
+    win.position.set(Math.sin(wa) * 1.66, 3.75, Math.cos(wa) * 1.66);
+    win.rotation.y = wa;
+    group.add(win);
+  }
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.46, 1.68, 8), mats.roofTerracotta);
+  cap.position.y = 7.52;
+  cap.castShadow = true;
+  group.add(cap);
+
+  const sailsPivot = new THREE.Group();
+  sailsPivot.position.set(0, 6.35, 1.46);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 8), mats.kraftDark);
+  hub.rotation.x = Math.PI / 2;
+  sailsPivot.add(hub);
+
+  for (let s = 0; s < 4; s++) {
+    const wing = new THREE.Group();
+    wing.rotation.z = (s * Math.PI) / 2;
+
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.10, 4.2, 0.10), mats.kraftDark);
+    mast.position.y = 2.1;
+    mast.castShadow = true;
+    wing.add(mast);
+
+    const sailShape = new THREE.Shape();
+    sailShape.moveTo(0.07, 0.60);
+    sailShape.lineTo(0.92, 0.74);
+    sailShape.lineTo(0.80, 4.05);
+    sailShape.lineTo(0.07, 4.12);
+    sailShape.closePath();
+    const sailMesh = makeDieCutMesh(sailShape, 0.03, mats.snowCap, mats.goldFoil, 0.008);
+    sailMesh.position.z = 0.035;
+    wing.add(sailMesh);
+
+    for (let r = 0; r < 6; r++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.04, 0.045), mats.kraftMid);
+      bar.position.set(0.46, 0.90 + r * 0.58, 0.07);
+      wing.add(bar);
+    }
+    sailsPivot.add(wing);
+  }
+  group.add(sailsPivot);
+
+  outer.userData.spinSpeed = 0.85;
+  outer.userData.animate = (time) => {
+    sailsPivot.rotation.z = -time * outer.userData.spinSpeed;
+  };
+
+  return outer;
+}
+
+// ============================================================================
+// 6. MINIATURE THREE-ARCH CANYON VIADUCT (~12.4 Units Wide, Boat-Passable!)
+// ============================================================================
+function createGrandViaduct(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 1.04);
+  outer.add(group);
+
+  const totalW = 22.0;
+  const deckH = 5.1;
+  const depth = 2.4;
+
+  addContactShadow(group, mats, totalW * 0.48, 1.9, 0.02, 0.45);
+
+  const sh = new THREE.Shape();
+  sh.moveTo(-totalW * 0.5, 0);
+  sh.lineTo(totalW * 0.5, 0);
+  sh.lineTo(totalW * 0.5, deckH);
+  sh.lineTo(-totalW * 0.5, deckH);
+  sh.closePath();
+
+  [-6.2, 0, 6.2].forEach((ax, idx) => {
+    const archR = idx === 1 ? 2.55 : 2.05;
+    const springY = 1.95;
+    const hole = new THREE.Path();
+    hole.moveTo(ax - archR, 0);
+    hole.lineTo(ax - archR, springY);
+    hole.absarc(ax, springY, archR, Math.PI, 0, true);
+    hole.lineTo(ax + archR, 0);
+    hole.closePath();
+    sh.holes.push(hole);
+  });
+
+  [-3.2, 3.2].forEach((ox) => {
+    const oc = new THREE.Path();
+    oc.absarc(ox, 3.65, 0.46, 0, Math.PI * 2, true);
+    sh.holes.push(oc);
+  });
+
+  const frontWall = makeDieCutMesh(sh, 0.18, mats.ivoryCard, mats.cutEdgeRim, 0.018);
+  frontWall.position.z = depth * 0.5 - 0.18;
+  const backWall = makeDieCutMesh(sh, 0.18, mats.ivoryCard, mats.cutEdgeRim, 0.018);
+  backWall.position.z = -depth * 0.5;
+  group.add(frontWall, backWall);
+
+  [-9.6, -3.2, 3.2, 9.6].forEach((px) => {
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, deckH, depth - 0.1), mats.parchmentWarm);
+    pier.position.set(px, deckH * 0.5, 0);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    group.add(pier);
+  });
+
+  const roadDeck = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.5, 0.22, depth + 0.34), mats.snowCap);
+  roadDeck.position.y = deckH + 0.11;
+  roadDeck.castShadow = true;
+  roadDeck.receiveShadow = true;
+  group.add(roadDeck);
+
+  [-depth * 0.5 - 0.08, depth * 0.5 + 0.08].forEach((pz) => {
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.5, 0.46, 0.10), mats.kraftLight);
+    parapet.position.set(0, deckH + 0.44, pz);
+    parapet.castShadow = true;
+    group.add(parapet);
+  });
+
+  [-7.5, -2.5, 2.5, 7.5].forEach((lx) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.95, 0.10), mats.kraftDark);
+    post.position.set(lx, deckH + 0.72, depth * 0.5 + 0.08);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.24, 6), mats.glowingVellum);
+    lamp.position.set(lx, deckH + 1.28, depth * 0.5 + 0.08);
+    group.add(post, lamp);
+  });
+
+  return outer;
+}
+
+// ============================================================================
+// 7. MINIATURE FIVE-TIER PAGODA (~5.8 Units Tall — Crisp Eaves, Zero Glow Blur!)
+// ============================================================================
+function createLanternPagoda(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 3.0, 3.0, 0.02, 0.5);
+
+  const podium = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, 4.2), mats.ivoryCard);
+  podium.position.y = 0.3;
+  podium.castShadow = true;
+  podium.receiveShadow = true;
+  group.add(podium);
+
+  let currY = 0.6;
+  const danglingLanterns = [];
+
+  for (let tier = 0; tier < 5; tier++) {
+    const scale = 1 - tier * 0.145;
+    const coreW = 2.55 * scale;
+    const coreH = 1.32 * (1 - tier * 0.06);
+
+    // Architectural kraft & ivory walls with delicate window panels (not giant glowing cylinders!)
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(coreW * 0.66, coreW * 0.7, coreH, 8),
+      mats.parchmentWarm
+    );
+    core.position.y = currY + coreH * 0.5;
+    core.castShadow = true;
+    core.receiveShadow = true;
+    group.add(core);
+
+    // Subtle warm window panels on 4 cardinal faces
+    for (let w = 0; w < 4; w++) {
+      const wa = (w * Math.PI) / 2;
+      const win = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36 * scale, coreH * 0.55, 0.06),
+        mats.glowingVellum
+      );
+      win.position.set(Math.sin(wa) * coreW * 0.66, currY + coreH * 0.5, Math.cos(wa) * coreW * 0.66);
+      win.rotation.y = wa;
+      group.add(win);
+    }
+
+    const roofR = coreW * 1.18;
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(roofR, 0.65, 8),
+      [mats.roofTerracotta, mats.cutEdgeRim]
+    );
+    roof.position.y = currY + coreH + 0.26;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    group.add(roof);
+
+    const eaveRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(roofR * 1.01, roofR * 1.03, 0.055, 8, 1, true),
+      mats.cutEdgeRim
+    );
+    eaveRim.position.y = currY + coreH - 0.025;
+    group.add(eaveRim);
+
+    if (tier < 3) {
+      for (let c = 0; c < 4; c++) {
+        const a = (c * Math.PI) / 2 + Math.PI / 4;
+        const lg = new THREE.Group();
+        lg.position.set(Math.cos(a) * roofR * 0.94, currY + coreH - 0.05, Math.sin(a) * roofR * 0.94);
+        const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.16, 6), mats.glowingVellum);
+        bulb.position.y = -0.14;
+        lg.add(bulb);
+        group.add(lg);
+        danglingLanterns.push({ group: lg, phase: tier * 1.3 + c });
+      }
+    }
+
+    currY += coreH + 0.34;
+  }
+
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.20, 1.8, 8), mats.goldFoil);
+  finial.position.y = currY + 0.88;
+  finial.castShadow = true;
+  group.add(finial);
+
+  outer.userData.animate = (time) => {
+    danglingLanterns.forEach((dl) => {
+      dl.group.rotation.z = Math.sin(time * 2.2 + dl.phase) * 0.10;
+      dl.group.rotation.x = Math.cos(time * 1.9 + dl.phase) * 0.08;
+    });
+  };
+
+  return outer;
+}
+
+// ============================================================================
+// 8. MINIATURE ASTROLABE OBSERVATORY & CLOUD-CROWN CITADEL (Full Spires Visible!)
+// ============================================================================
+function createAstrolabeObservatory(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 3.2, 3.2, 0.02, 0.48);
+
+  for (let s = 0; s < 3; s++) {
+    const r = 3.0 - s * 0.68;
+    const tier = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 0.94, r, 0.56, 16),
+      s % 2 === 0 ? mats.snowCap : mats.parchmentWarm
+    );
+    tier.position.y = 0.28 + s * 0.56;
+    tier.castShadow = true;
+    tier.receiveShadow = true;
+    group.add(tier);
+  }
+
+  const armillaryCenter = new THREE.Group();
+  armillaryCenter.position.y = 4.25;
+
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.075, 8, 32), mats.goldFoil);
+  ring1.castShadow = true;
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.065, 8, 28), mats.snowCap);
+  ring2.castShadow = true;
+  const ring3 = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.055, 8, 24), mats.goldFoil);
+  ring3.castShadow = true;
+  const starCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), mats.goldFoil);
+
+  armillaryCenter.add(ring1, ring2, ring3, starCore);
+  group.add(armillaryCenter);
+
+  [-1.82, 1.82].forEach((px) => {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.55, 0.36), mats.kraftLight);
+    pillar.position.set(px, 2.95, 0);
+    pillar.castShadow = true;
+    group.add(pillar);
+  });
+
+  outer.userData.animate = (time) => {
+    ring1.rotation.y = time * 0.42;
+    ring1.rotation.x = 0.35;
+    ring2.rotation.x = time * 0.65;
+    ring2.rotation.z = 0.45;
+    ring3.rotation.y = -time * 0.88;
+    ring3.rotation.z = time * 0.52;
+    starCore.rotation.y = time * 1.2;
+  };
+
+  return outer;
+}
+
+function createCloudCrownCitadel(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 0.84);
+  outer.add(group);
+
+  addContactShadow(group, mats, 5.6, 4.6, 0.02, 0.52);
+
+  const terrace = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.68, 7.0), mats.parchmentWarm);
+  terrace.position.y = 0.34;
+  terrace.castShadow = true;
+  terrace.receiveShadow = true;
+  group.add(terrace);
+
+  const hallW = 4.2, hallH = 4.8, hallD = 4.5;
+  const hallGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(hallW - 0.3, hallH - 0.3, hallD - 0.3),
+    mats.glowingVellum
+  );
+  hallGlow.position.y = 0.68 + hallH * 0.5;
+  group.add(hallGlow);
+
+  const frontShape = new THREE.Shape();
+  frontShape.moveTo(-hallW * 0.5, 0);
+  frontShape.lineTo(hallW * 0.5, 0);
+  frontShape.lineTo(hallW * 0.5, hallH);
+  frontShape.lineTo(0, hallH + 2.2);
+  frontShape.lineTo(-hallW * 0.5, hallH);
+  frontShape.closePath();
+
+  const rose = new THREE.Path();
+  rose.absarc(0, 3.55, 0.84, 0, Math.PI * 2, true);
+  frontShape.holes.push(rose);
+
+  const portal = new THREE.Path();
+  portal.moveTo(-0.64, 0);
+  portal.lineTo(-0.64, 1.32);
+  portal.absarc(0, 1.32, 0.64, Math.PI, 0, true);
+  portal.lineTo(0.64, 0);
+  portal.closePath();
+  frontShape.holes.push(portal);
+
+  const frontFacade = makeDieCutMesh(frontShape, 0.16, mats.snowCap, mats.cutEdgeRim, 0.015);
+  frontFacade.position.set(0, 0.68, hallD * 0.5 - 0.08);
+  const backFacade = makeDieCutMesh(frontShape, 0.16, mats.snowCap, mats.cutEdgeRim, 0.015);
+  backFacade.position.set(0, 0.68, -hallD * 0.5 - 0.08);
+  group.add(frontFacade, backFacade);
+
+  // Side walls on cathedral nave
+  [-hallW * 0.5, hallW * 0.5].forEach((sx) => {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, hallH, hallD), mats.ivoryCard);
+    sw.position.set(sx, 0.68 + hallH * 0.5, 0);
+    sw.castShadow = true;
+    sw.receiveShadow = true;
+    group.add(sw);
+  });
+
+  // Crisp Golden Rose Window Tracery Spokes (sharp against soft vellum!)
+  for (let r = 0; r < 6; r++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.05, 0.07), mats.goldFoil);
+    spoke.position.set(0, 0.68 + 3.55, hallD * 0.5 + 0.01);
+    spoke.rotation.z = (r * Math.PI) / 6;
+    group.add(spoke);
+  }
+
+  const slopeLen = Math.hypot(hallW * 0.5 + 0.32, 2.35);
+  const slopeAng = Math.atan2(2.2, hallW * 0.5);
+  [-1, 1].forEach((s) => {
+    const rp = new THREE.Group();
+    rp.position.set(0, 0.68 + hallH + 2.2, 0);
+    rp.rotation.z = -s * slopeAng;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.10, hallD + 0.45), mats.roofSlate);
+    mesh.position.x = s * slopeLen * 0.5;
+    mesh.castShadow = true;
+    rp.add(mesh);
+    group.add(rp);
+  });
+
+  const pennants = [];
+  [-3.15, 3.15].forEach((tx, idx) => {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 6.6, 8), mats.ivoryCard);
+    tower.position.set(tx, 0.68 + 3.3, 0.45);
+    tower.castShadow = true;
+    tower.receiveShadow = true;
+    group.add(tower);
+
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.24, 3.0, 8), mats.roofSlate);
+    spire.position.set(tx, 0.68 + 6.6 + 1.5, 0.45);
+    spire.castShadow = true;
+    group.add(spire);
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 6), mats.goldFoil);
+    pole.position.set(tx, 0.68 + 9.9, 0.45);
+    group.add(pole);
+
+    const flagShape = new THREE.Shape();
+    flagShape.moveTo(0, 0);
+    flagShape.lineTo(1.05, 0.16);
+    flagShape.lineTo(0, 0.34);
+    flagShape.closePath();
+    const flag = makeDieCutMesh(flagShape, 0.02, mats.crimsonTab, mats.goldFoil, 0.005);
+    flag.position.set(tx, 0.68 + 10.15, 0.45);
+    group.add(flag);
+    pennants.push({ mesh: flag, phase: idx * 2.1 });
+  });
+
+  const centerSpire = new THREE.Mesh(new THREE.ConeGeometry(0.40, 3.1, 6), mats.goldFoil);
+  centerSpire.position.set(0, 0.68 + hallH + 2.2 + 1.4, 0);
+  centerSpire.castShadow = true;
+  group.add(centerSpire);
+
+  outer.userData.animate = (time) => {
+    pennants.forEach((p) => {
+      p.mesh.rotation.y = Math.sin(time * 3.8 + p.phase) * 0.35;
+    });
+  };
+
+  return outer;
+}
+
+// ============================================================================
+// 9. MINIATURE BOTANICAL TREES (Conifers + Round-Canopy Ginkgo/Sakura),
+//    HALO-FREE LANTERNS, CRISP ORIGAMI STARS & DAINTY PULL-TABS
+// ============================================================================
+function createSlottedTree(mats, variant = 'pine', scale = 1.0) {
+  const group = new THREE.Group();
+  const s = scale * MINI_SCALE;
+  addContactShadow(group, mats, 0.85 * s, 0.85 * s, 0.012, 0.42);
+
+  // Symmetrical Scalloped Slotted Round-Canopy Origami Tree for Ginkgo & Sakura!
+  if (variant === 'ginkgo' || variant === 'sakura') {
+    const foliageMat = variant === 'sakura' ? mats.sakuraPink : mats.ginkgoGold;
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.075 * s, 0.12 * s, 1.15 * s, 6),
+      mats.kraftDark
+    );
+    trunk.position.y = 0.58 * s;
+    trunk.castShadow = true;
+    group.add(trunk);
+
+    // Scalloped cloud-foliage silhouette centered cleanly over x=0 so 90° cross-slot aligns perfectly!
+    const crownShape = new THREE.Shape();
+    crownShape.moveTo(-0.62 * s, 1.12 * s);
+    crownShape.lineTo(0.62 * s, 1.12 * s);
+    crownShape.absarc(0.48 * s, 1.52 * s, 0.44 * s, -Math.PI * 0.35, Math.PI * 0.55, false);
+    crownShape.absarc(0, 1.96 * s, 0.54 * s, -Math.PI * 0.12, Math.PI * 1.12, false);
+    crownShape.absarc(-0.48 * s, 1.52 * s, 0.44 * s, Math.PI * 0.45, Math.PI * 1.35, false);
+    crownShape.closePath();
+
+    const cardA = makeDieCutMesh(crownShape, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.008 * s);
+    cardA.position.z = -0.015 * s;
+
+    const cardB = makeDieCutMesh(crownShape, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.008 * s);
+    cardB.rotation.y = Math.PI / 2;
+    cardB.position.x = -0.015 * s;
+
+    group.add(cardA, cardB);
+    return group;
+  }
+
+  let foliageMat = mats.pineDeep;
+  if (variant === 'moss') foliageMat = mats.pineMoss;
+  else if (variant === 'maple') foliageMat = mats.mapleRust;
+  else if (variant === 'frost') foliageMat = mats.frostSpruce;
+
+  const sh = new THREE.Shape();
+  const h = 3.05 * s;
+  const w = 1.18 * s;
+  sh.moveTo(-0.12 * s, 0);
+  sh.lineTo(-0.12 * s, 0.46 * s);
+  sh.lineTo(-w, 0.40 * s);
+  sh.lineTo(-w * 0.50, 1.14 * s);
+  sh.lineTo(-w * 0.82, 1.08 * s);
+  sh.lineTo(-w * 0.36, 1.82 * s);
+  sh.lineTo(-w * 0.62, 1.76 * s);
+  sh.lineTo(-w * 0.20, 2.45 * s);
+  sh.lineTo(-w * 0.40, 2.38 * s);
+  sh.lineTo(0, h);
+  sh.lineTo(w * 0.40, 2.38 * s);
+  sh.lineTo(w * 0.20, 2.45 * s);
+  sh.lineTo(w * 0.62, 1.76 * s);
+  sh.lineTo(w * 0.36, 1.82 * s);
+  sh.lineTo(w * 0.82, 1.08 * s);
+  sh.lineTo(w * 0.50, 1.14 * s);
+  sh.lineTo(w, 0.40 * s);
+  sh.lineTo(0.12 * s, 0.46 * s);
+  sh.lineTo(0.12 * s, 0);
+  sh.closePath();
+
+  const cardA = makeDieCutMesh(sh, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.007 * s);
+  cardA.position.z = -0.015 * s;
+  const cardB = makeDieCutMesh(sh, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.007 * s);
+  cardB.rotation.y = Math.PI / 2;
+  cardB.position.x = -0.015 * s;
+  group.add(cardA, cardB);
+
+  if (variant === 'frost') {
+    const snowTip = new THREE.Mesh(new THREE.ConeGeometry(0.35 * s, 0.70 * s, 4), mats.snowCap);
+    snowTip.position.y = h - 0.30 * s;
+    group.add(snowTip);
+  }
+
+  return group;
+}
+
+// Halo-free Dainty Shepherd-Hook Vellum Street Lantern!
+function createStreetLantern(maps, mats, initiallyLit = false) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+  outer.add(group);
+
+  addContactShadow(group, mats, 0.4, 0.4, 0.015, 0.4);
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.68, 6), mats.kraftDark);
+  post.position.y = 0.84;
+  post.castShadow = true;
+  group.add(post);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.055, 0.055), mats.kraftDark);
+  arm.position.set(0.17, 1.64, 0);
+  arm.castShadow = true;
+  group.add(arm);
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.13, 4), mats.kraftDark);
+  cap.position.set(0.34, 1.52, 0);
+  cap.rotation.y = Math.PI / 4;
+  cap.castShadow = true;
+  group.add(cap);
+
+  const shadeMat = initiallyLit ? mats.glowingVellum : mats.unlitVellum;
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.095, 0.24, 4), shadeMat);
+  shade.position.set(0.34, 1.35, 0);
+  shade.rotation.y = Math.PI / 4;
+  group.add(shade);
+
+  outer.userData.isLit = initiallyLit;
+  outer.userData.ignite = () => {
+    if (outer.userData.isLit) return false;
+    outer.userData.isLit = true;
+    shade.material = mats.glowingVellum;
+    return true;
+  };
+
+  return outer;
+}
+
+// Halo-free Dainty Bookmark Pull-Tab Mechanism!
+function createPullTabMechanism(maps, mats) {
+  const outer = new THREE.Group();
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 1.05);
+  outer.add(group);
+
+  addContactShadow(group, mats, 1.05, 0.6, 0.012, 0.42);
+
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.055, 0.82), mats.snowCap);
+  sleeve.position.y = 0.028;
+  sleeve.receiveShadow = true;
+  group.add(sleeve);
+
+  const slider = new THREE.Group();
+  const stripShape = new THREE.Shape();
+  stripShape.moveTo(-1.05, -0.26);
+  stripShape.lineTo(0.92, -0.26);
+  stripShape.lineTo(1.24, 0);
+  stripShape.lineTo(0.92, 0.26);
+  stripShape.lineTo(-1.05, 0.26);
+  stripShape.closePath();
+
+  const fingerHole = new THREE.Path();
+  fingerHole.absarc(0.74, 0, 0.12, 0, Math.PI * 2, true);
+  stripShape.holes.push(fingerHole);
+
+  const stripMesh = makeDieCutMesh(stripShape, 0.04, mats.crimsonTab, mats.goldFoil, 0.008);
+  stripMesh.rotation.x = -Math.PI / 2;
+  stripMesh.position.y = 0.06;
+  slider.add(stripMesh);
+
+  for (let c = 0; c < 2; c++) {
+    const chev = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.20, 3), mats.goldFoil);
+    chev.rotation.z = -Math.PI / 2;
+    chev.position.set(-0.18 + c * 0.34, 0.075, 0);
+    slider.add(chev);
+  }
+
+  // Crisp non-glowing folded gold paper flag marker above unpulled tab
+  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), mats.goldFoil);
+  marker.position.set(0.62, 0.72, 0);
+  marker.castShadow = true;
+  group.add(slider, marker);
+
+  outer.userData.pulled = false;
+  outer.userData.pullProgress = 0;
+  outer.userData.update = (dt, time) => {
+    const target = outer.userData.pulled ? 1 : 0;
+    outer.userData.pullProgress += (target - outer.userData.pullProgress) * Math.min(1, dt * 5.2);
+    slider.position.x = outer.userData.pullProgress * 1.1;
+    if (!outer.userData.pulled) {
+      marker.visible = true;
+      marker.position.y = 0.72 + Math.sin(time * 3.6) * 0.12;
+      marker.rotation.y = time * 2.0;
+    } else {
+      marker.visible = false;
+    }
+  };
+
+  return outer;
+}
+
+function createUpdraftSpiral(mats) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE * 1.08);
+  const ribbons = [];
+
+  for (let r = 0; r < 2; r++) {
+    const pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = i / 24;
+      const ang = u * Math.PI * 2.6 + r * Math.PI;
+      const rad = 1.25 - u * 0.38 + Math.sin(u * Math.PI) * 0.18;
+      pts.push(new THREE.Vector3(Math.cos(ang) * rad, u * 6.2 + 0.2, Math.sin(ang) * rad));
+    }
+    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.016, 5, false);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.32
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    group.add(mesh);
+    ribbons.push(mesh);
+  }
+
+  group.userData.animate = (time, active = true) => {
+    group.visible = active;
+    if (!active) return;
+    group.rotation.y = time * 2.2;
+    ribbons.forEach((rb, idx) => {
+      rb.position.y = Math.sin(time * 3.0 + idx * 2) * 0.16;
+    });
+  };
+
+  return group;
+}
+
+// Halo-free Jewel-Like Folded Gold Origami Star Relic!
+function createOrigamiStarRelic(maps, mats) {
+  const group = new THREE.Group();
+  group.scale.setScalar(MINI_SCALE);
+
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), mats.goldFoil);
+  star.scale.set(1, 1.32, 1);
+  star.castShadow = true;
+
+  const innerStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), mats.snowCap);
+  innerStar.rotation.y = Math.PI / 4;
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.02, 6, 16), mats.goldFoil);
+
+  group.add(star, innerStar, ring);
+  group.userData.animate = (time, seed = 0) => {
+    group.rotation.y = time * 1.8 + seed;
+    ring.rotation.x = time * 1.3 + seed;
+    const bob = Math.sin(time * 3.1 + seed) * 0.10;
+    star.position.y = bob;
+    innerStar.position.y = bob;
+    ring.position.y = bob;
+  };
+  return group;
+}
+
+
+// --- world.js ---
+
+const CHUNK_LEN = 12;
+
+// Fresh, bright, airy watercolor-gouache palettes across all 4 chapters!
+const CHAPTERS = [
+  {
+    id: 0,
+    titleEn: 'Chapter I · Spring Breeze Valley',
+    titleZh: '第一章 · 晴风翠谷水坊',
+    lightingPreset: 0,
+    mountainPalette: [0x78b07e, 0xf0ba5c, 0xe58264, 0x68a389, 0x8cbd78, 0x99c9bf],
+    snowCapped: false,
+    trees: ['pine', 'moss', 'sakura', 'ginkgo', 'pine']
+  },
+  {
+    id: 1,
+    titleEn: 'Chapter II · Sunlit Windmill Meadow',
+    titleZh: '第二章 · 暖阳风车花野',
+    lightingPreset: 1,
+    mountainPalette: [0xf4c762, 0x8cc276, 0xeb926b, 0x82b4cf, 0x72ab78, 0xf2b06d],
+    snowCapped: false,
+    trees: ['ginkgo', 'moss', 'sakura', 'ginkgo', 'pine']
+  },
+  {
+    id: 2,
+    titleEn: 'Chapter III · Rosy Viaduct Waterway',
+    titleZh: '第三章 · 桃霞虹桥水乡',
+    lightingPreset: 2,
+    mountainPalette: [0xf09872, 0xd48b94, 0x88a2c7, 0xf4bc6a, 0x6e90b5, 0xe6846e],
+    snowCapped: false,
+    trees: ['maple', 'sakura', 'ginkgo', 'pine', 'maple']
+  },
+  {
+    id: 3,
+    titleEn: 'Chapter IV · Clear Alpine Citadel',
+    titleZh: '第四章 · 晴雪云冠圣城',
+    lightingPreset: 3,
+    mountainPalette: [0x8ec0d8, 0xb0d6e6, 0x74ada6, 0x9ab8d4, 0x7da89f, 0xc6e0eb],
+    snowCapped: true,
+    trees: ['frost', 'pine', 'frost', 'sakura', 'ginkgo']
+  }
+];
+
+const WONDERS_CATALOG = [
+  { id: 'watermill', chapter: 0, nameEn: 'Watermill Paper Workshop', nameZh: '雕花水车木坊', sealZh: '水车印' },
+  { id: 'archbridge', chapter: 0, nameEn: 'Twin-Rib Timber Arch Bridge', nameZh: '双肋叠木折纸桥', sealZh: '叠桥印' },
+  { id: 'windmill', chapter: 1, nameEn: 'Highland Lattice Windmill', nameZh: '高塔四翼大风车', sealZh: '风翼印' },
+  { id: 'skyglider', chapter: 1, nameEn: 'Updraft Glider Sanctuary', nameZh: '乘风折纸滑翔台', sealZh: '乘风印' },
+  { id: 'viaduct', chapter: 2, nameEn: 'Three-Arch Canyon Viaduct', nameZh: '桃霞三孔高架桥', sealZh: '长虹印' },
+  { id: 'pagoda', chapter: 2, nameEn: 'Five-Tier Eave Pagoda', nameZh: '五重飞檐晴霞塔', sealZh: '飞檐印' },
+  { id: 'astrolabe', chapter: 3, nameEn: 'Celestial Armillary Ziggurat', nameZh: '浑天星象观星台', sealZh: '观星印' },
+  { id: 'citadel', chapter: 3, nameEn: 'Cloud-Crown Paper Citadel', nameZh: '云冠立体中心圣殿', sealZh: '圣殿印' }
+];
+
+function seeded(n) {
+  const x = Math.sin(n * 91.3458 + 17.23) * 47453.5453;
+  return x - Math.floor(x);
+}
+
+// Graceful miniature meandering river centerline inside BOOK_WIDTH = 38
+function getRiverCenterX(z) {
+  return Math.sin(z * 0.085) * 3.1 + Math.cos(z * 0.042 + 0.7) * 1.6 + 1.9;
+}
+
+function getRiverHalfWidth(z) {
+  return 1.52 + Math.sin(z * 0.12 + 1.2) * 0.24;
+}
+
+// Delicate miniature cobblestone path hugging the left bank
+function getRoadCenterX(z) {
+  return getRiverCenterX(z) - getRiverHalfWidth(z) - 1.38 + Math.sin(z * 0.18) * 0.20;
+}
+
+function getChapterIndexForChunk(chunkIdx) {
+  const forwardIdx = Math.max(0, -chunkIdx);
+  return Math.floor(forwardIdx / 3) % CHAPTERS.length;
+}
+
+class PopupWorldManager {
+  constructor(scene, maps, mats, audio, callbacks = {}) {
+    this.scene = scene;
+    this.maps = maps;
+    this.mats = mats;
+    this.audio = audio;
+    this.callbacks = callbacks;
+
+    this.worldGroup = new THREE.Group();
+    this.scene.add(this.worldGroup);
+
+    // 4 Dynamic Clipping Planes trimming scrollable page & river strata cleanly inside BOOK_WIDTH=38, BOOK_DEPTH=52!
+    this.clipPlanes = [
+      new THREE.Plane(new THREE.Vector3(1, 0, 0), BOOK_WIDTH * 0.5 - 1.55),
+      new THREE.Plane(new THREE.Vector3(-1, 0, 0), BOOK_WIDTH * 0.5 - 1.55),
+      new THREE.Plane(new THREE.Vector3(0, 0, 1), 24.2),
+      new THREE.Plane(new THREE.Vector3(0, 0, -1), 24.2)
+    ];
+
+    this.pageTopMat = new THREE.MeshStandardMaterial({
+      color: 0xfffdf8,
+      map: maps.bookPageMap,
+      bumpMap: maps.paperBumpMap,
+      bumpScale: 0.014,
+      roughness: 0.88,
+      metalness: 0.01,
+      clippingPlanes: this.clipPlanes,
+      clipShadows: true
+    });
+
+    this.clippedCutRim = mats.cutEdgeRim.clone();
+    this.clippedCutRim.clippingPlanes = this.clipPlanes;
+
+    this.clippedRiverMats = mats.riverStrata.map((m) => {
+      const cm = m.clone();
+      cm.clippingPlanes = this.clipPlanes;
+      cm.clipShadows = true;
+      return cm;
+    });
+
+    this.clippedCobbleMat = mats.cobblePath.clone();
+    this.clippedCobbleMat.clippingPlanes = this.clipPlanes;
+
+    this.chunks = new Map();
+    this.discoveredWonders = new Set();
+    this.collectedRelics = 0;
+    this.litLanterns = 0;
+    this.pulledTabs = 0;
+    this.waveTime = -999;
+    this.waveOriginZ = 0;
+  }
+
+  triggerPageFoldWave(originZ) {
+    this.waveTime = 0;
+    this.waveOriginZ = originZ;
+    this.audio.playPullTab();
+  }
+
+  updateClippingPlanes(anchorZ) {
+    this.clipPlanes[2].constant = 24.2 - anchorZ;
+    this.clipPlanes[3].constant = 24.2 + anchorZ;
+  }
+
+  buildChunk(chunkIdx) {
+    const zMax = chunkIdx * CHUNK_LEN + CHUNK_LEN * 0.5;
+    const zMin = zMax - CHUNK_LEN;
+    const zMid = (zMax + zMin) * 0.5;
+    const chapterIdx = getChapterIndexForChunk(chunkIdx);
+    const chapter = CHAPTERS[chapterIdx];
+
+    const chunkGroup = new THREE.Group();
+    const popups = [];
+    const lanterns = [];
+    const pullTabs = [];
+    const updrafts = [];
+    const relics = [];
+    const bridges = [];
+    const wonders = [];
+    const animatedNodes = [];
+    const floatingBoats = [];
+
+    const halfW = BOOK_WIDTH * 0.5 - 1.5;
+    const samples = 18;
+
+    // ------------------------------------------------------------------------
+    // A. MINIATURE 5-LAYER RECESSED CRYSTAL-MINT TO TURQUOISE PAPER RIVER
+    // ------------------------------------------------------------------------
+    const bedGeo = new THREE.PlaneGeometry(halfW * 2, CHUNK_LEN + 0.06);
+    bedGeo.rotateX(-Math.PI / 2);
+    const bedMesh = new THREE.Mesh(bedGeo, this.clippedRiverMats[4]);
+    bedMesh.position.set(0, -0.38, zMid);
+    bedMesh.receiveShadow = true;
+    chunkGroup.add(bedMesh);
+
+    const buildSteppedBankPair = (yTop, thickness, widenOffset, faceMat) => {
+      const leftShape = new THREE.Shape();
+      leftShape.moveTo(-halfW, -zMax);
+      for (let i = 0; i <= samples; i++) {
+        const wz = zMax - (i / samples) * CHUNK_LEN;
+        const edgeX = Math.max(-halfW + 0.35, getRiverCenterX(wz) - getRiverHalfWidth(wz) - widenOffset);
+        leftShape.lineTo(edgeX, -wz);
+      }
+      leftShape.lineTo(-halfW, -zMin);
+      leftShape.closePath();
+
+      const rightShape = new THREE.Shape();
+      rightShape.moveTo(halfW, -zMax);
+      for (let i = 0; i <= samples; i++) {
+        const wz = zMax - (i / samples) * CHUNK_LEN;
+        const edgeX = Math.min(halfW - 0.35, getRiverCenterX(wz) + getRiverHalfWidth(wz) + widenOffset);
+        rightShape.lineTo(edgeX, -wz);
+      }
+      rightShape.lineTo(halfW, -zMin);
+      rightShape.closePath();
+
+      [leftShape, rightShape].forEach((sh) => {
+        const geo = new THREE.ExtrudeGeometry(sh, {
+          depth: thickness,
+          bevelEnabled: true,
+          bevelSize: 0.010,
+          bevelThickness: 0.010,
+          curveSegments: 8
+        });
+        const mesh = new THREE.Mesh(geo, [faceMat, this.clippedCutRim]);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = yTop - thickness;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        chunkGroup.add(mesh);
+      });
+    };
+
+    const strataSpecs = [
+      { y: -0.29, h: 0.08, widen: -0.82, mat: this.clippedRiverMats[3] },
+      { y: -0.20, h: 0.08, widen: -0.46, mat: this.clippedRiverMats[2] },
+      { y: -0.11, h: 0.08, widen: -0.14, mat: this.clippedRiverMats[1] },
+      { y: -0.02, h: 0.075, widen: 0.18, mat: this.clippedRiverMats[0] }
+    ];
+    strataSpecs.forEach((st) => buildSteppedBankPair(st.y, st.h, st.widen, st.mat));
+
+    // Topmost Milk-Ivory Atlas Page Slabs (yTop = 0.06)
+    buildSteppedBankPair(0.06, 0.075, 0.52, this.pageTopMat);
+
+    // Delicate Paper Water Ripples & Tiny Drifting Origami Boats / Lotus Boats
+    for (let r = 0; r < 5; r++) {
+      const rz = zMax - (r + 0.5) * (CHUNK_LEN / 5);
+      const rx = getRiverCenterX(rz) + (seeded(chunkIdx * 13 + r) - 0.5) * 0.75;
+      const ripple = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.018, 0.78),
+        this.clippedCutRim
+      );
+      ripple.position.set(rx, -0.36, rz);
+      ripple.rotation.y = (getRiverCenterX(rz - 1) - getRiverCenterX(rz + 1)) * 0.4;
+      chunkGroup.add(ripple);
+
+      if (r === 2) {
+        const rl = new THREE.Group();
+        rl.position.set(rx + 0.3, -0.34, rz);
+        const hull = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), this.mats.snowCap);
+        hull.rotation.x = Math.PI / 2;
+        hull.scale.set(0.8, 1, 0.45);
+        const sail = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 3), this.mats.crimsonTab);
+        sail.position.y = 0.09;
+        rl.add(hull, sail);
+        chunkGroup.add(rl);
+        floatingBoats.push({ group: rl, baseX: rx + 0.3, phase: r * 1.7 + chunkIdx });
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // B. DELICATE MINIATURE COBBLESTONE EXPEDITION RIBBON
+    // ------------------------------------------------------------------------
+    const segs = 22;
+    const roadHalfW = 0.48;
+    const posArr = [];
+    const uvArr = [];
+    const idxArr = [];
+    for (let i = 0; i <= segs; i++) {
+      const v = i / segs;
+      const wz = zMax - v * CHUNK_LEN;
+      const px = getRoadCenterX(wz);
+      posArr.push(px - roadHalfW, 0.068, wz);
+      posArr.push(px + roadHalfW, 0.068, wz);
+      uvArr.push(0, v * 8.5);
+      uvArr.push(1, v * 8.5);
+      if (i < segs) {
+        const b = i * 2;
+        idxArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+    }
+    const roadGeo = new THREE.BufferGeometry();
+    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+    roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+    roadGeo.setIndex(idxArr);
+    roadGeo.computeVertexNormals();
+    const roadMesh = new THREE.Mesh(roadGeo, this.clippedCobbleMat);
+    roadMesh.receiveShadow = true;
+    chunkGroup.add(roadMesh);
+
+    const addPopup = (meshGroup, x, z, opts = {}) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, opts.y ?? 0.06, z);
+      if (opts.rotY) meshGroup.rotation.y = opts.rotY;
+      pivot.add(meshGroup);
+      chunkGroup.add(pivot);
+
+      const pItem = {
+        pivot,
+        mesh: meshGroup,
+        worldX: x,
+        worldZ: z,
+        foldDir: opts.foldDir ?? (x < 0 ? 1 : -1),
+        progress: 0,
+        lockedUntilPull: opts.lockedUntilPull ?? false,
+        unlocked: !opts.lockedUntilPull,
+        landmarkNameEn: opts.nameEn ?? null,
+        landmarkNameZh: opts.nameZh ?? null
+      };
+      popups.push(pItem);
+      if (meshGroup.userData?.animate) {
+        animatedNodes.push(meshGroup);
+      }
+      return pItem;
+    };
+
+    // ------------------------------------------------------------------------
+    // C. MULTI-CLUSTER LAYERED MOUNTAIN RANGES ON LEFT & RIGHT FOLIO WINGS
+    // ------------------------------------------------------------------------
+    const leftMtnX = -halfW + 3.8 + seeded(chunkIdx * 3.1) * 1.4;
+    const leftMtn = createLayeredMountainRange(this.mats, {
+      layers: 6,
+      width: 10.2,
+      height: 5.8 + seeded(chunkIdx * 7.3) * 2.2,
+      palette: chapter.mountainPalette,
+      snowCapped: chapter.snowCapped
+    });
+    addPopup(leftMtn, leftMtnX, zMid - 1.0, { rotY: 0.14 });
+
+    // Secondary smaller foothill cluster for richer panoramic depth!
+    if (Math.abs(chunkIdx) % 2 === 0) {
+      const foothill = createLayeredMountainRange(this.mats, {
+        layers: 4,
+        width: 6.8,
+        height: 3.6 + seeded(chunkIdx * 4.1) * 1.4,
+        palette: chapter.mountainPalette,
+        snowCapped: false
+      });
+      addPopup(foothill, leftMtnX + 4.2, zMid + 3.2, { rotY: 0.08 });
+    }
+
+    const rightRiverClear = getRiverCenterX(zMid) + getRiverHalfWidth(zMid) + 4.2;
+    if (rightRiverClear < halfW - 2.2) {
+      const rightMtn = createLayeredMountainRange(this.mats, {
+        layers: 6,
+        width: 9.4,
+        height: 5.2 + seeded(chunkIdx * 5.9) * 2.0,
+        palette: chapter.mountainPalette,
+        snowCapped: chapter.snowCapped
+      });
+      addPopup(rightMtn, Math.min(halfW - 3.6, rightRiverClear + 2.4), zMid + 0.8, { rotY: -0.16 });
+    }
+
+    // ------------------------------------------------------------------------
+    // D. CHAPTER MONUMENTS, HAMLETS, PIERS, BRIDGES & PULL-TAB PUZZLES
+    // ------------------------------------------------------------------------
+    const localIdx = ((Math.max(0, -chunkIdx)) % 12);
+    const riverMidX = getRiverCenterX(zMid);
+    const riverHalfW = getRiverHalfWidth(zMid);
+
+    if (chunkIdx === 1) {
+      const brSpan = (riverHalfW + 0.85) * 2;
+      const br = createArchedBridge(this.maps, this.mats, brSpan, 1.32);
+      addPopup(br, riverMidX, zMid, { rotY: Math.PI / 2 });
+      bridges.push({ x: riverMidX, z: zMid, spanX: brSpan * 0.5, halfZ: 0.75, archH: 0.78 });
+    } else if (chunkIdx === 0 || localIdx === 0) {
+      // OPENING MINIATURE HAMLET: Watermill Workshop + Annex Cottage + Pier + Fence + Arch Bridge!
+      const millX = riverMidX - riverHalfW - 1.55;
+      const mill = createWatermillCottage(this.maps, this.mats, { wheelSide: 1 });
+      addPopup(mill, millX, zMid + 1.6, {
+        rotY: 0.10,
+        nameEn: 'Watermill Paper Workshop',
+        nameZh: '雕花水车木坊'
+      });
+      wonders.push({ id: 'watermill', x: millX, z: zMid + 1.6, radius: 4.2 });
+
+      // Cozy riverside garden fence & flowers beside watermill
+      const fence = createFenceAndFlowers(this.mats, chunkIdx + 1);
+      addPopup(fence, millX - 1.6, zMid + 2.8, { rotY: 0.18 });
+
+      // Wooden pier on opposite celadon riverbank
+      const pier = createWoodenPier(this.mats);
+      addPopup(pier, riverMidX + riverHalfW + 0.55, zMid + 1.8, { rotY: -Math.PI / 2 });
+
+      // Second small slate-roofed cottage across the bridge!
+      const annex = createWatermillCottage(this.maps, this.mats, {
+        hasWheel: false,
+        roofMat: this.mats.roofSlate
+      });
+      annex.scale.setScalar(0.82);
+      addPopup(annex, riverMidX + riverHalfW + 2.3, zMid - 1.2, { rotY: -0.22 });
+
+      const brZ = zMid - 2.6;
+      const brX = getRiverCenterX(brZ);
+      const brSpan = (getRiverHalfWidth(brZ) + 0.85) * 2;
+      const bridge = createArchedBridge(this.maps, this.mats, brSpan, 1.36);
+      addPopup(bridge, brX, brZ, {
+        rotY: Math.PI / 2,
+        nameEn: 'Twin-Rib Timber Arch Bridge',
+        nameZh: '双肋叠木折纸桥'
+      });
+      bridges.push({ x: brX, z: brZ, spanX: brSpan * 0.5, halfZ: 0.75, archH: 0.78 });
+      wonders.push({ id: 'archbridge', x: brX, z: brZ, radius: 3.8 });
+    } else if (localIdx === 1 || localIdx === 2) {
+      const shrineZ = zMid;
+      const shrineX = getRiverCenterX(shrineZ);
+      const bridgeSpan = (getRiverHalfWidth(shrineZ) + 0.85) * 2;
+      const secretBridge = createArchedBridge(this.maps, this.mats, bridgeSpan, 1.32);
+      const bridgePopup = addPopup(secretBridge, shrineX, shrineZ, {
+        rotY: Math.PI / 2,
+        lockedUntilPull: localIdx === 1,
+        nameEn: 'Pull-Tab Folding Footbridge',
+        nameZh: '抽拉机关折纸桥'
+      });
+
+      if (localIdx === 1) {
+        const tabX = shrineX - bridgeSpan * 0.5 - 1.35;
+        const tab = createPullTabMechanism(this.maps, this.mats);
+        addPopup(tab, tabX, shrineZ + 1.0, { rotY: 0 });
+        pullTabs.push({
+          group: tab,
+          x: tabX,
+          z: shrineZ + 1.0,
+          promptEn: 'Press [E] or Click Pull-Tab · Unfold River Bridge',
+          promptZh: '按 [E] 或点击红金拉环 · 展开跨河折纸拱桥',
+          onActivate: () => {
+            bridgePopup.unlocked = true;
+            bridges.push({ x: shrineX, z: shrineZ, spanX: bridgeSpan * 0.5, halfZ: 0.75, archH: 0.78 });
+          }
+        });
+      } else {
+        bridges.push({ x: shrineX, z: shrineZ, spanX: bridgeSpan * 0.5, halfZ: 0.75, archH: 0.78 });
+        const rightCottage = createWatermillCottage(this.maps, this.mats, {
+          wheelSide: -1,
+          roofMat: this.mats.roofSlate
+        });
+        addPopup(rightCottage, shrineX + getRiverHalfWidth(shrineZ) + 1.65, zMid - 1.0, { rotY: -0.15 });
+      }
+    } else if (localIdx === 3 || localIdx === 5) {
+      // CHAPTER II: Miniature Highland Windmill + Garden Fence + Updraft!
+      const wmX = riverMidX - riverHalfW - 2.65;
+      const windmill = createHighlandWindmill(this.maps, this.mats);
+      windmill.userData.spinSpeed = localIdx === 3 ? 0.25 : 1.35;
+      addPopup(windmill, wmX, zMid, {
+        rotY: 0.26,
+        nameEn: 'Highland Lattice Windmill',
+        nameZh: '高塔四翼大风车'
+      });
+      wonders.push({ id: 'windmill', x: wmX, z: zMid, radius: 4.5 });
+
+      const fence = createFenceAndFlowers(this.mats, chunkIdx + 3);
+      addPopup(fence, wmX - 1.4, zMid + 1.9, { rotY: 0.15 });
+
+      const updraftX = wmX + 1.95;
+      const updraftZ = zMid + 1.6;
+      const spiral = createUpdraftSpiral(this.mats);
+      const spiralGroup = new THREE.Group();
+      spiralGroup.position.set(updraftX, 0.08, updraftZ);
+      spiralGroup.add(spiral);
+      chunkGroup.add(spiralGroup);
+
+      const updraftObj = {
+        x: updraftX,
+        z: updraftZ,
+        radius: 1.75,
+        active: localIdx !== 3,
+        spiral
+      };
+      updrafts.push(updraftObj);
+
+      if (localIdx === 3) {
+        const tab = createPullTabMechanism(this.maps, this.mats);
+        addPopup(tab, wmX + 1.6, zMid + 2.9, { rotY: 0.15 });
+        pullTabs.push({
+          group: tab,
+          x: wmX + 1.6,
+          z: zMid + 2.9,
+          promptEn: 'Press [E] · Pull Windmill Tab to Unleash Sky Updraft!',
+          promptZh: '按 [E] 抽拉风车机关 · 唤醒上升纸风流（可展开滑翔翼）',
+          onActivate: () => {
+            windmill.userData.spinSpeed = 1.65;
+            updraftObj.active = true;
+          }
+        });
+      }
+    } else if (localIdx === 4) {
+      const brSpan = (riverHalfW + 0.85) * 2;
+      const br = createArchedBridge(this.maps, this.mats, brSpan, 1.36);
+      addPopup(br, riverMidX, zMid + 1.4, { rotY: Math.PI / 2 });
+      bridges.push({ x: riverMidX, z: zMid + 1.4, spanX: brSpan * 0.5, halfZ: 0.75, archH: 0.78 });
+
+      const spiral = createUpdraftSpiral(this.mats);
+      const sg = new THREE.Group();
+      sg.position.set(riverMidX - riverHalfW - 1.7, 0.08, zMid - 1.0);
+      sg.add(spiral);
+      chunkGroup.add(sg);
+      updrafts.push({ x: riverMidX - riverHalfW - 1.7, z: zMid - 1.0, radius: 1.85, active: true, spiral });
+      wonders.push({ id: 'skyglider', x: riverMidX - riverHalfW - 1.7, z: zMid - 1.0, radius: 4.5 });
+
+      for (let s = 0; s < 3; s++) {
+        const skyRelic = createOrigamiStarRelic(this.maps, this.mats);
+        const sy = 3.1 + s * 0.65;
+        const sz = zMid - s * 2.6;
+        skyRelic.position.set(riverMidX - 1.2 + s * 0.75, sy, sz);
+        chunkGroup.add(skyRelic);
+        relics.push({ group: skyRelic, x: riverMidX - 1.2 + s * 0.75, y: sy, z: sz, collected: false, seed: s * 1.9 });
+      }
+    } else if (localIdx === 6 || localIdx === 8) {
+      // CHAPTER III: Miniature Three-Arch Canyon Viaduct centered cleanly over river!
+      const viaduct = createGrandViaduct(this.maps, this.mats);
+      addPopup(viaduct, riverMidX, zMid, {
+        rotY: 0,
+        nameEn: 'Three-Arch Canyon Viaduct',
+        nameZh: '桃霞三孔高架桥'
+      });
+      wonders.push({ id: 'viaduct', x: riverMidX, z: zMid, radius: 5.5 });
+    } else if (localIdx === 7) {
+      // CHAPTER III: Miniature Five-Tier Pagoda + Courtyard Lantern Ring!
+      const pagX = riverMidX - riverHalfW - 3.1;
+      const pagoda = createLanternPagoda(this.maps, this.mats);
+      addPopup(pagoda, pagX, zMid, {
+        rotY: 0.2,
+        nameEn: 'Five-Tier Eave Pagoda',
+        nameZh: '五重飞檐晴霞塔'
+      });
+      wonders.push({ id: 'pagoda', x: pagX, z: zMid, radius: 4.8 });
+
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        const lx = pagX + Math.cos(a) * 2.25;
+        const lz = zMid + Math.sin(a) * 2.25;
+        const lamp = createStreetLantern(this.maps, this.mats, false);
+        addPopup(lamp, lx, lz, { rotY: -a });
+        lanterns.push({ group: lamp, x: lx, z: lz });
+      }
+    } else if (localIdx === 9) {
+      // CHAPTER IV: Miniature Celestial Armillary Observatory + Updraft!
+      const obsX = riverMidX - riverHalfW - 2.9;
+      const obs = createAstrolabeObservatory(this.maps, this.mats);
+      addPopup(obs, obsX, zMid, {
+        rotY: 0.15,
+        nameEn: 'Celestial Armillary Observatory',
+        nameZh: '浑天星象观星台'
+      });
+      wonders.push({ id: 'astrolabe', x: obsX, z: zMid, radius: 4.6 });
+
+      const spiral = createUpdraftSpiral(this.mats);
+      const sg = new THREE.Group();
+      sg.position.set(obsX + 2.2, 0.08, zMid + 1.5);
+      sg.add(spiral);
+      chunkGroup.add(sg);
+      updrafts.push({ x: obsX + 2.2, z: zMid + 1.5, radius: 1.8, active: true, spiral });
+    } else if (localIdx === 10 || localIdx === 11) {
+      // CHAPTER IV: Miniature Cloud-Crown Grand Paper Citadel (Full spires fit inside view!)
+      const citX = riverMidX - riverHalfW - 3.85;
+      const citadel = createCloudCrownCitadel(this.maps, this.mats);
+      addPopup(citadel, citX, zMid, {
+        rotY: 0.12,
+        nameEn: 'Cloud-Crown Paper Citadel',
+        nameZh: '云冠立体中心圣殿'
+      });
+      wonders.push({ id: 'citadel', x: citX, z: zMid, radius: 5.8 });
+
+      const brSpan = (riverHalfW + 0.9) * 2;
+      const royalBridge = createArchedBridge(this.maps, this.mats, brSpan, 1.42);
+      const rbPopup = addPopup(royalBridge, riverMidX, zMid + 1.8, {
+        rotY: Math.PI / 2,
+        lockedUntilPull: localIdx === 10
+      });
+      if (localIdx === 10) {
+        const tab = createPullTabMechanism(this.maps, this.mats);
+        addPopup(tab, riverMidX - brSpan * 0.5 - 1.35, zMid + 2.8, { rotY: 0 });
+        pullTabs.push({
+          group: tab,
+          x: riverMidX - brSpan * 0.5 - 1.35,
+          z: zMid + 2.8,
+          promptEn: 'Press [E] · Unfold Royal Citadel Bridge',
+          promptZh: '按 [E] 抽拉圣殿机关 · 展开皇家护城折纸桥',
+          onActivate: () => {
+            rbPopup.unlocked = true;
+            bridges.push({ x: riverMidX, z: zMid + 1.8, spanX: brSpan * 0.5, halfZ: 0.78, archH: 0.78 });
+          }
+        });
+      } else {
+        bridges.push({ x: riverMidX, z: zMid + 1.8, spanX: brSpan * 0.5, halfZ: 0.78, archH: 0.78 });
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // E. DENSE MINIATURE BOTANICAL GROVES (Collision-free spacing!)
+    // ------------------------------------------------------------------------
+    const occupiedSpots = popups.map((p) => ({ x: p.worldX, z: p.worldZ, r: 1.75 }));
+
+    for (let t = 0; t < 18; t++) {
+      const tz = zMax - (t + 0.5) * (CHUNK_LEN / 18);
+      const rCx = getRiverCenterX(tz);
+      const rHw = getRiverHalfWidth(tz) + 0.95;
+      const roadX = getRoadCenterX(tz);
+
+      const side = t % 2 === 0 ? -1 : 1;
+      let tx = side < 0
+        ? -halfW + 1.8 + seeded(chunkIdx * 31 + t * 7) * 11.2
+        : rCx + rHw + 0.85 + seeded(chunkIdx * 29 + t * 11) * 9.5;
+
+      if (tx > halfW - 1.6) tx = halfW - 1.8 - seeded(t * 19) * 3.8;
+      if (Math.abs(tx - rCx) < rHw + 0.55) continue;
+      if (Math.abs(tx - roadX) < 1.08) continue;
+
+      const tooClose = occupiedSpots.some((o) => Math.hypot(o.x - tx, o.z - tz) < o.r);
+      if (tooClose) continue;
+      occupiedSpots.push({ x: tx, z: tz, r: 1.35 });
+
+      const sp = chapter.trees[t % chapter.trees.length];
+      const sc = 0.72 + seeded(chunkIdx * 17 + t * 5) * 0.52;
+      const tree = createSlottedTree(this.mats, sp, sc);
+      addPopup(tree, tx, tz, { rotY: seeded(t * 23) * Math.PI });
+    }
+
+    // Dainty Path Lanterns (kept clear of pull-tabs & buildings!)
+    for (let l = 0; l < 2; l++) {
+      const lz = zMax - (l === 0 ? 3.2 : 9.4);
+      const rCx = getRiverCenterX(lz);
+      const rHw = getRiverHalfWidth(lz) + 0.85;
+      let lx = getRoadCenterX(lz) + (l % 2 === 0 ? -0.78 : 0.78);
+      if (Math.abs(lx - rCx) < rHw) lx = rCx - rHw - 0.75;
+      if (pullTabs.some((pt) => Math.hypot(pt.x - lx, pt.z - lz) < 1.8)) continue;
+
+      const initiallyLit = chunkIdx === 0 && l === 0;
+      const lamp = createStreetLantern(this.maps, this.mats, initiallyLit);
+      addPopup(lamp, lx, lz, { rotY: l % 2 === 0 ? 0 : Math.PI });
+      lanterns.push({ group: lamp, x: lx, z: lz });
+    }
+
+    // Crisp Folded Gold Origami Star Relics (no glow orbs!)
+    for (let r = 0; r < 2; r++) {
+      const rz = zMax - (r === 0 ? 4.6 : 10.2);
+      const onRiver = r === 1;
+      const rx = onRiver ? getRiverCenterX(rz) : getRoadCenterX(rz);
+      const ry = onRiver ? 0.05 : 0.52;
+      const relic = createOrigamiStarRelic(this.maps, this.mats);
+      relic.position.set(rx, ry, rz);
+      chunkGroup.add(relic);
+      relics.push({
+        group: relic,
+        x: rx,
+        y: ry,
+        z: rz,
+        collected: false,
+        seed: chunkIdx * 3.7 + r * 2.1
+      });
+    }
+
+    this.worldGroup.add(chunkGroup);
+
+    const chunkData = {
+      idx: chunkIdx,
+      zMin,
+      zMax,
+      zMid,
+      chapterIdx,
+      group: chunkGroup,
+      popups,
+      lanterns,
+      pullTabs,
+      updrafts,
+      relics,
+      bridges,
+      wonders,
+      animatedNodes,
+      floatingBoats
+    };
+    this.chunks.set(chunkIdx, chunkData);
+    return chunkData;
+  }
+
+  disposeChunk(chunk) {
+    this.worldGroup.remove(chunk.group);
+    chunk.group.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+    });
+  }
+
+  sampleSurface(x, z) {
+    for (const chunk of this.chunks.values()) {
+      for (const br of chunk.bridges) {
+        const dx = x - br.x;
+        const dz = z - br.z;
+        if (Math.abs(dx) <= br.spanX && Math.abs(dz) <= br.halfZ) {
+          const u = dx / br.spanX;
+          const archY = 0.06 + (1 - u * u) * br.archH + 0.07;
+          return { y: archY, inRiver: false, onBridge: true };
+        }
+      }
+    }
+
+    const rCx = getRiverCenterX(z);
+    const rHw = getRiverHalfWidth(z);
+    if (Math.abs(x - rCx) < rHw + 0.08) {
+      return { y: -0.34, inRiver: true, onBridge: false };
+    }
+    return { y: 0.065, inRiver: false, onBridge: false };
+  }
+
+  findNearestPullTab(x, z, maxDist = 2.8) {
+    let best = null;
+    let bestD2 = maxDist * maxDist;
+    for (const chunk of this.chunks.values()) {
+      for (const pt of chunk.pullTabs) {
+        if (pt.group.userData.pulled) continue;
+        const d2 = (pt.x - x) ** 2 + (pt.z - z) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = pt;
+        }
+      }
+    }
+    return best;
+  }
+
+  activatePullTab(pt) {
+    if (!pt || pt.group.userData.pulled) return false;
+    pt.group.userData.pulled = true;
+    this.pulledTabs++;
+    this.audio.playPullTab();
+    if (pt.onActivate) pt.onActivate();
+    if (this.callbacks.onPullTabActivated) {
+      this.callbacks.onPullTabActivated(pt);
+    }
+    return true;
+  }
+
+  checkUpdraftAt(x, z) {
+    for (const chunk of this.chunks.values()) {
+      for (const up of chunk.updrafts) {
+        if (!up.active) continue;
+        const d2 = (up.x - x) ** 2 + (up.z - z) ** 2;
+        if (d2 <= up.radius * up.radius) return up;
+      }
+    }
+    return null;
+  }
+
+  update(dt, time, playerPos, anchorZ) {
+    this.updateClippingPlanes(anchorZ);
+
+    const centerChunk = Math.round(anchorZ / CHUNK_LEN);
+    const minC = centerChunk - 3;
+    const maxC = centerChunk + 3;
+
+    for (let c = minC; c <= maxC; c++) {
+      if (!this.chunks.has(c)) {
+        this.buildChunk(c);
+      }
+    }
+
+    for (const [idx, ch] of this.chunks.entries()) {
+      if (idx < minC - 1 || idx > maxC + 1) {
+        this.disposeChunk(ch);
+        this.chunks.delete(idx);
+      }
+    }
+
+    if (this.waveTime >= 0) {
+      this.waveTime += dt;
+      if (this.waveTime > 3.2) this.waveTime = -999;
+    }
+
+    let unfoldedCount = 0;
+    let totalPopups = 0;
+    let nearestLandmark = null;
+    let nearestLandmarkD2 = 95;
+
+    for (const chunk of this.chunks.values()) {
+      for (const p of chunk.popups) {
+        totalPopups++;
+        const relZ = p.worldZ - anchorZ;
+
+        let target = 1.0;
+        if (!p.unlocked) {
+          target = 0.0;
+        } else if (relZ < -18.5) {
+          target = Math.max(0, 1 - (-18.5 - relZ) / 4.8);
+        } else if (relZ > 17.5) {
+          target = Math.max(0, 1 - (relZ - 17.5) / 4.8);
+        }
+
+        if (this.waveTime >= 0 && p.unlocked) {
+          const waveFront = Math.abs(p.worldZ - this.waveOriginZ) - this.waveTime * 18;
+          if (Math.abs(waveFront) < 3.5) {
+            const dip = Math.cos((waveFront / 3.5) * Math.PI * 0.5);
+            target *= Math.max(0.12, 1 - dip * 0.85);
+          }
+        }
+
+        const prev = p.progress;
+        p.progress += (target - p.progress) * Math.min(1, dt * 6.8);
+
+        if (prev < 0.35 && p.progress >= 0.35 && Math.abs(relZ) < 23) {
+          this.audio.playPaperFold(1.0 + (Math.abs(p.worldX) % 5) * 0.08, 0.04);
+        }
+
+        const eased = p.progress < 1
+          ? 1 - Math.pow(1 - p.progress, 2.4)
+          : 1;
+        p.pivot.visible = eased > 0.015;
+        p.pivot.rotation.x = (1 - eased) * (Math.PI * 0.48) * (relZ < 0 ? -1 : 1);
+        p.pivot.scale.set(1, Math.max(0.02, eased), Math.max(0.18, eased));
+
+        if (p.progress > 0.65) unfoldedCount++;
+
+        if (p.landmarkNameEn) {
+          const d2 = (p.worldX - playerPos.x) ** 2 + (p.worldZ - playerPos.z) ** 2;
+          if (d2 < nearestLandmarkD2) {
+            nearestLandmarkD2 = d2;
+            nearestLandmark = p;
+          }
+        }
+      }
+
+      for (const node of chunk.animatedNodes) {
+        node.userData.animate(time);
+      }
+
+      for (const fb of chunk.floatingBoats) {
+        fb.group.position.x = fb.baseX + Math.sin(time * 1.5 + fb.phase) * 0.16;
+        fb.group.position.y = -0.34 + Math.cos(time * 2.3 + fb.phase) * 0.015;
+      }
+
+      for (const pt of chunk.pullTabs) {
+        pt.group.userData.update(dt, time);
+      }
+
+      for (const up of chunk.updrafts) {
+        up.spiral.userData.animate(time, up.active);
+      }
+
+      for (const l of chunk.lanterns) {
+        if (!l.group.userData.isLit) {
+          const d2 = (l.x - playerPos.x) ** 2 + (l.z - playerPos.z) ** 2;
+          if (d2 < 6.5) {
+            if (l.group.userData.ignite()) {
+              this.litLanterns++;
+              this.audio.playLanternIgnite(this.litLanterns);
+              if (this.callbacks.onLanternLit) this.callbacks.onLanternLit(this.litLanterns);
+            }
+          }
+        }
+      }
+
+      for (const rel of chunk.relics) {
+        if (rel.collected) continue;
+        const relZ = Math.abs(rel.z - anchorZ);
+        rel.group.visible = relZ < 23.5;
+        if (!rel.group.visible) continue;
+        rel.group.userData.animate(time, rel.seed);
+
+        const d2 =
+          (rel.x - playerPos.x) ** 2 +
+          (rel.y - (playerPos.y + 0.5)) ** 2 +
+          (rel.z - playerPos.z) ** 2;
+        if (d2 < 1.6) {
+          rel.collected = true;
+          rel.group.visible = false;
+          this.collectedRelics++;
+          this.audio.playLanternIgnite(this.collectedRelics + 2);
+          if (this.callbacks.onRelicCollected) this.callbacks.onRelicCollected(this.collectedRelics);
+        }
+      }
+
+      for (const w of chunk.wonders) {
+        if (this.discoveredWonders.has(w.id)) continue;
+        const d2 = (w.x - playerPos.x) ** 2 + (w.z - playerPos.z) ** 2;
+        if (d2 < w.radius * w.radius) {
+          this.discoveredWonders.add(w.id);
+          this.audio.playWonderStamp();
+          const info = WONDERS_CATALOG.find((item) => item.id === w.id);
+          if (info && this.callbacks.onWonderDiscovered) {
+            this.callbacks.onWonderDiscovered(info, this.discoveredWonders.size);
+          }
+        }
+      }
+    }
+
+    const activeChapter = CHAPTERS[getChapterIndexForChunk(Math.round(playerPos.z / CHUNK_LEN))];
+
+    return {
+      unfoldedCount,
+      totalPopups,
+      activeChapter,
+      nearestLandmark
+    };
+  }
+}
+
+
+// --- main.js ---
+
+const I18N = {
+  zh: {
+    title: 'POP-UP ATLAS · 立体书漫游奇境',
+    subtitle: '晴风微缩折纸山河 · 前方层峦翻起，身后折归书页',
+    wanderOff: '自动漫游 · 关',
+    wanderOn: '自动漫游 · 开',
+    audioOn: '纸音 · 开',
+    audioOff: '纸音 · 关',
+    ledgerBtn: '奇观印章 [J]',
+    lightBtn: '晴光 [L]',
+    waveBtn: '翻折波 [G]',
+    photoBtn: '明信片 [R]',
+    langBtn: 'EN',
+    hint: 'WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 · 右键拖拽/滚轮调微距视角',
+    modeWalk: '提灯漫步',
+    modeBoat: '折纸轻舟',
+    modeGlide: '折纸滑翔翼',
+    stampsLabel: '藏书印',
+    relicsLabel: '折纸星',
+    lanternsLabel: '街灯',
+    ledgerTitle: '立体书八大奇观藏书印谱',
+    ledgerSub: '漫步四章晴风山河、抽拉书签机关或乘风滑翔，寻访奇观即可加盖朱砂藏书章',
+    undiscovered: '尚未寻访 · 继续前行翻开新书页',
+    stampToastPrefix: '已加盖奇观藏书章 · ',
+    postcardTitle: '微距折纸明信片 · 实时渲染定格',
+    postcardHint: '按 [R] 或点击空白处返回漫游 · 点击右侧按钮保存高清 PNG',
+    downloadSnap: '保存明信片 PNG'
+  },
+  en: {
+    title: 'POP-UP ATLAS · MINIATURE EDITION',
+    subtitle: 'Sunlit Miniature Papercraft Diorama · Unfolding Ahead, Folding Flat Behind',
+    wanderOff: 'Auto-Wander · OFF',
+    wanderOn: 'Auto-Wander · ON',
+    audioOn: 'Paper Sound · ON',
+    audioOff: 'Paper Sound · OFF',
+    ledgerBtn: 'Wonders [J]',
+    lightBtn: 'Daylight [L]',
+    waveBtn: 'Fold Wave [G]',
+    photoBtn: 'Postcard [R]',
+    langBtn: '中文',
+    hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab · Right-Drag / Scroll',
+    modeWalk: 'Miniature Walk',
+    modeBoat: 'Origami Boat',
+    modeGlide: 'Origami Glider',
+    stampsLabel: 'Seals',
+    relicsLabel: 'Stars',
+    lanternsLabel: 'Lamps',
+    ledgerTitle: 'Atlas Ledger of Eight Miniature Wonders',
+    ledgerSub: 'Explore four sunlit chapters, slide crimson pull-tabs, and ride wind updrafts to collect seals',
+    undiscovered: 'Uncharted · Journey deeper across the folio',
+    stampToastPrefix: 'Wonder Seal Stamped · ',
+    postcardTitle: 'Macro Papercraft Postcard · Live WebGL Capture',
+    postcardHint: 'Press [R] or Click Outside to Resume · Save Snapshot Right',
+    downloadSnap: 'Save Postcard PNG'
+  }
+};
+
+const wrap = document.getElementById('canvas-wrap');
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: true
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.localClippingEnabled = true;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0xe3ecef, 0.0026);
+
+const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.4, 180);
+
+const maps = createPaperTextures();
+const mats = createPaperMaterialLibrary(maps);
+const audio = new PaperSoundEngine();
+const lighting = createLightingAndPostFX(renderer, scene, camera);
+const atlasBook = createGrandAtlasBook(maps, mats);
+scene.add(atlasBook.root);
+
+const traveler = createPapercraftTraveler(maps, mats);
+const startX = getRoadCenterX(2.4);
+traveler.root.position.set(startX, 0.065, 2.4);
+scene.add(traveler.root);
+
+// Crisp coral-vermilion ink target ring on ivory paper
+const targetRingGeo = new THREE.RingGeometry(0.18, 0.25, 24);
+targetRingGeo.rotateX(-Math.PI / 2);
+const targetRingMat = new THREE.MeshBasicMaterial({
+  color: 0xd95348,
+  transparent: true,
+  opacity: 0.0,
+  side: THREE.DoubleSide
+});
+const targetRing = new THREE.Mesh(targetRingGeo, targetRingMat);
+scene.add(targetRing);
+
+let lang = 'zh';
+let autoWander = false;
+let ledgerOpen = false;
+let postcardOpen = false;
+
+const keys = new Set();
+let walkTarget = null;
+let playerVel = new THREE.Vector3();
+let playerHeading = Math.PI;
+let verticalVel = 0;
+let traversalMode = 'walk';
+let cameraOrbitYaw = -0.23;
+let cameraZoom = 1.0;
+let isRightDragging = false;
+let dragPrevX = 0;
+
+const world = new PopupWorldManager(scene, maps, mats, audio, {
+  onWonderDiscovered: (info) => {
+    showStampToast(info);
+    renderLedgerGrid();
+    updateCountersUI();
+  },
+  onRelicCollected: () => updateCountersUI(),
+  onLanternLit: () => updateCountersUI(),
+  onPullTabActivated: () => updateCountersUI()
+});
+
+// UI Elements
+const elTitle = document.getElementById('ui-title');
+const elSub = document.getElementById('ui-subtitle');
+const elHint = document.getElementById('ui-hint');
+const elStats = document.getElementById('ui-stats');
+const elChapterBadge = document.getElementById('ui-chapter');
+const elModePill = document.getElementById('ui-mode-pill');
+const elPromptBanner = document.getElementById('ui-prompt');
+const elStampToast = document.getElementById('stamp-toast');
+const elLedgerModal = document.getElementById('ledger-overlay');
+const elLedgerGrid = document.getElementById('ledger-grid');
+const elPostcardModal = document.getElementById('postcard-overlay');
+const elPostcardImg = document.getElementById('postcard-img');
+
+const btnWander = document.getElementById('btn-wander');
+const btnAudio = document.getElementById('btn-audio');
+const btnLight = document.getElementById('btn-light');
+const btnWave = document.getElementById('btn-wave');
+const btnLedger = document.getElementById('btn-ledger');
+const btnPhoto = document.getElementById('btn-photo');
+const btnLang = document.getElementById('btn-lang');
+const btnSavePostcard = document.getElementById('btn-save-postcard');
+
+function refreshUIText() {
+  const t = I18N[lang];
+  elTitle.textContent = t.title;
+  elSub.textContent = t.subtitle;
+  elHint.textContent = t.hint;
+
+  btnWander.textContent = autoWander ? t.wanderOn : t.wanderOff;
+  btnWander.classList.toggle('active', autoWander);
+
+  btnAudio.textContent = audio.enabled ? t.audioOn : t.audioOff;
+  btnAudio.classList.toggle('active', audio.enabled);
+
+  const preset = lighting.getCurrentPreset();
+  btnLight.textContent = `${t.lightBtn} · ${lang === 'zh' ? preset.nameZh : preset.nameEn}`;
+  btnWave.textContent = t.waveBtn;
+  btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
+  btnPhoto.textContent = t.photoBtn;
+  btnLang.textContent = t.langBtn;
+
+  document.getElementById('ledger-title').textContent = t.ledgerTitle;
+  document.getElementById('ledger-sub').textContent = t.ledgerSub;
+  document.getElementById('postcard-caption').textContent = t.postcardTitle;
+  document.getElementById('postcard-hint').textContent = t.postcardHint;
+  btnSavePostcard.textContent = t.downloadSnap;
+
+  updateCountersUI();
+  renderLedgerGrid();
+}
+
+function updateCountersUI() {
+  const t = I18N[lang];
+  btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
+  document.getElementById('stat-stamps').textContent = `${t.stampsLabel} ${world.discoveredWonders.size}/8`;
+  document.getElementById('stat-relics').textContent = `✦ ${t.relicsLabel} ${world.collectedRelics}`;
+  document.getElementById('stat-lanterns').textContent = `☀ ${t.lanternsLabel} ${world.litLanterns}`;
+
+  const modeLabel =
+    traversalMode === 'glide' ? t.modeGlide :
+    traversalMode === 'boat' ? t.modeBoat : t.modeWalk;
+  elModePill.textContent = modeLabel;
+}
+
+let toastTimer = null;
+function showStampToast(info) {
+  const t = I18N[lang];
+  const name = lang === 'zh' ? `${info.nameZh}「${info.sealZh}」` : info.nameEn;
+  elStampToast.textContent = `${t.stampToastPrefix}${name}`;
+  elStampToast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => elStampToast.classList.remove('show'), 3400);
+}
+
+function renderLedgerGrid() {
+  const t = I18N[lang];
+  elLedgerGrid.innerHTML = '';
+  WONDERS_CATALOG.forEach((w) => {
+    const unlocked = world.discoveredWonders.has(w.id);
+    const card = document.createElement('div');
+    card.className = `wonder-card ${unlocked ? 'unlocked' : 'locked'}`;
+    const ch = CHAPTERS[w.chapter];
+    const chLabel = lang === 'zh' ? ch.titleZh.split('·')[0] : `Ch. ${w.chapter + 1}`;
+    const title = lang === 'zh' ? w.nameZh : w.nameEn;
+    card.innerHTML = `
+      <div class="wonder-top">
+        <span class="wonder-ch">${chLabel}</span>
+        <span class="wonder-seal">${unlocked ? w.sealZh : '未印'}</span>
+      </div>
+      <div class="wonder-name">${unlocked ? title : '？？？'}</div>
+      <div class="wonder-desc">${unlocked ? (lang === 'zh' ? w.nameEn : w.nameZh) : t.undiscovered}</div>
+    `;
+    elLedgerGrid.appendChild(card);
+  });
+}
+
+function jumpToChapter(chapterIdx) {
+  const targetChunk = -(chapterIdx * 3);
+  const targetZ = targetChunk * CHUNK_LEN;
+  const targetX = getRoadCenterX(targetZ);
+  traveler.root.position.set(targetX, 0.065, targetZ);
+  walkTarget = null;
+  traversalMode = 'walk';
+  verticalVel = 0;
+  lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
+  world.triggerPageFoldWave(targetZ);
+  refreshUIText();
+  document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
+    b.classList.toggle('active', idx === chapterIdx);
+  });
+}
+
+function togglePostcard() {
+  postcardOpen = !postcardOpen;
+  if (postcardOpen) {
+    lighting.composer.render();
+    elPostcardImg.src = renderer.domElement.toDataURL('image/png');
+  }
+  elPostcardModal.classList.toggle('open', postcardOpen);
+}
+
+function toggleLedger() {
+  ledgerOpen = !ledgerOpen;
+  if (ledgerOpen) renderLedgerGrid();
+  elLedgerModal.classList.toggle('open', ledgerOpen);
+}
+
+btnWander.addEventListener('click', () => {
+  audio.ensureContext();
+  autoWander = !autoWander;
+  walkTarget = null;
+  refreshUIText();
+});
+
+btnAudio.addEventListener('click', () => {
+  audio.toggle();
+  refreshUIText();
+});
+
+btnLight.addEventListener('click', () => {
+  audio.ensureContext();
+  lighting.setPreset(lighting.getPresetIndex() + 1);
+  audio.playPaperFold(1.15, 0.06);
+  refreshUIText();
+});
+
+btnWave.addEventListener('click', () => {
+  audio.ensureContext();
+  world.triggerPageFoldWave(traveler.root.position.z);
+});
+
+btnLedger.addEventListener('click', () => {
+  audio.ensureContext();
+  toggleLedger();
+});
+
+btnPhoto.addEventListener('click', () => {
+  audio.ensureContext();
+  togglePostcard();
+});
+
+btnLang.addEventListener('click', () => {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  refreshUIText();
+});
+
+btnSavePostcard.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const a = document.createElement('a');
+  a.href = elPostcardImg.src;
+  a.download = `popup-atlas-${Date.now()}.png`;
+  a.click();
+});
+
+elLedgerModal.addEventListener('click', (e) => {
+  if (e.target === elLedgerModal) toggleLedger();
+});
+elPostcardModal.addEventListener('click', (e) => {
+  if (e.target === elPostcardModal) togglePostcard();
+});
+
+document.querySelectorAll('.chapter-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.ensureContext();
+    jumpToChapter(Number(btn.dataset.ch));
+  });
+});
+
+function startGliderJump() {
+  audio.ensureContext();
+  const pos = traveler.root.position;
+  const surf = world.sampleSurface(pos.x, pos.z);
+  const nearUpdraft = world.checkUpdraftAt(pos.x, pos.z);
+
+  if (traversalMode !== 'glide') {
+    traversalMode = 'glide';
+    verticalVel = nearUpdraft ? 5.8 : 3.9;
+    if (pos.y <= surf.y + 0.1) {
+      pos.y += 0.22;
+    }
+    audio.playPaperFold(1.35, 0.1);
+    updateCountersUI();
+  } else if (nearUpdraft) {
+    verticalVel = 5.4;
+    audio.playPaperFold(1.4, 0.08);
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  audio.ensureContext();
+  const code = e.code;
+
+  if (code === 'Space') {
+    e.preventDefault();
+    startGliderJump();
+    return;
+  }
+  if (code === 'KeyE') {
+    const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
+    if (nearTab) world.activatePullTab(nearTab);
+    return;
+  }
+  if (code === 'KeyL') {
+    lighting.setPreset(lighting.getPresetIndex() + 1);
+    refreshUIText();
+    return;
+  }
+  if (code === 'KeyG') {
+    world.triggerPageFoldWave(traveler.root.position.z);
+    return;
+  }
+  if (code === 'KeyJ') {
+    toggleLedger();
+    return;
+  }
+  if (code === 'KeyR') {
+    togglePostcard();
+    return;
+  }
+  if (code === 'Digit1' || code === 'Digit2' || code === 'Digit3' || code === 'Digit4') {
+    jumpToChapter(Number(code.replace('Digit', '')) - 1);
+    return;
+  }
+
+  keys.add(code);
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    autoWander = false;
+    walkTarget = null;
+    refreshUIText();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+});
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.06);
+
+wrap.addEventListener('contextmenu', (e) => e.preventDefault());
+
+wrap.addEventListener('pointerdown', (e) => {
+  audio.ensureContext();
+  if (e.button === 2) {
+    isRightDragging = true;
+    dragPrevX = e.clientX;
+    return;
+  }
+  if (e.button !== 0 || ledgerOpen || postcardOpen) return;
+
+  pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+
+  const hit = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+    const clickedTab = world.findNearestPullTab(hit.x, hit.z, 1.8);
+    if (clickedTab) {
+      const distPlayer = Math.hypot(
+        clickedTab.x - traveler.root.position.x,
+        clickedTab.z - traveler.root.position.z
+      );
+      if (distPlayer < 6.5) {
+        world.activatePullTab(clickedTab);
+        return;
+      }
+    }
+
+    const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
+    hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
+    walkTarget = hit;
+    autoWander = false;
+    targetRing.position.set(hit.x, 0.09, hit.z);
+    targetRingMat.opacity = 0.78;
+    refreshUIText();
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!isRightDragging) return;
+  const dx = e.clientX - dragPrevX;
+  dragPrevX = e.clientX;
+  cameraOrbitYaw = Math.max(-0.85, Math.min(0.85, cameraOrbitYaw - dx * 0.0045));
+});
+
+window.addEventListener('pointerup', () => {
+  isRightDragging = false;
+});
+
+window.addEventListener('wheel', (e) => {
+  cameraZoom = Math.max(0.72, Math.min(1.38, cameraZoom + e.deltaY * 0.0006));
+  lighting.tiltShiftPass.uniforms.uFocusBand.value = 0.28 + (cameraZoom - 0.72) * 0.14;
+}, { passive: true });
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  lighting.resize(window.innerWidth, window.innerHeight);
+});
+
+let lastTime = performance.now();
+let fpsAccum = 0;
+let fpsFrames = 0;
+let displayedFps = 60;
+
+world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4);
+refreshUIText();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const time = now * 0.001;
+
+  fpsAccum += dt;
+  fpsFrames++;
+  if (fpsAccum >= 0.5) {
+    displayedFps = Math.round(fpsFrames / fpsAccum);
+    fpsAccum = 0;
+    fpsFrames = 0;
+  }
+
+  const pos = traveler.root.position;
+
+  let moveX = 0;
+  let moveZ = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) moveZ -= 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) moveZ += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) moveX -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) moveX += 1;
+  if (keys.has('KeyQ')) cameraOrbitYaw = Math.max(-0.85, cameraOrbitYaw - dt * 1.1);
+
+  const desiredDir = new THREE.Vector3();
+
+  if (moveX !== 0 || moveZ !== 0) {
+    const raw = new THREE.Vector3(moveX, 0, moveZ).normalize();
+    raw.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraOrbitYaw);
+    desiredDir.copy(raw);
+  } else if (autoWander) {
+    const aheadZ = pos.z - 3.8;
+    const targetX = getRoadCenterX(aheadZ) + Math.sin(time * 0.5) * 0.75;
+    desiredDir.set(targetX - pos.x, 0, aheadZ - pos.z).normalize();
+  } else if (walkTarget) {
+    const toTarget = new THREE.Vector3(walkTarget.x - pos.x, 0, walkTarget.z - pos.z);
+    if (toTarget.length() < 0.26) {
+      walkTarget = null;
+    } else {
+      desiredDir.copy(toTarget.normalize());
+    }
+  }
+
+  if (targetRingMat.opacity > 0.01) {
+    targetRingMat.opacity = walkTarget ? 0.5 + Math.sin(time * 5) * 0.2 : targetRingMat.opacity * 0.88;
+  }
+
+  const activeUpdraft = world.checkUpdraftAt(pos.x, pos.z);
+  if (activeUpdraft && (traversalMode === 'glide' || pos.y > 0.28)) {
+    traversalMode = 'glide';
+    verticalVel = Math.min(5.4, verticalVel + dt * 12.5);
+  }
+
+  // Proportionally scaled movement speeds matching 0.54x miniature world!
+  const maxSpeed =
+    traversalMode === 'glide' ? 6.4 :
+    traversalMode === 'boat' ? 4.6 : 3.8;
+
+  if (traversalMode === 'glide' && desiredDir.lengthSq() < 0.01) {
+    desiredDir.set(Math.sin(playerHeading), 0, Math.cos(playerHeading));
+  }
+
+  const targetVel = desiredDir.multiplyScalar(maxSpeed);
+  playerVel.lerp(targetVel, Math.min(1, dt * (traversalMode === 'glide' ? 3.8 : 9.0)));
+
+  pos.x += playerVel.x * dt;
+  pos.z += playerVel.z * dt;
+
+  const boundX = BOOK_WIDTH * 0.5 - 2.3;
+  pos.x = Math.max(-boundX, Math.min(boundX, pos.x));
+
+  const surf = world.sampleSurface(pos.x, pos.z);
+
+  if (traversalMode === 'glide') {
+    if (!activeUpdraft) {
+      verticalVel = Math.max(-1.35, verticalVel - dt * 3.8);
+    }
+    pos.y += verticalVel * dt;
+    if (pos.y <= surf.y + 0.04) {
+      pos.y = surf.y;
+      verticalVel = 0;
+      traversalMode = surf.inRiver ? 'boat' : 'walk';
+      audio.playPaperFold(0.95, 0.07);
+      updateCountersUI();
+    }
+  } else {
+    const prevMode = traversalMode;
+    traversalMode = surf.inRiver ? 'boat' : 'walk';
+    if (prevMode !== traversalMode) {
+      audio.playPaperFold(traversalMode === 'boat' ? 1.18 : 0.92, 0.08);
+      updateCountersUI();
+    }
+    pos.y += (surf.y - pos.y) * Math.min(1, dt * 13);
+  }
+
+  const horizSpeed = Math.hypot(playerVel.x, playerVel.z);
+  if (horizSpeed > 0.14) {
+    const targetHeading = Math.atan2(playerVel.x, playerVel.z);
+    let diff = targetHeading - playerHeading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    playerHeading += diff * Math.min(1, dt * 9.5);
+    audio.playStep(traversalMode);
+  }
+  traveler.root.rotation.y = playerHeading;
+
+  traveler.update(dt, time, horizSpeed, traversalMode, lighting.activeState.lanternPower);
+
+  const bookAnchorZ = pos.z - 3.6;
+  const telemetry = world.update(dt, time, pos, bookAnchorZ);
+  atlasBook.update(time, bookAnchorZ);
+
+  const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.2);
+  if (nearTab) {
+    elPromptBanner.textContent = lang === 'zh' ? nearTab.promptZh : nearTab.promptEn;
+    elPromptBanner.classList.add('visible');
+  } else if (activeUpdraft && traversalMode !== 'glide') {
+    elPromptBanner.textContent = lang === 'zh'
+      ? '已踏入上升纸风流 · 按 [Space] 展开折纸滑翔翼冲上晴空！'
+      : 'Inside Paper Wind Updraft · Press [Space] to Launch Origami Glider!';
+    elPromptBanner.classList.add('visible');
+  } else {
+    elPromptBanner.classList.remove('visible');
+  }
+
+  // Crisp Macro Camera framing the miniature diorama + open hardcover book edges
+  const camDist = 21.8 * cameraZoom;
+  const camHeight = (15.4 + Math.max(0, pos.y) * 0.45) * cameraZoom;
+  const desiredCamPos = new THREE.Vector3(
+    pos.x * 0.38 + Math.sin(cameraOrbitYaw) * camDist,
+    camHeight,
+    bookAnchorZ + Math.cos(cameraOrbitYaw) * camDist
+  );
+  camera.position.lerp(desiredCamPos, Math.min(1, dt * 5.5));
+
+  const lookTarget = new THREE.Vector3(
+    pos.x * 0.42,
+    Math.max(0, pos.y * 0.4) + 0.58,
+    pos.z - 2.8
+  );
+  camera.lookAt(lookTarget);
+
+  lighting.update(dt, new THREE.Vector3(0, 0, bookAnchorZ), mats);
+
+  const ch = telemetry.activeChapter;
+  elChapterBadge.textContent = lang === 'zh' ? ch.titleZh : ch.titleEn;
+  document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
+    b.classList.toggle('active', idx === ch.id);
+  });
+
+  const landmarkText = telemetry.nearestLandmark
+    ? (lang === 'zh' ? telemetry.nearestLandmark.landmarkNameZh : telemetry.nearestLandmark.landmarkNameEn)
+    : (lang === 'zh' ? ch.titleZh.split('·')[1].trim() : ch.titleEn.split('·')[1].trim());
+
+  elStats.textContent = `${displayedFps} FPS · ${telemetry.unfoldedCount}/${telemetry.totalPopups} POP-UPS · ${landmarkText}`;
+
+  lighting.composer.render();
+}
+
+requestAnimationFrame(animate);
+
+
+
+</script>
+</body>
+</html>
