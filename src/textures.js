@@ -143,6 +143,18 @@ export function createPaperTextures() {
   bookPageMap.colorSpace = THREE.SRGBColorSpace;
   bookPageMap.anisotropy = 8;
 
+  // Upgrade book page texture asynchronously with bespoke hand-illustrated Japanese kozo/washi botanical atlas art!
+  const washiSrc = (typeof window !== 'undefined' && window.__WASHI_PAGE_URI__) || './assets/washi_atlas_page.jpg';
+  const washiImg = new Image();
+  washiImg.crossOrigin = 'anonymous';
+  washiImg.onload = () => {
+    pctx.globalAlpha = 0.92;
+    pctx.drawImage(washiImg, 0, 0, pageW, pageH);
+    pctx.globalAlpha = 1.0;
+    bookPageMap.needsUpdate = true;
+  };
+  washiImg.src = washiSrc;
+
   // 3. Delicate Miniature Cobblestone Path Texture (clean warm travertine-biscuit stones so they read crisply on ivory paper!)
   const cobCanvas = document.createElement('canvas');
   cobCanvas.width = 256;
