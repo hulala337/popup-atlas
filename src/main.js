@@ -4,6 +4,7 @@ import { PaperSoundEngine } from './audio.js';
 import { createLightingAndPostFX } from './lighting.js';
 import { createGrandAtlasBook, BOOK_WIDTH } from './bookBase.js';
 import { createPapercraftTraveler } from './models.js';
+import { PaperBreezeParticleSystem } from './atmosphere.js';
 import {
   PopupWorldManager,
   CHAPTERS,
@@ -100,6 +101,9 @@ const traveler = createPapercraftTraveler(maps, mats);
 const startX = getRoadCenterX(2.4);
 traveler.root.position.set(startX, 0.065, 2.4);
 scene.add(traveler.root);
+
+// Chapter-reactive drifting origami petals, ginkgo fans, maple leaves & snowflakes!
+const breezeParticles = new PaperBreezeParticleSystem(scene, mats);
 
 // Crisp coral-vermilion ink target ring on ivory paper
 const targetRingGeo = new THREE.RingGeometry(0.18, 0.25, 24);
@@ -617,6 +621,7 @@ function animate(now) {
   lighting.update(dt, new THREE.Vector3(0, 0, bookAnchorZ), mats);
 
   const ch = telemetry.activeChapter;
+  breezeParticles.update(dt, time, new THREE.Vector3(0, 0, bookAnchorZ), ch.id);
   elChapterBadge.textContent = lang === 'zh' ? ch.titleZh : ch.titleEn;
   document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
     b.classList.toggle('active', idx === ch.id);

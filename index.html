@@ -178,7 +178,16 @@
       box-shadow: 0 20px 55px rgba(32, 44, 39, 0.22);
       color: var(--ink-dark);
     }
-    .ledger-header { margin-bottom: 18px; }
+    .ledger-header {
+      margin-bottom: 18px;
+      display: flex; align-items: center; gap: 16px;
+    }
+    .ledger-emblem {
+      width: 58px; height: 58px; border-radius: 50%; object-fit: cover;
+      border: 1.5px solid rgba(63, 117, 104, 0.35);
+      box-shadow: 0 3px 10px rgba(32, 44, 39, 0.12);
+      flex-shrink: 0;
+    }
     .ledger-header h2 { font-size: 16px; font-weight: 600; letter-spacing: 0.08em; color: var(--ink-dark); }
     .ledger-header p { font-size: 12px; color: var(--ink-muted); margin-top: 5px; letter-spacing: 0.03em; }
     .ledger-grid {
@@ -292,8 +301,11 @@
   <div class="modal-overlay" id="ledger-overlay">
     <div class="ledger-sheet">
       <div class="ledger-header">
-        <h2 id="ledger-title">立体书八大奇观藏书印谱</h2>
-        <p id="ledger-sub">漫步四章晴风山河、抽拉书签机关或乘风滑翔，寻访奇观即可加盖朱砂藏书章</p>
+        <img class="ledger-emblem" id="ledger-emblem-img" src="./assets/atlas_bookplate_emblem.jpg" alt="Atlas Bookplate Emblem" />
+        <div>
+          <h2 id="ledger-title">立体书八大奇观藏书印谱</h2>
+          <p id="ledger-sub">漫步四章晴风山河、抽拉书签机关或乘风滑翔，寻访奇观即可加盖朱砂藏书章</p>
+        </div>
       </div>
       <div class="ledger-grid" id="ledger-grid"></div>
     </div>

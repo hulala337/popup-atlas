@@ -18,6 +18,23 @@ import {
   createUpdraftSpiral,
   createOrigamiStarRelic
 } from './models.js';
+import {
+  createCrossroadsSignpost,
+  createRiverIslet,
+  createLotusAndKoiCluster,
+  createStoneQuayPlaza,
+  createMilestoneAndBench
+} from './mainArtery.js';
+import {
+  createSubBranchPath,
+  createTributaryWaterfall,
+  createSubBranchVignette
+} from './subBranches.js';
+import {
+  createWeepingWillow,
+  createRiversideReedsAndRocks,
+  createFlutteringButterflies
+} from './atmosphere.js';
 
 export const CHUNK_LEN = 12;
 
@@ -594,9 +611,199 @@ export class PopupWorldManager {
     }
 
     // ------------------------------------------------------------------------
-    // E. DENSE MINIATURE BOTANICAL GROVES (Collision-free spacing!)
+    // E. MAIN ARTERY MICRO-ARCHITECTURE & SUB-BRANCH SECRET VIGNETTES!
     // ------------------------------------------------------------------------
-    const occupiedSpots = popups.map((p) => ({ x: p.worldX, z: p.worldZ, r: 1.75 }));
+    // 1. Main River Micro-Life: Lotus & Swimming Origami Koi + Mid-Stream Bonsai/Heron Islets
+    const lotusZ = zMax - 2.2;
+    const lotusRx = getRiverCenterX(lotusZ);
+    if (!bridges.some((b) => Math.abs(b.z - lotusZ) < 1.5)) {
+      const lotusKoi = createLotusAndKoiCluster(this.mats, chunkIdx * 5.3 + 1.1);
+      lotusKoi.position.set(lotusRx - 0.28, -0.35, lotusZ);
+      chunkGroup.add(lotusKoi);
+      if (lotusKoi.userData?.animate) animatedNodes.push(lotusKoi);
+    }
+
+    if (Math.abs(chunkIdx) % 2 === 1) {
+      const isletZ = zMin + 2.4;
+      if (!bridges.some((b) => Math.abs(b.z - isletZ) < 1.8) && localIdx !== 6 && localIdx !== 8) {
+        const islet = createRiverIslet(this.mats, chunkIdx * 7.7);
+        addPopup(islet, getRiverCenterX(isletZ), isletZ, {
+          y: -0.36,
+          rotY: seeded(chunkIdx * 2.9) * 0.5 - 0.25,
+          nameEn: 'Bonsai & Origami Heron Islet',
+          nameZh: '河心盆景白鹭洲'
+        });
+      }
+    }
+
+    // 2. Main Artery Waterfront & Post-Road Craft Details (Stone Quays, Parasol Benches, Willows, Reeds)
+    const reedZ1 = zMax - 4.2;
+    const reed1 = createRiversideReedsAndRocks(this.mats, chunkIdx * 3.1);
+    addPopup(reed1, getRiverCenterX(reedZ1) + getRiverHalfWidth(reedZ1) + 0.42, reedZ1, {
+      rotY: seeded(chunkIdx * 4.4) * Math.PI
+    });
+
+    const reedZ2 = zMin + 3.1;
+    const reed2 = createRiversideReedsAndRocks(this.mats, chunkIdx * 6.7 + 2);
+    addPopup(reed2, getRiverCenterX(reedZ2) - getRiverHalfWidth(reedZ2) - 0.44, reedZ2, {
+      rotY: seeded(chunkIdx * 8.1) * Math.PI
+    });
+
+    // Graceful Weeping Paper Willow leaning beside the river
+    const willowZ = zMax - 7.8;
+    const willowSide = chunkIdx % 2 === 0 ? 1 : -1;
+    const willowX = willowSide > 0
+      ? getRiverCenterX(willowZ) + getRiverHalfWidth(willowZ) + 0.95
+      : getRiverCenterX(willowZ) - getRiverHalfWidth(willowZ) - 0.85;
+    if (Math.abs(willowX - getRoadCenterX(willowZ)) > 1.1) {
+      const willow = createWeepingWillow(this.mats, 0.92 + seeded(chunkIdx * 9.3) * 0.22);
+      addPopup(willow, willowX, willowZ, { rotY: willowSide > 0 ? -0.4 : 0.4 });
+    }
+
+    // Stone Quay Courtyard or Roadside Milestone & Parasol Bench along Main Branch
+    if (localIdx === 2 || localIdx === 5 || localIdx === 8) {
+      const quayZ = zMid + 2.8;
+      const quayX = getRiverCenterX(quayZ) + getRiverHalfWidth(quayZ) + 1.55;
+      if (quayX < halfW - 2.8) {
+        const quay = createStoneQuayPlaza(this.mats, Math.abs(chunkIdx) % 3);
+        addPopup(quay, quayX, quayZ, {
+          rotY: -Math.PI / 2,
+          nameEn: 'Stone Quay & Windlass Well',
+          nameZh: '青石河埠古井坊'
+        });
+      }
+    } else {
+      const benchZ = zMin + 2.6;
+      const benchX = getRoadCenterX(benchZ) - 1.05;
+      const bench = createMilestoneAndBench(this.mats, Math.abs(chunkIdx) + 1);
+      addPopup(bench, benchX, benchZ, { rotY: 0.32 });
+    }
+
+    // 3. SUB-BRANCHES (子分支：十字分岔汀步/木栈支路、三叠折纸飞瀑与六大侧翼秘境!)
+    const SUB_VIGNETTES_BY_LOCAL = [
+      { side: -1, type: 'tea_pavilion', style: 'stepping', zh: '子分支 · 樱花曲水茶亭', en: 'Sakura Brook Tea Pavilion' },
+      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 山涧三叠飞瀑', en: 'Three-Tier Paper Waterfall' },
+      { side: -1, type: 'woodland_booknook', style: 'boardwalk', zh: '子分支 · 古树秋千书屋', en: 'Woodland Swing & Book Nook' },
+      { side:  1, type: 'flower_terraces', style: 'stepping', zh: '子分支 · 叠层梯田蜂箱', en: 'Terraced Flower Apiary' },
+      { side: -1, type: 'glider_belvedere', style: 'boardwalk', zh: '子分支 · 云崖鲤鱼旗台', en: 'Koinobori Cliff Belvedere' },
+      { side:  1, type: 'waterfall',    style: 'stepping', zh: '子分支 · 晴岚叠纸溪瀑', en: 'Sunlit Cascade Brook' },
+      { side: -1, type: 'bamboo_grove', style: 'stepping', zh: '子分支 · 翠竹添水唐臼', en: 'Bamboo Shishi-Odoshi Grove' },
+      { side:  1, type: 'mountain_shrine', style: 'stepping', zh: '子分支 · 隐世鸟居石祠', en: 'Mountain Torii Stone Shrine' },
+      { side: -1, type: 'tea_pavilion', style: 'boardwalk', zh: '子分支 · 桃霞临水茶寮', en: 'Rosy Dusk Tea Arbor' },
+      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 霜林三叠冰瀑', en: 'Alpine Three-Tier Cascade' },
+      { side:  1, type: 'glider_belvedere', style: 'stepping', zh: '子分支 · 晴雪观星露台', en: 'Alpine Starlight Belvedere' },
+      { side: -1, type: 'mountain_shrine', style: 'boardwalk', zh: '子分支 · 云松绘马石祠', en: 'Cloud-Pine Ema Shrine' }
+    ];
+
+    const subSpec = SUB_VIGNETTES_BY_LOCAL[localIdx % SUB_VIGNETTES_BY_LOCAL.length];
+    if (chunkIdx <= 0) {
+      const forkZ = zMid + 3.4;
+      const destZ = zMid - 1.8;
+      const roadForkX = getRoadCenterX(forkZ);
+
+      if (subSpec.side < 0) {
+        // LEFT-WING SUB-BRANCH forking directly off the Main Cobblestone Post-Road!
+        const destX = Math.max(-halfW + 4.4, -9.2 - seeded(chunkIdx * 5.1) * 1.2);
+        if (Math.abs(destX - roadForkX) > 2.6) {
+          // Crossroads signpost right at the Main-to-Sub-Branch junction!
+          const signpost = createCrossroadsSignpost(this.mats, Math.abs(chunkIdx) % 3);
+          addPopup(signpost, roadForkX - 0.68, forkZ + 0.52, { rotY: 0.45 });
+
+          // Curved Stepping-Stone or Slatted Boardwalk Sub-Branch Path
+          const midX = (roadForkX + destX) * 0.5;
+          const midZ = (forkZ + destZ) * 0.5 + 0.7;
+          const branchPath = createSubBranchPath(
+            this.mats,
+            [
+              new THREE.Vector3(roadForkX - 0.42, 0.064, forkZ),
+              new THREE.Vector3(midX, 0.064, midZ),
+              new THREE.Vector3(destX + 1.05, 0.064, destZ + 0.4)
+            ],
+            subSpec.style,
+            this.clipPlanes
+          );
+          chunkGroup.add(branchPath);
+
+          const vig = createSubBranchVignette(this.mats, subSpec.type, Math.abs(chunkIdx) * 3.7 + 1);
+          addPopup(vig, destX, destZ, {
+            rotY: 0.28,
+            nameEn: subSpec.en,
+            nameZh: subSpec.zh
+          });
+
+          if (subSpec.type === 'tea_pavilion' || subSpec.type === 'flower_terraces') {
+            const bflies = createFlutteringButterflies(this.mats, chunkIdx * 2.3);
+            bflies.position.set(destX + 0.3, 0.55, destZ + 0.4);
+            chunkGroup.add(bflies);
+            if (bflies.userData?.animate) animatedNodes.push(bflies);
+          }
+
+          // Reward exploration of Sub-Branches with a crisp Folded Gold Origami Star!
+          const subRelic = createOrigamiStarRelic(this.maps, this.mats);
+          subRelic.position.set(destX + 0.85, 0.48, destZ + 0.55);
+          chunkGroup.add(subRelic);
+          relics.push({
+            group: subRelic,
+            x: destX + 0.85,
+            y: 0.48,
+            z: destZ + 0.55,
+            collected: false,
+            seed: chunkIdx * 9.1 + 4.4
+          });
+        }
+      } else {
+        // RIGHT-WING SUB-BRANCH across the river (Tributary Waterfall or Scenic Alcove!)
+        const rightBankX = getRiverCenterX(forkZ) + getRiverHalfWidth(forkZ) + 0.9;
+        const destX = Math.min(halfW - 4.2, rightBankX + 4.4 + seeded(chunkIdx * 6.3) * 1.1);
+        if (destX - rightBankX > 2.2) {
+          const branchPath = createSubBranchPath(
+            this.mats,
+            [
+              new THREE.Vector3(rightBankX, 0.064, forkZ - 0.6),
+              new THREE.Vector3((rightBankX + destX) * 0.5, 0.064, (forkZ + destZ) * 0.5),
+              new THREE.Vector3(destX - 1.0, 0.064, destZ + 0.35)
+            ],
+            subSpec.style,
+            this.clipPlanes
+          );
+          chunkGroup.add(branchPath);
+
+          const rightNode = subSpec.type === 'waterfall'
+            ? createTributaryWaterfall(this.mats, 1)
+            : createSubBranchVignette(this.mats, subSpec.type, Math.abs(chunkIdx) * 4.3 + 2);
+
+          addPopup(rightNode, destX, destZ, {
+            rotY: -0.35,
+            nameEn: subSpec.en,
+            nameZh: subSpec.zh
+          });
+
+          if (subSpec.type === 'flower_terraces') {
+            const bflies = createFlutteringButterflies(this.mats, chunkIdx * 4.1);
+            bflies.position.set(destX - 0.25, 0.55, destZ + 0.3);
+            chunkGroup.add(bflies);
+            if (bflies.userData?.animate) animatedNodes.push(bflies);
+          }
+
+          const subRelic = createOrigamiStarRelic(this.maps, this.mats);
+          subRelic.position.set(destX - 0.85, 0.48, destZ + 0.45);
+          chunkGroup.add(subRelic);
+          relics.push({
+            group: subRelic,
+            x: destX - 0.85,
+            y: 0.48,
+            z: destZ + 0.45,
+            collected: false,
+            seed: chunkIdx * 8.3 + 2.7
+          });
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // F. DENSE MINIATURE BOTANICAL GROVES (Collision-free spacing!)
+    // ------------------------------------------------------------------------
+    const occupiedSpots = popups.map((p) => ({ x: p.worldX, z: p.worldZ, r: 2.05 }));
 
     for (let t = 0; t < 18; t++) {
       const tz = zMax - (t + 0.5) * (CHUNK_LEN / 18);
