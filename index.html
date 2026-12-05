@@ -125,6 +125,12 @@
     }
     #ui-prompt.visible {
       opacity: 1; transform: translateX(-50%) translateY(0);
+      pointer-events: auto; cursor: pointer;
+    }
+    #ui-prompt.visible:hover {
+      background: #fffcf6;
+      border-color: rgba(200, 62, 50, 0.82);
+      box-shadow: 0 8px 26px rgba(200, 62, 50, 0.22);
     }
 
     #stamp-toast {

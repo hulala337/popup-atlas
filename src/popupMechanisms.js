@@ -33,10 +33,10 @@ export function createAccordionStairsMechanism(mats, opts = {}) {
   const dir = opts.dir ?? -1; // -1 unfolds toward -X (left cliff), +1 toward +X
   const topH = opts.topH ?? 1.85;
   const runLen = opts.runLen ?? 4.2;
-  const stairW = opts.width ?? 1.55;
+  const stairW = opts.width ?? 1.9;
   const stepCount = 6;
-  const deckW = 2.4;
-  const deckD = 2.3;
+  const deckW = 2.65;
+  const deckD = 2.55;
   const wallHex = opts.wallHex ?? 0xc98b63;
   const trimHex = opts.trimHex ?? 0xfcf7ed;
 
@@ -147,11 +147,11 @@ export function createAccordionStairsMechanism(mats, opts = {}) {
   root.userData.sampleSurfaceLocal = (lx, lz) => {
     if (unfold < 0.72) return null;
     const along = lx * dir;
-    if (along >= -0.35 && along <= runLen + 0.15 && Math.abs(lz) <= stairW * 0.58) {
+    if (along >= -0.45 && along <= runLen + 0.25 && Math.abs(lz) <= stairW * 0.68) {
       const u = THREE.MathUtils.clamp(along / runLen, 0, 1);
       return u * topH + 0.055;
     }
-    if (along >= runLen - 0.1 && along <= runLen + deckW + 0.18 && Math.abs(lz) <= deckD * 0.56) {
+    if (along >= runLen - 0.15 && along <= runLen + deckW + 0.28 && Math.abs(lz) <= deckD * 0.62) {
       return topH + 0.065;
     }
     return null;
@@ -548,8 +548,8 @@ export function createRingCourse(mats, opts) {
       const dx = playerPos.x - r.x;
       const dz = playerPos.z - r.z;
       const dy = (playerPos.y + 0.55) - r.y;
-      const hitRad = mode === 'glide' ? 2.15 : 1.75;
-      const yTol = mode === 'glide' ? 2.1 : 1.45;
+      const hitRad = mode === 'glide' ? 2.45 : 1.95;
+      const yTol = mode === 'glide' ? 2.35 : 1.55;
       if (dx * dx + dz * dz < hitRad * hitRad && Math.abs(dy) < yTol) {
         r.passed = true;
         nextIdx++;

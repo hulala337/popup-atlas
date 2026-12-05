@@ -41,7 +41,7 @@ const I18N = {
     workshopBtn: '工坊 [B]',
     photoBtn: '明信片 [R]',
     langBtn: 'EN',
-    hint: 'WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 / 秘境雅事 · 右键拖拽/滚轮调微距视角',
+    hint: 'WASD 移动 · Shift 疾跑 · 点击地面/物件交互 · [Space] 滑翔/疾冲 · [E] 交互 · [Q/Z]或右键转视角 · [V] 重置',
     modeWalk: '提灯漫步',
     modeSkate: '踏冰滑行',
     modeBoat: '折纸轻舟',
@@ -88,7 +88,7 @@ const I18N = {
     workshopBtn: 'Craft [B]',
     photoBtn: 'Postcard [R]',
     langBtn: '中文',
-    hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab / Alcove Pastime · Right-Drag / Scroll',
+    hint: 'WASD Move · Shift Sprint · Click to Move/Interact · [Space] Glide/Dash · [E] Act · [Q/Z] or Right-Drag Orbit · [V] Reset',
     modeWalk: 'Miniature Walk',
     modeSkate: 'Ice Skating',
     modeBoat: 'Origami Boat',
@@ -210,9 +210,15 @@ let playerHeading = Math.PI;
 let verticalVel = 0;
 let traversalMode = 'walk';
 let cameraOrbitYaw = -0.23;
+let cameraPitchScale = 1.0;
 let cameraZoom = 1.0;
 let isRightDragging = false;
 let dragPrevX = 0;
+let dragPrevY = 0;
+let currentPromptAction = null;
+let walkStuckTime = 0;
+let lastWalkCheckPos = new THREE.Vector3();
+let lastHoverCheckMs = 0;
 
 // Secret alcove mini-game director (created before the world so chunks can register alcoves)
 if (new URLSearchParams(location.search).get('reset') === '1') {
@@ -978,22 +984,22 @@ function startGliderJump() {
   if (traversalMode !== 'glide') {
     traversalMode = 'glide';
     airBoostUsed = false;
-    verticalVel = (nearUpdraft ? 5.8 : 3.9) * summerBoost;
+    verticalVel = (nearUpdraft ? 6.1 : 4.55) * summerBoost;
     if (pos.y <= surf.y + 0.1) {
-      pos.y += 0.22;
+      pos.y += 0.24;
     }
     audio.playPaperFold(1.35, 0.1);
     updateCountersUI();
   } else if (nearUpdraft) {
     airBoostUsed = false;
-    verticalVel = 5.4 * summerBoost;
+    verticalVel = 5.6 * summerBoost;
     audio.playPaperFold(1.4, 0.08);
   } else if (story.hasUpgrade('doubleGlide') && !airBoostUsed) {
     // Double-Updraft Wings: thrilling mid-air wing flap!
     airBoostUsed = true;
-    verticalVel = 4.9 * summerBoost;
-    playerVel.x += Math.sin(playerHeading) * 2.4;
-    playerVel.z += Math.cos(playerHeading) * 2.4;
+    verticalVel = 5.1 * summerBoost;
+    playerVel.x += Math.sin(playerHeading) * 2.5;
+    playerVel.z += Math.cos(playerHeading) * 2.5;
     audio.playPaperFold(1.62, 0.12);
     audio.bell(880, 0.05);
   }
@@ -1093,13 +1099,21 @@ function triggerContextInteract() {
     closeCourierLetter();
     return;
   }
-  const nearStory = world.findNearestStoryInteract(traveler.root.position.x, traveler.root.position.z, 3.1);
+  // Exact 1:1 sync with what the prompt banner currently shows!
+  if (currentPromptAction) {
+    if (currentPromptAction.kind === 'updraft') {
+      startGliderJump();
+      return;
+    }
+    if (executeInteractiveAction(currentPromptAction)) return;
+  }
+  const nearStory = world.findNearestStoryInteract(traveler.root.position.x, traveler.root.position.z, 3.4);
   if (nearStory) {
     executeInteractiveAction(nearStory);
     return;
   }
-  const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
-  const nearCourier = !nearTab ? world.findNearestCourier(traveler.root.position.x, traveler.root.position.z, 2.9) : null;
+  const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.8);
+  const nearCourier = !nearTab ? world.findNearestCourier(traveler.root.position.x, traveler.root.position.z, 3.0) : null;
   if (nearTab) {
     world.activatePullTab(nearTab);
   } else if (nearCourier) {
@@ -1109,6 +1123,12 @@ function triggerContextInteract() {
     if (rec) director.open(rec);
   }
 }
+
+elPromptBanner.addEventListener('click', (e) => {
+  e.stopPropagation();
+  audio.ensureContext();
+  triggerContextInteract();
+});
 
 const touchControls = new TouchControls({
   wrap,
@@ -1175,6 +1195,13 @@ window.addEventListener('keydown', (e) => {
     toggleNightFestival();
     return;
   }
+  if (code === 'KeyV') {
+    cameraOrbitYaw = -0.23;
+    cameraPitchScale = 1.0;
+    cameraZoom = 1.0;
+    lighting.tiltShiftPass.uniforms.uFocusBand.value = 0.28 + (cameraZoom - 0.72) * 0.14;
+    return;
+  }
   if (code === 'KeyG') {
     world.triggerPageFoldWave(traveler.root.position.z);
     return;
@@ -1194,6 +1221,7 @@ window.addEventListener('keydown', (e) => {
 
   keys.add(code);
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+    if (storyDialogOpen) closeStoryDialog();
     autoWander = false;
     walkTarget = null;
     pendingAutoAction = null;
@@ -1247,9 +1275,10 @@ function executeInteractiveAction(picked) {
 
 wrap.addEventListener('pointerdown', (e) => {
   audio.ensureContext();
-  if (e.button === 2) {
+  if (e.button === 2 || e.button === 1) {
     isRightDragging = true;
     dragPrevX = e.clientX;
+    dragPrevY = e.clientY;
     return;
   }
   if (e.button !== 0 || ledgerOpen || postcardOpen || letterOpen || director.isOpen) return;
@@ -1263,7 +1292,7 @@ wrap.addEventListener('pointerdown', (e) => {
   raycaster.setFromCamera(pointerNDC, camera);
 
   const hit = new THREE.Vector3();
-  const hasGroundHit = raycaster.ray.intersectPlane(groundPlane, hit);
+  const hasGroundHit = world.intersectSurfaceByRay(raycaster.ray, hit) || !!raycaster.ray.intersectPlane(groundPlane, hit);
 
   if (workshop.active && hasGroundHit) {
     const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
@@ -1314,7 +1343,7 @@ wrap.addEventListener('pointerdown', (e) => {
       (picked.target.x ?? picked.walkX) - pPos.x,
       (picked.target.z ?? picked.walkZ) - pPos.z
     );
-    const immediateRadius = picked.kind === 'tab' ? 3.8 : picked.kind === 'courier' ? 3.1 : 2.75;
+    const immediateRadius = picked.kind === 'tab' ? 3.8 : picked.kind === 'mechanism' ? 3.5 : picked.kind === 'chest' ? 3.4 : picked.kind === 'plinth' ? 3.4 : picked.kind === 'npc' ? 3.4 : picked.kind === 'courier' ? 3.1 : 2.85;
     if (dToTarget <= immediateRadius) {
       pendingAutoAction = null;
       walkTarget = null;
@@ -1322,12 +1351,15 @@ wrap.addEventListener('pointerdown', (e) => {
       return;
     }
     // Walk straight to its welcoming front doorstep & auto-interact upon arrival!
-    const dest = new THREE.Vector3(picked.walkX, 0.065, picked.walkZ);
+    const destSurfY = world.sampleSurface(picked.walkX, picked.walkZ).y;
+    const dest = new THREE.Vector3(picked.walkX, destSurfY, picked.walkZ);
     world.resolveObstacles(dest, 0.38);
     walkTarget = dest;
+    walkStuckTime = 0;
+    lastWalkCheckPos.copy(traveler.root.position);
     pendingAutoAction = picked;
     autoWander = false;
-    targetRing.position.set(dest.x, 0.09, dest.z);
+    targetRing.position.set(dest.x, world.sampleSurface(dest.x, dest.z).y + 0.03, dest.z);
     targetRingMat.opacity = 0.88;
     refreshUIText();
     return;
@@ -1337,31 +1369,51 @@ wrap.addEventListener('pointerdown', (e) => {
     const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
     hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
     world.resolveObstacles(hit, 0.40);
+    const surfY = world.sampleSurface(hit.x, hit.z).y;
+    hit.y = surfY;
     walkTarget = hit;
+    walkStuckTime = 0;
+    lastWalkCheckPos.copy(traveler.root.position);
     pendingAutoAction = null;
     autoWander = false;
-    targetRing.position.set(hit.x, 0.09, hit.z);
+    targetRing.position.set(hit.x, surfY + 0.03, hit.z);
     targetRingMat.opacity = 0.78;
     refreshUIText();
   }
 });
 
 window.addEventListener('pointermove', (e) => {
-  if (workshop.active && !isRightDragging) {
+  if (isRightDragging) {
+    const dx = e.clientX - dragPrevX;
+    const dy = e.clientY - dragPrevY;
+    dragPrevX = e.clientX;
+    dragPrevY = e.clientY;
+    cameraOrbitYaw = Math.max(-1.15, Math.min(1.15, cameraOrbitYaw - dx * 0.0048));
+    cameraPitchScale = Math.max(0.76, Math.min(1.32, cameraPitchScale + dy * 0.0024));
+    return;
+  }
+  if (workshop.active) {
     pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
     const hit = new THREE.Vector3();
-    if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+    if (world.intersectSurfaceByRay(raycaster.ray, hit) || raycaster.ray.intersectPlane(groundPlane, hit)) {
       const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
       hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
       workshop.updatePreview(hit.x, hit.z);
     }
+    return;
   }
-  if (!isRightDragging) return;
-  const dx = e.clientX - dragPrevX;
-  dragPrevX = e.clientX;
-  cameraOrbitYaw = Math.max(-0.85, Math.min(0.85, cameraOrbitYaw - dx * 0.0045));
+  // Throttled hover cursor feedback so players instantly see what is clickable!
+  const nowMs = performance.now();
+  if (nowMs - lastHoverCheckMs > 70 && !director.isOpen && !ledgerOpen && !postcardOpen && !letterOpen) {
+    lastHoverCheckMs = nowMs;
+    pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hovered = world.pickInteractiveByRay(raycaster.ray);
+    wrap.style.cursor = hovered ? 'pointer' : 'default';
+  }
 });
 
 window.addEventListener('pointerup', () => {
@@ -1492,7 +1544,8 @@ function animate(now) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) moveZ += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) moveX -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) moveX += 1;
-  if (keys.has('KeyQ')) cameraOrbitYaw = Math.max(-0.85, cameraOrbitYaw - dt * 1.1);
+  if (keys.has('KeyQ')) cameraOrbitYaw = Math.max(-1.15, cameraOrbitYaw - dt * 1.25);
+  if (keys.has('KeyZ')) cameraOrbitYaw = Math.min(1.15, cameraOrbitYaw + dt * 1.25);
 
   const desiredDir = new THREE.Vector3();
 
@@ -1529,22 +1582,26 @@ function animate(now) {
     verticalVel = Math.min(isSummer ? 6.8 : 5.4, verticalVel + dt * (isSummer ? 16.0 : 12.5));
   }
 
-  // Proportionally scaled movement speeds + earned Story Craft Upgrades!
-  const boatSpeed = story.hasUpgrade('sail') ? 6.35 : 4.6;
-  const skateSpeed = story.hasUpgrade('iceDash') ? 6.9 : 5.3;
+  // Proportionally scaled movement speeds + Sprint (Shift) + earned Story Craft Upgrades!
+  const isSprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const walkSpeed = isSprinting ? 6.4 : 4.6;
+  const boatSpeed = story.hasUpgrade('sail') ? 6.5 : 4.9;
+  const skateSpeed = story.hasUpgrade('iceDash') ? 7.0 : 5.5;
   const maxSpeed =
     traversalMode === 'glide' ? (isSummer ? 7.4 : 6.6) :
     traversalMode === 'skate' ? skateSpeed :
-    traversalMode === 'boat' ? boatSpeed : 3.9;
+    traversalMode === 'boat' ? boatSpeed : walkSpeed;
 
-  if (traversalMode === 'glide' && desiredDir.lengthSq() < 0.01) {
-    desiredDir.set(Math.sin(playerHeading), 0, Math.cos(playerHeading));
+  const hasMoveInput = desiredDir.lengthSq() >= 0.01;
+  if (traversalMode === 'glide' && !hasMoveInput) {
+    // Gentle forward cruise when no direction key held so player can line up rings cleanly!
+    desiredDir.set(Math.sin(playerHeading) * 0.52, 0, Math.cos(playerHeading) * 0.52);
   }
 
   const targetVel = desiredDir.multiplyScalar(maxSpeed);
   const accelRate =
-    traversalMode === 'glide' ? 3.8 :
-    traversalMode === 'skate' ? (desiredDir.lengthSq() > 0.01 ? 3.6 : 1.85) : 9.0;
+    traversalMode === 'glide' ? 5.6 :
+    traversalMode === 'skate' ? (hasMoveInput ? 4.4 : 1.9) : 15.5;
   playerVel.lerp(targetVel, Math.min(1, dt * accelRate));
 
   const prevX = pos.x;
@@ -1579,14 +1636,30 @@ function animate(now) {
   const boundX = BOOK_WIDTH * 0.5 - 2.3;
   pos.x = Math.max(-boundX, Math.min(boundX, pos.x));
 
+  // Detect stuck click-to-walk against buildings/cliffs and stop cleanly instead of grinding
+  if (walkTarget) {
+    const moved = Math.hypot(pos.x - lastWalkCheckPos.x, pos.z - lastWalkCheckPos.z);
+    if (moved < 0.06) {
+      walkStuckTime += dt;
+      if (walkStuckTime > 0.5) {
+        walkTarget = null;
+        pendingAutoAction = null;
+        walkStuckTime = 0;
+      }
+    } else {
+      walkStuckTime = 0;
+      lastWalkCheckPos.copy(pos);
+    }
+  }
+
   // Trigger pending click-to-interact action automatically once traveler arrives!
   if (pendingAutoAction && !director.isOpen && !letterOpen) {
     const tX = pendingAutoAction.target.x ?? pendingAutoAction.walkX;
     const tZ = pendingAutoAction.target.z ?? pendingAutoAction.walkZ;
     const dTarget = Math.hypot(tX - pos.x, tZ - pos.z);
     const dWalk = Math.hypot(pendingAutoAction.walkX - pos.x, pendingAutoAction.walkZ - pos.z);
-    const trigR = pendingAutoAction.kind === 'tab' ? 3.7 : pendingAutoAction.kind === 'courier' ? 3.0 : 2.65;
-    if (dTarget <= trigR || dWalk <= 0.45) {
+    const trigR = pendingAutoAction.kind === 'tab' ? 3.8 : pendingAutoAction.kind === 'mechanism' ? 3.5 : pendingAutoAction.kind === 'chest' ? 3.4 : pendingAutoAction.kind === 'plinth' ? 3.4 : pendingAutoAction.kind === 'npc' ? 3.4 : pendingAutoAction.kind === 'courier' ? 3.1 : 2.8;
+    if (dTarget <= trigR || dWalk <= 0.5) {
       const act = pendingAutoAction;
       pendingAutoAction = null;
       walkTarget = null;
@@ -1599,8 +1672,8 @@ function animate(now) {
 
   if (traversalMode === 'glide') {
     if (!activeUpdraft) {
-      const minSink = isSummer ? -0.86 : -1.35;
-      const grav = isSummer ? 2.85 : 3.8;
+      const minSink = isSummer ? -0.72 : -0.96;
+      const grav = isSummer ? 2.15 : 2.65;
       verticalVel = Math.max(minSink, verticalVel - dt * grav);
     }
     pos.y += verticalVel * dt;
@@ -1633,7 +1706,7 @@ function animate(now) {
   }
   traveler.root.rotation.y = playerHeading;
 
-  traveler.update(dt, time, horizSpeed, traversalMode, lighting.activeState.lanternPower);
+  traveler.update(dt, time, horizSpeed, traversalMode, lighting.activeState.lanternPower, surf.y - pos.y);
 
   const bookAnchorZ = pos.z - 3.6;
   world.pageTurnFold = atlasBook.updatePageTurn(dt);
@@ -1642,34 +1715,36 @@ function animate(now) {
   atlasBook.update(time, bookAnchorZ);
 
   const nearStory = !director.isOpen && !letterOpen && !storyDialogOpen
-    ? world.findNearestStoryInteract(pos.x, pos.z, 3.2)
+    ? world.findNearestStoryInteract(pos.x, pos.z, 3.4)
     : null;
   const nearTab = !nearStory ? world.findNearestPullTab(pos.x, pos.z, 3.8) : null;
   const nearCourier = !nearStory && !nearTab && !director.isOpen && !letterOpen
-    ? world.findNearestCourier(pos.x, pos.z, 2.8)
+    ? world.findNearestCourier(pos.x, pos.z, 3.0)
     : null;
   const nearAlcove = !nearStory && !nearTab && !nearCourier && !director.isOpen ? director.findNearby(pos) : null;
+  currentPromptAction = null;
   if (director.isOpen || letterOpen || storyDialogOpen) {
     elPromptBanner.classList.remove('visible');
   } else if (nearStory) {
+    currentPromptAction = nearStory;
     const zh = lang === 'zh';
     if (nearStory.kind === 'npc') {
       const act = STORY_ACTS[nearStory.target.chapterIdx];
       elPromptBanner.textContent = zh
-        ? `按 [E] 或点击与「${act.npcNameZh}」交谈`
+        ? `按 [E] 或点此与「${act.npcNameZh}」交谈`
         : `Press [E] or Click to speak with ${act.npcNameEn}`;
     } else if (nearStory.kind === 'mechanism') {
       elPromptBanner.textContent = zh ? nearStory.target.promptZh : nearStory.target.promptEn;
     } else if (nearStory.kind === 'chest') {
       elPromptBanner.textContent = zh
-        ? `按 [E] 或点击开启高台折纸星匣（折纸星 +${nearStory.target.reward}）`
+        ? `按 [E] 或点此开启高台折纸星匣（折纸星 +${nearStory.target.reward}）`
         : `Press [E] or Click · Open Star Chest (+${nearStory.target.reward} Stars)`;
     } else if (nearStory.kind === 'plinth') {
       const pl = nearStory.target;
       const enough = world.collectedRelics >= pl.cost;
       elPromptBanner.textContent = zh
         ? (enough
-          ? `按 [E] 或点击消耗 ${pl.cost} 颗折纸星 · 修复本章奇观并习得新旅艺！`
+          ? `按 [E] 或点此消耗 ${pl.cost} 颗折纸星 · 修复本章奇观并习得新旅艺！`
           : `书脊修复印台 · 需 ${pl.cost} 颗折纸星（当前 ${world.collectedRelics} 颗）`)
         : (enough
           ? `Press [E] or Click · Spend ${pl.cost} Stars to Restore Wonder & Learn Upgrade!`
@@ -1677,9 +1752,11 @@ function animate(now) {
     }
     elPromptBanner.classList.add('visible');
   } else if (nearTab) {
+    currentPromptAction = { kind: 'tab', target: nearTab };
     elPromptBanner.textContent = lang === 'zh' ? nearTab.promptZh : nearTab.promptEn;
     elPromptBanner.classList.add('visible');
   } else if (nearCourier) {
+    currentPromptAction = { kind: 'courier', target: nearCourier };
     const q = getCourierQuestPayload();
     elPromptBanner.textContent = q.hasWish
       ? (lang === 'zh'
@@ -1690,12 +1767,14 @@ function animate(now) {
         : 'Courier Quay · Release a Wish Boat at Ch.I Waterfall to receive a reply here');
     elPromptBanner.classList.add('visible');
   } else if (nearAlcove) {
+    currentPromptAction = { kind: 'alcove', target: nearAlcove };
     elPromptBanner.textContent = director.promptFor(nearAlcove);
     elPromptBanner.classList.add('visible');
   } else if (activeUpdraft && traversalMode !== 'glide') {
+    currentPromptAction = { kind: 'updraft' };
     elPromptBanner.textContent = lang === 'zh'
-      ? '已踏入上升纸风流 · 按 [Space] 展开折纸滑翔翼冲上晴空！'
-      : 'Inside Paper Wind Updraft · Press [Space] to Launch Origami Glider!';
+      ? '已踏入上升纸风流 · 按 [Space] 或点此展开折纸滑翔翼冲上晴空！'
+      : 'Inside Paper Wind Updraft · Press [Space] or Click to Launch Origami Glider!';
     elPromptBanner.classList.add('visible');
   } else {
     elPromptBanner.classList.remove('visible');
@@ -1703,7 +1782,7 @@ function animate(now) {
 
   // Crisp Macro Camera framing the miniature diorama + open hardcover book edges
   const camDist = 21.8 * cameraZoom;
-  const camHeight = (15.4 + Math.max(0, pos.y) * 0.45) * cameraZoom;
+  const camHeight = (15.4 * cameraPitchScale + Math.max(0, pos.y) * 0.55) * cameraZoom;
   const desiredCamPos = new THREE.Vector3(
     pos.x * 0.38 + Math.sin(cameraOrbitYaw) * camDist,
     camHeight,

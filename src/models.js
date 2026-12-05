@@ -389,7 +389,7 @@ export function createPapercraftTraveler(maps, mats) {
     if (spec.lanternHex != null) lanternLight.color.setHex(spec.lanternHex);
   }
 
-  function update(dt, time, speed, mode, lanternBasePower = 0.65) {
+  function update(dt, time, speed, mode, lanternBasePower = 0.65, groundOffset = 0) {
     const moving = speed > 0.1;
     if (moving && (mode === 'walk' || mode === 'skate')) {
       walkCycle += dt * (mode === 'skate' ? 4.2 + speed * 0.9 : 6.2 + speed * 1.35);
@@ -399,11 +399,14 @@ export function createPapercraftTraveler(maps, mats) {
     leftBlade.visible = isSkate;
     rightBlade.visible = isSkate;
 
-    locatorGroup.visible = mode !== 'glide';
-    if (locatorGroup.visible) {
-      const locScale = mode === 'boat' ? 1.16 : 1.0 + Math.sin(time * 3.0) * 0.03;
-      locatorGroup.scale.set(locScale, 1, locScale);
-    }
+    // Keep compass locator visible on the ground even while gliding (projects straight down for pinpoint landings!)
+    locatorGroup.visible = true;
+    const invScale = 1 / (MINI_SCALE * 1.28);
+    locatorGroup.position.y = mode === 'glide'
+      ? Math.min(0.028, groundOffset * invScale + 0.04)
+      : 0.028;
+    const locScale = mode === 'boat' ? 1.16 : mode === 'glide' ? 1.12 : 1.0 + Math.sin(time * 3.0) * 0.03;
+    locatorGroup.scale.set(locScale, 1, locScale);
 
     // Dynamic twin-tail scarf flutter
     const flutterAmp = 0.12 + Math.min(1, speed / 5.0) * 0.34;

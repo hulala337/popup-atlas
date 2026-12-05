@@ -695,7 +695,7 @@ export class PopupWorldManager {
       const st1Key = `${chunkIdx}:stairs0`;
       const st1Init = !!this.storyState?.state?.mechanisms?.[st1Key];
       const stairs1 = createAccordionStairsMechanism(this.mats, {
-        dir: -1, topH: 1.55, runLen: 3.6, width: 1.5, wallHex: 0x8eb07c, initialActive: st1Init
+        dir: -1, topH: 1.55, runLen: 3.6, width: 1.9, wallHex: 0x8eb07c, initialActive: st1Init
       });
       stairs1.position.set(st1X, st1Y, st1Z);
       chunkGroup.add(stairs1);
@@ -716,11 +716,12 @@ export class PopupWorldManager {
         key: chest1Key, group: chest1, stairs: stairs1, baseY: st1Y,
         x: st1X + chest1Pos.x, y: st1Y + chest1Pos.y, z: st1Z + chest1Pos.z, reward: 4
       });
-      rillSpots.push(
-        new THREE.Vector3(st1X, st1Y, st1Z),
-        new THREE.Vector3(st1X - 2.2, st1Y, st1Z),
-        new THREE.Vector3(st1X - 4.4, st1Y, st1Z)
-      );
+      // Clear full stair run AND summit deck so no trees or rocks ever clip onto the overlook!
+      for (let s = 0; s <= 6; s++) {
+        rillSpots.push(new THREE.Vector3(st1X - s * 1.0, st1Y, st1Z));
+        rillSpots.push(new THREE.Vector3(st1X - s * 1.0, st1Y, st1Z - 1.1));
+        rillSpots.push(new THREE.Vector3(st1X - s * 1.0, st1Y, st1Z + 1.1));
+      }
 
       const teaRack = createTeaDryingRack(this.mats, chunkIdx + 2);
       addPopup(teaRack, millX - 1.75, millZ + 1.35, { rotY: 0.38 });
@@ -988,7 +989,7 @@ export class PopupWorldManager {
       const st3Key = `${chunkIdx}:stairs2`;
       const st3Init = !!this.storyState?.state?.mechanisms?.[st3Key];
       const stairs3 = createAccordionStairsMechanism(this.mats, {
-        dir: -1, topH: 2.05, runLen: 4.1, width: 1.55, wallHex: 0xc98b63, initialActive: st3Init
+        dir: -1, topH: 2.05, runLen: 4.1, width: 1.95, wallHex: 0xc98b63, initialActive: st3Init
       });
       stairs3.position.set(st3X, st3Y, st3Z);
       chunkGroup.add(stairs3);
@@ -1019,11 +1020,11 @@ export class PopupWorldManager {
         key: chest3Key, group: chest3, stairs: stairs3, baseY: st3Y,
         x: st3X + st3Summit.x - 0.35, y: st3Y + st3Summit.y, z: st3Z + 0.45, reward: 5
       });
-      rillSpots.push(
-        new THREE.Vector3(st3X, st3Y, st3Z),
-        new THREE.Vector3(st3X - 2.5, st3Y, st3Z),
-        new THREE.Vector3(st3X - 5.0, st3Y, st3Z)
-      );
+      for (let s = 0; s <= 7; s++) {
+        rillSpots.push(new THREE.Vector3(st3X - s * 1.0, st3Y, st3Z));
+        rillSpots.push(new THREE.Vector3(st3X - s * 1.0, st3Y, st3Z - 1.25));
+        rillSpots.push(new THREE.Vector3(st3X - s * 1.0, st3Y, st3Z + 1.25));
+      }
 
       // ACT III RING CHALLENGE: 5 Aerial Canyon-Arch Glide Rings sweeping through the Viaduct!
       const glide3Pts = [
@@ -1868,19 +1869,65 @@ export class PopupWorldManager {
     return (getTerrainHeight(x1, z1) - getTerrainHeight(x0, z0)) / d;
   }
 
-  findNearestStoryInteract(x, z, maxDist = 2.9) {
+  // Ray-march against true 3D terrain, bridges & unfolded mechanisms so clicking high ground is exact!
+  intersectSurfaceByRay(ray, out = new THREE.Vector3()) {
+    const dirY = ray.direction.y;
+    if (dirY > -0.02) return false;
+    // Start above highest possible mesa/stair (y=4.5) and march down to riverbed (y=-0.5)
+    const tMin = Math.max(0.5, (4.5 - ray.origin.y) / dirY);
+    const tMax = Math.max(tMin + 1, (-0.5 - ray.origin.y) / dirY);
+    const steps = 28;
+    let prevT = tMin;
+    let prevDiff = 1;
+    for (let i = 0; i <= steps; i++) {
+      const t = tMin + (i / steps) * (tMax - tMin);
+      const px = ray.origin.x + ray.direction.x * t;
+      const py = ray.origin.y + ray.direction.y * t;
+      const pz = ray.origin.z + ray.direction.z * t;
+      const sy = this.sampleSurface(px, pz).y;
+      const diff = py - sy;
+      if (diff <= 0) {
+        // Binary refine for sub-centimeter accuracy on stairs & hills
+        let lo = prevT;
+        let hi = t;
+        for (let b = 0; b < 6; b++) {
+          const mid = (lo + hi) * 0.5;
+          const mx = ray.origin.x + ray.direction.x * mid;
+          const my = ray.origin.y + ray.direction.y * mid;
+          const mz = ray.origin.z + ray.direction.z * mid;
+          if (my - this.sampleSurface(mx, mz).y <= 0) hi = mid;
+          else lo = mid;
+        }
+        const ft = (lo + hi) * 0.5;
+        out.set(
+          ray.origin.x + ray.direction.x * ft,
+          this.sampleSurface(ray.origin.x + ray.direction.x * ft, ray.origin.z + ray.direction.z * ft).y,
+          ray.origin.z + ray.direction.z * ft
+        );
+        return true;
+      }
+      prevT = t;
+      prevDiff = diff;
+    }
+    return false;
+  }
+
+  findNearestStoryInteract(x, z, maxDist = 3.25) {
     let best = null;
     let bestD2 = maxDist * maxDist;
     for (const chunk of this.chunks.values()) {
       for (const ch of chunk.chests || []) {
         if (ch.group.userData.isOpened()) continue;
+        // Require summit chest's accordion stairs to be unfolded first!
+        if (ch.stairs && !ch.stairs.userData.isActivated()) continue;
         const d2 = (ch.x - x) ** 2 + (ch.z - z) ** 2;
         if (d2 < bestD2) { bestD2 = d2; best = { kind: 'chest', target: ch }; }
       }
       for (const m of chunk.mechanisms || []) {
         if (m.group.userData.isActivated()) continue;
+        const mRad = m.kind === 'volvelle_turntable' ? Math.max(maxDist, 3.6) : maxDist;
         const d2 = (m.x - x) ** 2 + (m.z - z) ** 2;
-        if (d2 < bestD2) { bestD2 = d2; best = { kind: 'mechanism', target: m }; }
+        if (d2 < Math.min(bestD2, mRad * mRad)) { bestD2 = d2; best = { kind: 'mechanism', target: m }; }
       }
       for (const pl of chunk.plinths || []) {
         if (this.isChapterRestored(pl.chapterIdx)) continue;
@@ -1983,12 +2030,13 @@ export class PopupWorldManager {
       }
       for (const ch of chunk.chests || []) {
         if (ch.group.userData.isOpened()) continue;
-        sph.set(new THREE.Vector3(ch.x, ch.y + 0.5, ch.z), 1.25);
+        if (ch.stairs && !ch.stairs.userData.isActivated()) continue;
+        sph.set(new THREE.Vector3(ch.x, ch.y + 0.55, ch.z), 1.65);
         if (ray.intersectSphere(sph, hitPt)) {
           const d = ray.origin.distanceTo(hitPt);
           if (d < bestDist) {
             bestDist = d;
-            best = { kind: 'chest', target: ch, walkX: ch.x, walkZ: ch.z + 0.55 };
+            best = { kind: 'chest', target: ch, walkX: ch.x + 0.65, walkZ: ch.z };
           }
         }
       }
