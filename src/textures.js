@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { registerSeasonalMaterial } from './seasons.js';
 
 function hash2(x, y) {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -271,15 +272,20 @@ export function createPaperTextures() {
 }
 
 export function createPaperMaterialLibrary(maps) {
-  const makeCard = (hex, opts = {}) => new THREE.MeshStandardMaterial({
-    color: hex,
-    map: maps.paperFiberMap,
-    bumpMap: maps.paperBumpMap,
-    bumpScale: opts.bumpScale ?? 0.015,
-    roughness: opts.roughness ?? 0.88,
-    metalness: opts.metalness ?? 0.01,
-    side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
-  });
+  const makeCard = (hex, opts = {}) => {
+    const m = new THREE.MeshStandardMaterial({
+      color: hex,
+      map: maps.paperFiberMap,
+      bumpMap: maps.paperBumpMap,
+      bumpScale: opts.bumpScale ?? 0.015,
+      roughness: opts.roughness ?? 0.88,
+      metalness: opts.metalness ?? 0.01,
+      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
+    });
+    // Every cardstock joins the four-season palette system (rivers & special papers opt out)
+    if (!opts.noSeason) registerSeasonalMaterial(m);
+    return m;
+  };
 
   // Crisp pure milk-white paper core cut edge!
   const cutEdgeRim = new THREE.MeshStandardMaterial({
@@ -339,11 +345,11 @@ export function createPaperMaterialLibrary(maps) {
     snowCap: makeCard(0xffffff, { bumpScale: 0.012 }),
     // Fresh 5-Layer Crystal Mint -> Aquamarine -> Serene Turquoise River Strata!
     riverStrata: [
-      makeCard(0xd9f0e6, { bumpScale: 0.014 }), // 1. Pastel mint-celadon top lip
-      makeCard(0xb6e3d6, { bumpScale: 0.014 }), // 2. Fresh seafoam paper
-      makeCard(0x8ad2c8, { bumpScale: 0.014 }), // 3. Clear aquamarine cardstock
-      makeCard(0x5fbcb8, { bumpScale: 0.014 }), // 4. Bright robin-turquoise
-      makeCard(0x3fa3a6, { bumpScale: 0.014 })  // 5. Refreshing crystal teal riverbed
+      makeCard(0xd9f0e6, { bumpScale: 0.014, noSeason: true }), // 1. Pastel mint-celadon top lip
+      makeCard(0xb6e3d6, { bumpScale: 0.014, noSeason: true }), // 2. Fresh seafoam paper
+      makeCard(0x8ad2c8, { bumpScale: 0.014, noSeason: true }), // 3. Clear aquamarine cardstock
+      makeCard(0x5fbcb8, { bumpScale: 0.014, noSeason: true }), // 4. Bright robin-turquoise
+      makeCard(0x3fa3a6, { bumpScale: 0.014, noSeason: true })  // 5. Refreshing crystal teal riverbed
     ],
     cobblePath: new THREE.MeshStandardMaterial({
       color: 0xfbf6ec,

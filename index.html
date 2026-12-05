@@ -235,6 +235,152 @@
       padding: 7px 15px; font-size: 12px; cursor: pointer; letter-spacing: 0.05em;
     }
 
+    /* ---------- Season pill & alcove counter ---------- */
+    .season-pill {
+      pointer-events: auto; cursor: pointer;
+      padding: 1.5px 8px; border-radius: 999px;
+      border: 1px dashed rgba(63, 117, 104, 0.35);
+      color: var(--ink-muted); font-size: 10.5px; font-weight: 500;
+      transition: all 0.2s ease;
+    }
+    .season-pill.active {
+      border-style: solid; border-color: rgba(212, 81, 69, 0.45);
+      background: rgba(212, 81, 69, 0.08); color: var(--seal-coral);
+    }
+    .season-pill:hover { background: rgba(63, 117, 104, 0.08); }
+
+    /* ---------- Secret alcove mini-game overlay ---------- */
+    #mg-overlay {
+      position: fixed; inset: 0; z-index: 30;
+      display: none; align-items: center; justify-content: center;
+      padding: 18px;
+      background: radial-gradient(ellipse at center, rgba(244, 238, 226, 0.35), rgba(38, 48, 44, 0.42));
+      backdrop-filter: blur(5px);
+    }
+    #mg-overlay.open { display: flex; animation: mgFade 0.35s ease; }
+    @keyframes mgFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes mgRise { from { transform: translateY(18px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
+    #mg-sheet {
+      position: relative;
+      width: min(820px, 96vw);
+      background: #fcf9f2;
+      border-radius: 14px;
+      border: 1px solid rgba(110, 132, 122, 0.28);
+      box-shadow: 0 26px 70px rgba(32, 44, 39, 0.28), inset 0 0 0 6px rgba(255, 255, 255, 0.85);
+      padding: 16px 20px 14px;
+      animation: mgRise 0.45s cubic-bezier(.2,.9,.25,1.15);
+    }
+    #mg-sheet::before {
+      content: ''; position: absolute; inset: 9px; border-radius: 9px; pointer-events: none;
+      border: 1px solid rgba(201, 149, 47, 0.28);
+    }
+    .mg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    #mg-seal {
+      width: 38px; height: 38px; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: var(--seal-coral); color: #fff6ec; border-radius: 6px;
+      font-family: "Noto Serif SC", "Songti SC", "STSong", serif; font-weight: 700; font-size: 20px;
+      box-shadow: inset 0 0 0 2px rgba(255, 246, 236, 0.75), 0 3px 8px rgba(120, 42, 34, 0.25);
+      transform: rotate(-4deg);
+    }
+    .mg-titles { flex: 1; min-width: 0; }
+    #mg-title {
+      font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+      font-size: 18px; font-weight: 700; letter-spacing: 0.12em; color: var(--ink-dark);
+    }
+    #mg-sub { font-size: 11px; color: var(--ink-muted); letter-spacing: 0.06em; margin-top: 2px; }
+    .mg-progress { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+    #mg-steps { display: flex; gap: 6px; }
+    #mg-steps span {
+      width: 9px; height: 9px; border-radius: 50%;
+      border: 1.5px solid rgba(63, 117, 104, 0.45); background: transparent;
+      transition: all 0.25s ease;
+    }
+    #mg-steps span.done { background: var(--sage-accent); border-color: var(--sage-accent); }
+    #mg-steps span.on { background: var(--seal-coral); border-color: var(--seal-coral); transform: scale(1.25); }
+    #mg-step-label { font-size: 11px; color: var(--sage-accent); font-weight: 600; letter-spacing: 0.05em; }
+    #mg-close {
+      margin-left: 6px; align-self: flex-start;
+      background: none; border: 1px solid rgba(110, 132, 122, 0.3); border-radius: 999px;
+      padding: 4px 11px; font-size: 11px; color: var(--ink-muted); cursor: pointer; font-family: inherit;
+    }
+    #mg-close:hover { color: var(--ink-dark); border-color: var(--seal-coral); }
+    .mg-stage { position: relative; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 16px rgba(45, 58, 52, 0.12); }
+    #mg-canvas { display: block; width: 100%; aspect-ratio: 760 / 460; cursor: pointer; touch-action: none; background: #fbf7ee; }
+    #mg-hint { margin-top: 9px; font-size: 11.5px; color: var(--ink-muted); letter-spacing: 0.04em; text-align: center; min-height: 16px; }
+    #mg-result {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(251, 247, 238, 0.55); backdrop-filter: blur(2px);
+      opacity: 0; pointer-events: none; transition: opacity 0.35s ease;
+    }
+    #mg-result.show { opacity: 1; pointer-events: auto; }
+    .mg-result-card {
+      position: relative; width: min(420px, 82%);
+      background: #fffdf8; border-radius: 12px; padding: 22px 24px 18px; text-align: center;
+      border: 1px solid rgba(110, 132, 122, 0.25);
+      box-shadow: 0 18px 44px rgba(32, 44, 39, 0.22), inset 0 0 0 5px rgba(255,255,255,0.9);
+      transform: translateY(12px) scale(0.96); transition: transform 0.45s cubic-bezier(.2,.9,.25,1.2);
+    }
+    #mg-result.show .mg-result-card { transform: none; }
+    #mg-result-seal {
+      position: absolute; top: -16px; right: 18px; width: 40px; height: 40px;
+      display: grid; place-items: center; background: var(--seal-coral); color: #fff6ec;
+      font-family: "Noto Serif SC", "Songti SC", serif; font-weight: 700; font-size: 20px; border-radius: 6px;
+      transform: rotate(8deg); box-shadow: inset 0 0 0 2px rgba(255,246,236,.8), 0 4px 10px rgba(120,42,34,.25);
+    }
+    #mg-result-stars { font-size: 26px; letter-spacing: 6px; color: #e3dccd; margin-bottom: 6px; }
+    #mg-result-stars span.on { color: #e2b552; text-shadow: 0 1px 0 #c9952f; }
+    #mg-result-title {
+      font-family: "Noto Serif SC", "Songti SC", serif; font-size: 19px; font-weight: 700;
+      letter-spacing: 0.1em; color: var(--ink-dark);
+    }
+    #mg-result-summary { margin-top: 8px; font-size: 12.5px; line-height: 1.7; color: var(--ink-muted); font-family: "Noto Serif SC", "Songti SC", serif; }
+    #mg-result-reward {
+      margin: 12px auto 14px; padding: 7px 12px; font-size: 11.5px; color: var(--sage-accent);
+      background: rgba(63, 117, 104, 0.07); border: 1px dashed rgba(63, 117, 104, 0.3); border-radius: 8px; line-height: 1.5;
+    }
+    #mg-result-btn {
+      background: var(--seal-coral); color: #fffaf3; border: none; border-radius: 999px;
+      padding: 9px 22px; font-size: 12.5px; letter-spacing: 0.08em; cursor: pointer; font-family: inherit;
+      box-shadow: 0 4px 12px rgba(160, 60, 45, 0.25);
+    }
+    #mg-result-btn:hover { filter: brightness(1.05); transform: translateY(-1px); }
+    body.mg-open .hud-bottom, body.mg-open #ui-prompt { opacity: 0; }
+
+    /* ---------- Alcove ledger section ---------- */
+    #alcove-ledger { margin-top: 18px; padding-top: 16px; border-top: 1px dashed rgba(110, 132, 122, 0.3); }
+    .alcove-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .alcove-head h3 { font-family: "Noto Serif SC", "Songti SC", serif; font-size: 14px; letter-spacing: 0.1em; color: var(--ink-dark); }
+    .alcove-head span { font-size: 11px; color: var(--ink-muted); }
+    .alcove-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+    .alcove-card {
+      display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 7px;
+      background: rgba(110, 132, 122, 0.05); border: 1px solid rgba(110, 132, 122, 0.16);
+    }
+    .alcove-card.done { background: rgba(212, 81, 69, 0.05); border-color: rgba(212, 81, 69, 0.28); }
+    .alcove-seal {
+      width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; border-radius: 4px;
+      font-family: "Noto Serif SC", "Songti SC", serif; font-weight: 700; font-size: 14px;
+      color: var(--ink-muted); border: 1px solid rgba(110, 132, 122, 0.3);
+    }
+    .alcove-card.done .alcove-seal { background: var(--seal-coral); color: #fff; border-color: var(--seal-coral); }
+    .alcove-meta { flex: 1; min-width: 0; }
+    .alcove-name { font-size: 12px; font-weight: 600; color: var(--ink-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .alcove-sub { font-size: 10.5px; color: var(--ink-muted); }
+    .alcove-stars i { font-style: normal; color: #ddd5c4; font-size: 12px; }
+    .alcove-stars i.on { color: #e2b552; }
+    .alcove-stars em { font-size: 10.5px; color: #a9a59b; font-style: normal; }
+    .alcove-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; font-size: 11.5px; color: var(--ink-muted); }
+    .alcove-extras b { display: block; color: var(--ink-dark); font-size: 11.5px; margin-bottom: 4px; }
+    .alcove-extras p { line-height: 1.6; font-family: "Noto Serif SC", "Songti SC", serif; }
+    .wish-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .wish-chip {
+      width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px;
+      background: var(--paper, #fff); border: 1px solid rgba(110,132,122,0.3);
+      color: #c8473b; font-family: "Noto Serif SC", "Songti SC", serif; font-weight: 700; font-size: 13px;
+    }
+    .ledger-sheet { max-height: 88vh; overflow-y: auto; }
+
     @media (max-width: 860px) {
       .hud-top { top: 10px; left: 12px; right: 12px; flex-direction: column; }
       .hud-right { align-items: flex-start; }
@@ -268,6 +414,9 @@
         <span id="stat-relics">✦ 折纸星 0</span>
         <span class="pill-divider">·</span>
         <span id="stat-lanterns">☀ 街灯 1</span>
+        <span class="pill-divider">·</span>
+        <span id="stat-alcoves">❀ 雅趣 0/7</span>
+        <span class="season-pill" id="stat-season" title="点击恢复随章节自然时令">时令 · 随章</span>
       </div>
     </div>
 
@@ -308,6 +457,39 @@
         </div>
       </div>
       <div class="ledger-grid" id="ledger-grid"></div>
+      <div id="alcove-ledger"></div>
+    </div>
+  </div>
+
+  <!-- Secret alcove mini-game overlay -->
+  <div id="mg-overlay" aria-modal="true" role="dialog">
+    <div id="mg-sheet">
+      <div class="mg-head">
+        <div id="mg-seal">茶</div>
+        <div class="mg-titles">
+          <div id="mg-title">秘境雅事</div>
+          <div id="mg-sub">子分支秘境</div>
+        </div>
+        <div class="mg-progress">
+          <div id="mg-steps"></div>
+          <div id="mg-step-label"></div>
+        </div>
+        <button id="mg-close" type="button">离开 · Esc</button>
+      </div>
+      <div class="mg-stage">
+        <canvas id="mg-canvas" width="760" height="460"></canvas>
+        <div id="mg-result">
+          <div class="mg-result-card">
+            <div id="mg-result-seal">茶</div>
+            <div id="mg-result-stars"></div>
+            <div id="mg-result-title"></div>
+            <div id="mg-result-summary"></div>
+            <div id="mg-result-reward"></div>
+            <button id="mg-result-btn" type="button">收下 · 回到书页</button>
+          </div>
+        </div>
+      </div>
+      <div id="mg-hint"></div>
     </div>
   </div>
 
