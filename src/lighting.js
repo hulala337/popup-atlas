@@ -281,6 +281,25 @@ export function createLightingAndPostFX(renderer, scene, camera) {
     }
   }
 
+  function setQuality(mode) {
+    if (mode === 'lite') {
+      sunLight.castShadow = false;
+      tiltShiftPass.enabled = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
+    } else if (mode === 'balanced') {
+      sunLight.castShadow = true;
+      tiltShiftPass.enabled = true;
+      tiltShiftPass.uniforms.uBlurMax.value = 1.65;
+      renderer.shadowMap.autoUpdate = true;
+    } else {
+      sunLight.castShadow = true;
+      tiltShiftPass.enabled = true;
+      tiltShiftPass.uniforms.uBlurMax.value = 2.35;
+      renderer.shadowMap.autoUpdate = true;
+    }
+  }
+
   function resize(w, h) {
     composer.setSize(w, h);
     tiltShiftPass.uniforms.uResolution.value.set(w, h);
@@ -295,6 +314,7 @@ export function createLightingAndPostFX(renderer, scene, camera) {
     getPresetIndex: () => currentPresetIdx,
     getCurrentPreset: () => LIGHTING_PRESETS[currentPresetIdx],
     setPreset,
+    setQuality,
     update,
     resize
   };

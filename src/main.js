@@ -71,7 +71,27 @@ const I18N = {
     seasonNatural: '时令 · 随章',
     seasonPrefix: '时令 · ',
     outfitPrefix: '衣袂 · ',
-    seasonToast: '四季更迭 · 书页已入'
+    seasonToast: '四季更迭 · 书页已入',
+    menuBtn: '书签菜单 ▾',
+    drawerPlay: '游历与造景',
+    drawerSys: '视听与画质',
+    drawerSave: '书卷存档',
+    reopenCover: '返回封面',
+    resetSave: '重开新卷',
+    resetConfirm: '再点确认清空',
+    qualityLabels: { high: '画质 · 精致', balanced: '画质 · 流畅', lite: '画质 · 省电' },
+    langSwitchBtn: '语言 · EN',
+    coverTitle: '立体书漫游奇境',
+    coverSub: '晴风微缩折纸山河 · 前方层峦翻起，身后折归书页。拉动立体书机关、集星修复四方书脊印，点亮满卷孔明灯夜。',
+    coverStart: '翻开书卷 · 开始漫游',
+    coverContinue: '翻开书卷 · 继续漫游',
+    coverLangToggle: 'Switch to English',
+    coverChips: ['四章山河地貌', '3D 立体书机关', '七处秘境雅趣', '朱砂明信片工坊'],
+    finaleTitle: '四印合璧 · 山河归卷',
+    finaleBody: '四方书脊印全部归位，水车、大风车、五重晴霞塔与云冠圣殿齐明，满城孔明灯为你的旅途升空。愿这片纸上人间长伴晴风。',
+    finalePostcard: '拍摄通关纪念明信片',
+    finaleContinue: '继续自由漫游',
+    finaleLabels: ['书脊印修复', '奇观藏书印', '秘境雅趣', '点亮街灯']
   },
   en: {
     title: 'POP-UP ATLAS · MINIATURE EDITION',
@@ -118,19 +138,67 @@ const I18N = {
     seasonNatural: 'Season · Natural',
     seasonPrefix: 'Season · ',
     outfitPrefix: 'Cloak · ',
-    seasonToast: 'The seasons turn · Now'
+    seasonToast: 'The seasons turn · Now',
+    menuBtn: 'Menu ▾',
+    drawerPlay: 'Explore & Craft',
+    drawerSys: 'Audio & Quality',
+    drawerSave: 'Atlas Progress',
+    reopenCover: 'Title Cover',
+    resetSave: 'New Journey',
+    resetConfirm: 'Click Again to Reset',
+    qualityLabels: { high: 'Quality · High', balanced: 'Quality · Balanced', lite: 'Quality · Lite' },
+    langSwitchBtn: 'Language · 中文',
+    coverTitle: 'POP-UP ATLAS',
+    coverSub: 'A sunlit miniature origami diorama unfolding ahead and folding flat behind. Pull 3D mechanisms, restore four Spine-Seals, and light the Sky-Lantern Festival.',
+    coverStart: 'Open the Atlas · Begin',
+    coverContinue: 'Open the Atlas · Continue',
+    coverLangToggle: '切换至中文',
+    coverChips: ['4 Sculpted Landforms', '3D Pop-Up Puzzles', '7 Secret Pastimes', 'Washi Postcard Studio'],
+    finaleTitle: 'All Four Spine-Seals Reunited',
+    finaleBody: 'Every wonder across Valley, Plains, Canyon, and Glacier breathes anew beneath a sky of rising paper lanterns. This miniature world is forever yours to roam and reshape.',
+    finalePostcard: 'Capture Finale Postcard',
+    finaleContinue: 'Keep Roaming Freely',
+    finaleLabels: ['Spine-Seals', 'Wonder Seals', 'Pastimes', 'Lanterns Lit']
   }
 };
 
 const wrap = document.getElementById('canvas-wrap');
-const renderer = new THREE.WebGLRenderer({
-  antialias: true,
-  powerPreference: 'high-performance',
-  preserveDrawingBuffer: false
-});
-// Crisp yet affordable resolution; adaptive scaler below keeps a steady 60 FPS
-const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
-let currentPixelRatio = MAX_PIXEL_RATIO;
+function showWebGLFallback(detail) {
+  const fb = document.getElementById('webgl-fallback');
+  const msg = document.getElementById('webgl-fallback-msg');
+  if (msg && detail) msg.textContent = detail;
+  if (fb) fb.classList.add('show');
+  const cov = document.getElementById('cover-overlay');
+  if (cov) cov.classList.add('hidden');
+}
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: false
+  });
+} catch (err) {
+  showWebGLFallback('WebGL 初始化失败：请开启浏览器硬件加速，或使用最新版 Chrome / Edge / Safari 重试。');
+  throw err;
+}
+// Quality presets (persisted) + adaptive resolution keep a steady 60 FPS across GPUs
+const QUALITY_STORE_KEY = 'popupAtlas.quality.v1';
+const QUALITY_ORDER = ['high', 'balanced', 'lite'];
+let qualityPreset = 'high';
+try {
+  const savedQ = localStorage.getItem(QUALITY_STORE_KEY);
+  if (QUALITY_ORDER.includes(savedQ)) qualityPreset = savedQ;
+  else if (window.matchMedia?.('(pointer: coarse)').matches) qualityPreset = 'balanced';
+} catch (_) { /* ignore */ }
+function getMaxPixelRatioForQuality(mode) {
+  const dpr = window.devicePixelRatio || 1;
+  if (mode === 'lite') return Math.min(dpr, 0.95);
+  if (mode === 'balanced') return Math.min(dpr, 1.15);
+  return Math.min(dpr, 1.5);
+}
+let currentPixelRatio = getMaxPixelRatioForQuality(qualityPreset);
 renderer.setPixelRatio(currentPixelRatio);
 renderer.info.autoReset = false;
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -151,6 +219,7 @@ const mats = createPaperMaterialLibrary(maps);
 const audio = new PaperSoundEngine();
 const symphony = new PaperSymphonyEngine(audio);
 const lighting = createLightingAndPostFX(renderer, scene, camera);
+lighting.setQuality(qualityPreset);
 
 // Shadow-proxy layer routing: baked pop-ups cast shadows through ONE merged proxy mesh on
 // layer 1. The main pass only sees layer 0; the sun's shadow pass additionally sees layer 1.
@@ -512,7 +581,54 @@ function refreshUIText() {
   if (btnWorkshop) btnWorkshop.textContent = t.workshopBtn;
   btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
   btnPhoto.textContent = t.photoBtn;
-  btnLang.textContent = t.langBtn;
+  btnLang.textContent = t.langSwitchBtn;
+
+  const btnMenuEl = document.getElementById('btn-menu');
+  if (btnMenuEl) btnMenuEl.textContent = t.menuBtn;
+  const elDLPlay = document.getElementById('drawer-lbl-play');
+  const elDLSys = document.getElementById('drawer-lbl-sys');
+  const elDLSave = document.getElementById('drawer-lbl-save');
+  if (elDLPlay) elDLPlay.textContent = t.drawerPlay;
+  if (elDLSys) elDLSys.textContent = t.drawerSys;
+  if (elDLSave) elDLSave.textContent = t.drawerSave;
+  const btnQualityEl = document.getElementById('btn-quality');
+  const btnCoverQEl = document.getElementById('btn-cover-quality');
+  const qText = t.qualityLabels[qualityPreset] || t.qualityLabels.high;
+  if (btnQualityEl) btnQualityEl.textContent = qText;
+  if (btnCoverQEl) btnCoverQEl.textContent = qText;
+  const btnReopenCover = document.getElementById('btn-reopen-cover');
+  if (btnReopenCover) btnReopenCover.textContent = t.reopenCover;
+  const btnResetSave = document.getElementById('btn-reset-save');
+  if (btnResetSave && !btnResetSave.classList.contains('confirm')) btnResetSave.textContent = t.resetSave;
+  const elSeedTag = document.getElementById('drawer-seed-tag');
+  if (elSeedTag) elSeedTag.textContent = ATLAS_SEED_STR;
+
+  // Cover & Finale localized text
+  const elCovTitle = document.getElementById('cover-title');
+  const elCovSub = document.getElementById('cover-sub');
+  const elCovBtn = document.getElementById('btn-start-journey');
+  const elCovLang = document.getElementById('btn-cover-lang');
+  const elCovFeats = document.getElementById('cover-features');
+  const hasSavedProgress = story.restoredCount() > 0 || director.completedCount > 0;
+  if (elCovTitle) elCovTitle.textContent = t.coverTitle;
+  if (elCovSub) elCovSub.textContent = t.coverSub;
+  if (elCovBtn) elCovBtn.textContent = hasSavedProgress ? t.coverContinue : t.coverStart;
+  if (elCovLang) elCovLang.textContent = t.coverLangToggle;
+  if (elCovFeats) {
+    elCovFeats.innerHTML = t.coverChips.map((c) => `<span class="cover-chip">${c}</span>`).join('');
+  }
+  const elFnTitle = document.getElementById('finale-title');
+  const elFnBody = document.getElementById('finale-body');
+  const elFnPost = document.getElementById('btn-finale-postcard');
+  const elFnCont = document.getElementById('btn-finale-continue');
+  if (elFnTitle) elFnTitle.textContent = t.finaleTitle;
+  if (elFnBody) elFnBody.textContent = t.finaleBody;
+  if (elFnPost) elFnPost.textContent = t.finalePostcard;
+  if (elFnCont) elFnCont.textContent = t.finaleContinue;
+  ['fn-lbl-seals', 'fn-lbl-wonders', 'fn-lbl-alcoves', 'fn-lbl-lanterns'].forEach((id, idx) => {
+    const el = document.getElementById(id);
+    if (el && t.finaleLabels[idx]) el.textContent = t.finaleLabels[idx];
+  });
 
   document.querySelectorAll('.chapter-tab').forEach((tab, idx) => {
     if (t.chapterTabs[idx]) tab.textContent = t.chapterTabs[idx];
@@ -598,6 +714,10 @@ document.getElementById('sd-close')?.addEventListener('click', closeStoryDialog)
 document.getElementById('sd-ok')?.addEventListener('click', closeStoryDialog);
 elStoryBar?.addEventListener('click', () => {
   audio.ensureContext();
+  if (story.restoredCount() >= 4) {
+    openFinaleModal();
+    return;
+  }
   if (storyDialogOpen) closeStoryDialog();
   else openStoryDialog(activeChapterIdx);
 });
@@ -1082,6 +1202,7 @@ function handlePlinthInteract(pl) {
     showCustomToast(zh
       ? `四方书脊印全部修复！习得「${act.upgradeNameZh}」· 孔明灯庆典永恒点亮！`
       : `All 4 Spine-Seals Restored! Unlocked ${act.upgradeNameEn} · Grand Festival Lit!`, 5000);
+    setTimeout(() => openFinaleModal(), 1150);
   } else {
     showCustomToast(zh
       ? `残卷奇观重焕生机 (${totalRestored}/4)！习得旅艺「${act.upgradeNameZh}」`
@@ -1146,6 +1267,13 @@ const touchControls = new TouchControls({
 
 window.addEventListener('keydown', (e) => {
   audio.ensureContext();
+  if (coverOpen) {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      dismissCover();
+    }
+    return;
+  }
   if (document.activeElement === elPostcardNote) {
     if (e.code === 'Escape') elPostcardNote.blur();
     return;
@@ -1157,6 +1285,8 @@ window.addEventListener('keydown', (e) => {
   const code = e.code;
 
   if (code === 'Escape') {
+    if (finaleOpen) { closeFinaleModal(); return; }
+    if (menuOpen) { setMenuOpen(false); return; }
     if (storyDialogOpen) { closeStoryDialog(); return; }
     if (ledgerOpen) { toggleLedger(); return; }
     if (postcardOpen) { togglePostcard(); return; }
@@ -1282,7 +1412,7 @@ wrap.addEventListener('pointerdown', (e) => {
     dragPrevY = e.clientY;
     return;
   }
-  if (e.button !== 0 || ledgerOpen || postcardOpen || letterOpen || director.isOpen) return;
+  if (e.button !== 0 || coverOpen || finaleOpen || ledgerOpen || postcardOpen || letterOpen || director.isOpen) return;
   if (storyDialogOpen) {
     closeStoryDialog();
     return;
@@ -1448,8 +1578,133 @@ function applyPixelRatio(pr) {
   lighting.resize(window.innerWidth, window.innerHeight);
 }
 
+// Release 1.0: Cover Entry, Bookmark Drawer, Quality Switcher, Reset Save & Grand Finale Modal
+const elCoverOverlay = document.getElementById('cover-overlay');
+const elMenuDrawer = document.getElementById('menu-drawer');
+const btnMenu = document.getElementById('btn-menu');
+const elFinaleOverlay = document.getElementById('finale-overlay');
+
+const _initParams = new URLSearchParams(location.search);
+let coverOpen = !(_initParams.get('nocover') === '1' || _initParams.get('play') || _initParams.get('qa') || _initParams.get('finale') === '1');
+if (!coverOpen && elCoverOverlay) elCoverOverlay.classList.add('hidden');
+let menuOpen = false;
+let finaleOpen = false;
+
+function dismissCover() {
+  if (!coverOpen) return;
+  coverOpen = false;
+  if (elCoverOverlay) elCoverOverlay.classList.add('hidden');
+  audio.ensureContext();
+  audio.playPageTurnSweep();
+  world.triggerPageFoldWave(traveler.root.position.z);
+}
+function reopenCover() {
+  setMenuOpen(false);
+  coverOpen = true;
+  refreshUIText();
+  if (elCoverOverlay) elCoverOverlay.classList.remove('hidden');
+}
+function setMenuOpen(open) {
+  menuOpen = !!open;
+  if (elMenuDrawer) elMenuDrawer.classList.toggle('open', menuOpen);
+  if (btnMenu) {
+    btnMenu.classList.toggle('active', menuOpen);
+    btnMenu.setAttribute('aria-expanded', String(menuOpen));
+  }
+}
+function cycleQualityPreset() {
+  const nextIdx = (QUALITY_ORDER.indexOf(qualityPreset) + 1) % QUALITY_ORDER.length;
+  qualityPreset = QUALITY_ORDER[nextIdx];
+  try { localStorage.setItem(QUALITY_STORE_KEY, qualityPreset); } catch (_) { /* ignore */ }
+  lighting.setQuality(qualityPreset);
+  applyPixelRatio(getMaxPixelRatioForQuality(qualityPreset));
+  perfGraceUntil = performance.now() + 3500;
+  refreshUIText();
+  const label = I18N[lang].qualityLabels[qualityPreset];
+  showCustomToast(lang === 'zh' ? `已切换 ${label}` : `Switched to ${label}`, 2400);
+}
+function openFinaleModal() {
+  if (!elFinaleOverlay) return;
+  finaleOpen = true;
+  document.getElementById('fn-seals').textContent = `${story.restoredCount()}/4`;
+  document.getElementById('fn-wonders').textContent = `${world.discoveredWonders.size}/8`;
+  document.getElementById('fn-alcoves').textContent = `${director.completedCount}/7`;
+  document.getElementById('fn-lanterns').textContent = String(world.litLanterns);
+  refreshUIText();
+  elFinaleOverlay.classList.add('open');
+  audio.playWonderStamp();
+}
+function closeFinaleModal() {
+  finaleOpen = false;
+  if (elFinaleOverlay) elFinaleOverlay.classList.remove('open');
+}
+
+document.getElementById('btn-start-journey')?.addEventListener('click', dismissCover);
+document.getElementById('btn-cover-lang')?.addEventListener('click', () => {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  refreshUIText();
+});
+document.getElementById('btn-cover-quality')?.addEventListener('click', cycleQualityPreset);
+document.getElementById('btn-quality')?.addEventListener('click', () => {
+  audio.ensureContext();
+  cycleQualityPreset();
+});
+document.getElementById('btn-reopen-cover')?.addEventListener('click', reopenCover);
+btnMenu?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  audio.ensureContext();
+  setMenuOpen(!menuOpen);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (menuOpen && elMenuDrawer && !elMenuDrawer.contains(e.target) && e.target !== btnMenu) {
+    setMenuOpen(false);
+  }
+});
+[btnWorkshop, btnWave].forEach((b) => b?.addEventListener('click', () => setMenuOpen(false)));
+
+let resetConfirmTimer = null;
+const btnResetSaveEl = document.getElementById('btn-reset-save');
+btnResetSaveEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!btnResetSaveEl.classList.contains('confirm')) {
+    btnResetSaveEl.classList.add('confirm');
+    btnResetSaveEl.textContent = I18N[lang].resetConfirm;
+    clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = setTimeout(() => {
+      btnResetSaveEl.classList.remove('confirm');
+      btnResetSaveEl.textContent = I18N[lang].resetSave;
+    }, 3600);
+    return;
+  }
+  try {
+    ['popupAtlas.alcoves.v1', 'popupAtlas.story.v1', 'popupAtlas.quest.v1', 'popupAtlas.workshop.v1'].forEach((k) => {
+      localStorage.removeItem(k);
+    });
+  } catch (_) { /* ignore */ }
+  const cleanUrl = new URL(location.href);
+  cleanUrl.searchParams.delete('reset');
+  cleanUrl.searchParams.delete('ch');
+  cleanUrl.searchParams.delete('finale');
+  location.href = cleanUrl.toString();
+});
+
+document.getElementById('btn-finale-continue')?.addEventListener('click', closeFinaleModal);
+elFinaleOverlay?.addEventListener('click', (e) => {
+  if (e.target === elFinaleOverlay) closeFinaleModal();
+});
+document.getElementById('btn-finale-postcard')?.addEventListener('click', () => {
+  closeFinaleModal();
+  const inscription = lang === 'zh' ? '四印合璧 · 山河归卷' : 'All Four Spine-Seals Reunited';
+  if (elPostcardNote) elPostcardNote.value = inscription;
+  postcardStudio.setInscription(inscription);
+  if (!postcardOpen) togglePostcard();
+});
+
 world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4, { immediate: true });
 refreshUIText();
+if (_initParams.get('finale') === '1') {
+  setTimeout(() => openFinaleModal(), 450);
+}
 
 // QA / sharing helpers: ?play=<alcove_type> opens that pastime directly
 // Restore ?ch= shared chapter on startup if present

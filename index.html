@@ -2,8 +2,19 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Pop-up Atlas — 立体书漫游奇境</title>
+  <meta name="description" content="一部可自由漫步的 3D 立体折纸书奇境：穿行翠谷丘陵、风车平原、赤岩峡谷与雪峰冰川，拉动立体书机关、修复四方书脊印、点亮孔明灯夜市，并寄出专属朱砂明信片。" />
+  <meta name="theme-color" content="#c8d8d6" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Pop-up Atlas — 立体书漫游奇境" />
+  <meta property="og:description" content="晴风微缩折纸山河 · 前方层峦翻起，身后折归书页。免费网页 3D 立体书漫游与机关修复小品。" />
+  <meta property="og:image" content="./assets/og_cover.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Pop-up Atlas — 立体书漫游奇境" />
+  <meta name="twitter:description" content="Interactive 3D miniature papercraft pop-up book adventure across 4 sculpted landforms." />
+  <meta name="twitter:image" content="./assets/og_cover.png" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <style>
     :root {
       --ink-dark: #28332f;
@@ -73,6 +84,7 @@
       pointer-events: auto;
     }
     .hud-actions {
+      position: relative; z-index: 25;
       display: flex; gap: 9px; align-items: center; flex-wrap: nowrap; justify-content: flex-end;
       padding: 6px 12px;
       border-radius: 8px;
@@ -95,6 +107,7 @@
     }
 
     .chapter-tabs {
+      position: relative; z-index: 10;
       display: flex; gap: 5px; align-items: center;
     }
     .chapter-tab {
@@ -483,15 +496,187 @@
     }
     .ledger-sheet { max-height: 88vh; overflow-y: auto; }
 
+    /* ---------- Release 1.0: Book Cover Entry & WebGL Fallback ---------- */
+    #cover-overlay {
+      position: fixed; inset: 0; z-index: 60;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+      background: radial-gradient(circle at 50% 42%, rgba(252, 248, 239, 0.72), rgba(202, 218, 214, 0.86));
+      backdrop-filter: blur(5px);
+      transition: opacity 0.62s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.62s ease;
+    }
+    #cover-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .cover-card {
+      position: relative; max-width: 470px; width: 100%;
+      padding: 32px 32px 26px; border-radius: 14px; text-align: center;
+      background: rgba(253, 249, 240, 0.94);
+      border: 1.5px solid rgba(110, 132, 122, 0.30);
+      box-shadow: 0 24px 64px rgba(32, 46, 40, 0.22), inset 0 0 0 6px rgba(253, 249, 240, 0.85), inset 0 0 0 7px rgba(196, 152, 92, 0.28);
+    }
+    .cover-emblem {
+      width: 78px; height: 78px; border-radius: 50%; object-fit: cover;
+      border: 2px solid rgba(63, 117, 104, 0.38);
+      box-shadow: 0 6px 18px rgba(40, 56, 48, 0.16);
+      margin-bottom: 14px;
+    }
+    .cover-kicker {
+      font-size: 10.5px; letter-spacing: 0.24em; text-transform: uppercase;
+      color: var(--sage-accent); font-weight: 600; margin-bottom: 6px;
+    }
+    .cover-title {
+      font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+      font-size: 26px; font-weight: 700; letter-spacing: 0.14em;
+      color: var(--ink-dark); margin-bottom: 8px;
+    }
+    .cover-sub {
+      font-size: 13px; line-height: 1.7; color: var(--ink-muted);
+      margin: 0 auto 20px; max-width: 360px;
+    }
+    .cover-cta {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 30px; border-radius: 999px; border: none; cursor: pointer;
+      background: var(--seal-coral); color: #fffaf2;
+      font-size: 14px; font-weight: 600; letter-spacing: 0.1em; font-family: inherit;
+      box-shadow: 0 10px 26px rgba(200, 62, 50, 0.30);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+    .cover-cta:hover { transform: translateY(-1px); background: #c54236; box-shadow: 0 14px 30px rgba(200, 62, 50, 0.38); }
+    .cover-cta:disabled { opacity: 0.65; cursor: wait; transform: none; }
+    .cover-meta-row {
+      display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+      margin-top: 16px; font-size: 11.5px; color: var(--ink-muted);
+    }
+    .cover-link-btn {
+      background: none; border: 1px solid rgba(110, 132, 122, 0.30); border-radius: 999px;
+      padding: 3px 11px; font-size: 11px; color: var(--ink-muted); cursor: pointer; font-family: inherit;
+      transition: all 0.15s ease;
+    }
+    .cover-link-btn:hover { color: var(--ink-dark); border-color: var(--sage-accent); }
+    .cover-features {
+      display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+      margin: 0 0 20px;
+    }
+    .cover-chip {
+      font-size: 11px; padding: 3px 10px; border-radius: 999px;
+      background: rgba(63, 117, 104, 0.09); border: 1px solid rgba(63, 117, 104, 0.22);
+      color: var(--sage-accent);
+    }
+
+    #webgl-fallback {
+      position: fixed; inset: 0; z-index: 90; display: none;
+      align-items: center; justify-content: center; padding: 24px;
+      background: #d3dfdc;
+    }
+    #webgl-fallback.show { display: flex; }
+
+    /* ---------- Streamlined Bookmark Menu Drawer ---------- */
+    .menu-anchor { position: relative; }
+    .menu-toggle-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px;
+      border: 1px solid rgba(63, 117, 104, 0.32);
+      background: rgba(63, 117, 104, 0.10);
+      color: var(--sage-accent); font-size: 11px; font-weight: 600;
+      font-family: inherit; cursor: pointer; white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .menu-toggle-btn:hover, .menu-toggle-btn.active {
+      background: var(--sage-accent); color: #fffaf3; border-color: var(--sage-accent);
+    }
+    #menu-drawer {
+      position: absolute; top: calc(100% + 8px); right: 0; width: 288px;
+      padding: 13px 14px; border-radius: 12px; z-index: 30;
+      background: rgba(252, 249, 242, 0.96);
+      border: 1px solid rgba(110, 132, 122, 0.30);
+      box-shadow: 0 16px 42px rgba(32, 44, 39, 0.20);
+      backdrop-filter: blur(10px);
+      display: none; flex-direction: column; gap: 11px;
+      pointer-events: auto;
+    }
+    #menu-drawer.open { display: flex; }
+    .drawer-section-title {
+      font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--ink-muted); margin-bottom: 5px;
+    }
+    .drawer-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+    }
+    .drawer-btn {
+      padding: 6px 9px; border-radius: 7px; cursor: pointer; text-align: left;
+      border: 1px solid rgba(110, 132, 122, 0.24); background: #fffdf8;
+      color: var(--ink-dark); font-size: 11.5px; font-family: inherit; font-weight: 500;
+      transition: all 0.15s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .drawer-btn:hover { border-color: var(--sage-accent); background: rgba(63, 117, 104, 0.06); }
+    .drawer-btn.active {
+      background: rgba(63, 117, 104, 0.13); border-color: var(--sage-accent); color: var(--sage-accent); font-weight: 600;
+    }
+    .drawer-btn.danger { color: var(--seal-coral); border-color: rgba(212, 81, 69, 0.30); }
+    .drawer-btn.danger:hover, .drawer-btn.danger.confirm {
+      background: var(--seal-coral); color: #fffaf3; border-color: var(--seal-coral);
+    }
+    .drawer-foot {
+      padding-top: 8px; border-top: 1px dashed rgba(110, 132, 122, 0.25);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 10.5px; color: var(--ink-muted);
+    }
+
+    /* ---------- Grand Finale 4/4 Restoration Colophon Modal ---------- */
+    .finale-sheet {
+      position: relative; max-width: 540px; width: 100%;
+      padding: 30px 30px 24px; border-radius: 14px; text-align: center;
+      background: #fdf9f0;
+      border: 1.5px solid rgba(200, 148, 72, 0.45);
+      box-shadow: 0 24px 70px rgba(32, 42, 38, 0.32), inset 0 0 0 6px #fdf9f0, inset 0 0 0 7px rgba(212, 81, 69, 0.26);
+      color: var(--ink-dark);
+    }
+    .finale-seals {
+      display: flex; justify-content: center; gap: 12px; margin: 14px 0 16px;
+    }
+    .finale-seal-badge {
+      width: 46px; height: 46px; border-radius: 8px;
+      display: grid; place-items: center;
+      background: var(--seal-coral); color: #fff8ee;
+      font-family: "Noto Serif SC", "Songti SC", serif; font-size: 20px; font-weight: 700;
+      box-shadow: inset 0 0 0 2px rgba(255, 246, 232, 0.78), 0 6px 14px rgba(152, 46, 36, 0.26);
+    }
+    .finale-stats {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      margin: 16px 0 20px; padding: 12px 10px; border-radius: 10px;
+      background: rgba(63, 117, 104, 0.07); border: 1px solid rgba(63, 117, 104, 0.20);
+    }
+    .finale-stat-val { font-size: 17px; font-weight: 700; color: var(--sage-accent); }
+    .finale-stat-lbl { font-size: 10.5px; color: var(--ink-muted); margin-top: 2px; }
+    .finale-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+
     @media (max-width: 1080px) {
-      .hud-actions { flex-wrap: wrap; }
       #workshop-dock { flex-wrap: wrap; }
     }
     @media (max-width: 860px) {
-      .hud-top { top: 10px; left: 12px; right: 12px; flex-direction: column; }
-      .hud-right { align-items: flex-start; }
-      .hud-bottom { bottom: 10px; left: 12px; right: 12px; flex-direction: column; align-items: flex-start; gap: 5px; }
+      .hud-top { top: 10px; left: 10px; right: 10px; gap: 8px; flex-wrap: wrap; }
+      .title-group { padding: 8px 11px; flex: 1 1 260px; }
+      .title-sub { display: none; }
+      .hud-right { align-items: flex-end; flex: 1 1 auto; }
+      .hud-bottom { bottom: 10px; left: 10px; right: 10px; gap: 6px; }
       .ledger-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .hud-top { flex-direction: column; align-items: stretch; gap: 6px; }
+      .title-group { flex: 0 0 auto; width: 100%; padding: 7px 10px; }
+      .title-main { font-size: 13px; letter-spacing: 0.08em; }
+      .status-strip { gap: 6px; font-size: 10.5px; }
+      #stat-lanterns, #stat-alcoves, #stat-season, #stat-outfit,
+      .status-strip .pill-divider:nth-of-type(n+4) { display: none; }
+      .story-bar { font-size: 10.5px; padding: 4px 8px; margin-top: 4px; }
+      .hud-right { flex: 0 0 auto; width: 100%; align-items: stretch; gap: 5px; }
+      .hud-actions { justify-content: space-between; padding: 5px 8px; gap: 6px; }
+      .chapter-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+      .chapter-tab { flex-shrink: 0; font-size: 10px; padding: 4px 8px; }
+      #menu-drawer { right: 0; width: min(290px, calc(100vw - 20px)); }
+      #ui-hint { display: none; }
+      .hud-bottom { justify-content: flex-end; }
+      .finale-stats { grid-template-columns: repeat(2, 1fr); }
+      .cover-card { padding: 24px 20px 20px; }
+      .cover-title { font-size: 22px; }
     }
     .story-bar {
       margin-top: 6px;
@@ -594,8 +779,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        "three": "./vendor/three/build/three.module.min.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
   </script>
@@ -631,16 +816,43 @@
 
     <div class="hud-right">
       <nav class="hud-actions" aria-label="Controls">
-        <button class="text-action" id="btn-wander" type="button">自动漫游 · 关</button>
-        <button class="text-action active" id="btn-audio" type="button">纸音 · 开</button>
-        <button class="text-action active" id="btn-music" type="button">配乐 · 开 [M]</button>
-        <button class="text-action" id="btn-light" type="button">晴光 [L]</button>
-        <button class="text-action" id="btn-festival" type="button">夜市 [N]</button>
-        <button class="text-action" id="btn-wave" type="button">翻折波 [G]</button>
-        <button class="text-action" id="btn-workshop" type="button">工坊 [B]</button>
         <button class="text-action" id="btn-ledger" type="button">奇观印章 [J]</button>
         <button class="text-action" id="btn-photo" type="button">明信片 [R]</button>
-        <button class="text-action" id="btn-lang" type="button">EN</button>
+        <button class="text-action" id="btn-festival" type="button">夜市 [N]</button>
+        <div class="menu-anchor">
+          <button class="menu-toggle-btn" id="btn-menu" type="button" aria-expanded="false">书签菜单 ▾</button>
+          <div id="menu-drawer" role="menu" aria-label="Atlas Menu">
+            <div>
+              <div class="drawer-section-title" id="drawer-lbl-play">游历与造景</div>
+              <div class="drawer-grid">
+                <button class="drawer-btn" id="btn-wander" type="button">自动漫游 · 关</button>
+                <button class="drawer-btn" id="btn-workshop" type="button">工坊 [B]</button>
+                <button class="drawer-btn" id="btn-light" type="button">晴光 [L]</button>
+                <button class="drawer-btn" id="btn-wave" type="button">翻折波 [G]</button>
+              </div>
+            </div>
+            <div>
+              <div class="drawer-section-title" id="drawer-lbl-sys">视听与画质</div>
+              <div class="drawer-grid">
+                <button class="drawer-btn active" id="btn-audio" type="button">纸音 · 开</button>
+                <button class="drawer-btn active" id="btn-music" type="button">配乐 · 开 [M]</button>
+                <button class="drawer-btn active" id="btn-quality" type="button">画质 · 精致</button>
+                <button class="drawer-btn" id="btn-lang" type="button">语言 · EN</button>
+              </div>
+            </div>
+            <div>
+              <div class="drawer-section-title" id="drawer-lbl-save">书卷存档</div>
+              <div class="drawer-grid">
+                <button class="drawer-btn" id="btn-reopen-cover" type="button">返回封面</button>
+                <button class="drawer-btn danger" id="btn-reset-save" type="button">重开新卷</button>
+              </div>
+            </div>
+            <div class="drawer-foot">
+              <span id="drawer-ver">Pop-up Atlas v1.0</span>
+              <span id="drawer-seed-tag">Seed</span>
+            </div>
+          </div>
+        </div>
       </nav>
       <div class="chapter-tabs" aria-label="Chapters">
         <button class="chapter-tab active" data-ch="0" type="button">I · 晴风翠谷</button>
@@ -770,6 +982,62 @@
           <button class="postcard-btn coral" id="btn-save-postcard" type="button">保存明信片 PNG</button>
           <button class="modal-close-pill" id="btn-close-postcard" type="button">关闭 · Esc</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Release 1.0: Sunlit Book Cover Opening Overlay -->
+  <div id="cover-overlay" role="dialog" aria-modal="true" aria-label="Pop-up Atlas Cover">
+    <div class="cover-card">
+      <img class="cover-emblem" src="./assets/atlas_bookplate_emblem.jpg" alt="Pop-up Atlas Emblem" />
+      <div class="cover-kicker" id="cover-kicker">POP-UP ATLAS · EDITION 1.0</div>
+      <h1 class="cover-title" id="cover-title">立体书漫游奇境</h1>
+      <p class="cover-sub" id="cover-sub">晴风微缩折纸山河 · 前方层峦翻起，身后折归书页。拉动立体书机关、集星修复四方书脊印，点亮满卷孔明灯夜。</p>
+      <div class="cover-features" id="cover-features">
+        <span class="cover-chip">四章山河地貌</span>
+        <span class="cover-chip">3D 立体书机关</span>
+        <span class="cover-chip">七处秘境雅趣</span>
+        <span class="cover-chip">朱砂明信片工坊</span>
+      </div>
+      <button class="cover-cta" id="btn-start-journey" type="button">翻开书卷 · 开始漫游</button>
+      <div class="cover-meta-row">
+        <button class="cover-link-btn" id="btn-cover-lang" type="button">Switch to English</button>
+        <button class="cover-link-btn" id="btn-cover-quality" type="button">画质 · 精致</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WebGL Unavailable / Startup Error Graceful Fallback -->
+  <div id="webgl-fallback" role="alert">
+    <div class="cover-card">
+      <div class="cover-kicker">WEBGL REQUIRED</div>
+      <h2 class="cover-title" style="font-size: 20px;">未能初始化 3D 立体书画布</h2>
+      <p class="cover-sub" id="webgl-fallback-msg">当前浏览器暂未开启 WebGL 硬件加速，请使用最新版 Chrome / Edge / Safari 并在浏览器设置中开启图形加速后刷新重试。</p>
+      <button class="cover-cta" type="button" onclick="location.reload()">重新加载书卷</button>
+    </div>
+  </div>
+
+  <!-- Grand Finale 4/4 Spine-Seal Colophon Ceremony Modal -->
+  <div class="modal-overlay" id="finale-overlay">
+    <div class="finale-sheet">
+      <div class="cover-kicker" id="finale-kicker">THE UNFOLDING ATLAS · FINALE</div>
+      <h2 class="cover-title" id="finale-title" style="font-size: 22px; margin-bottom: 6px;">四印合璧 · 山河归卷</h2>
+      <div class="finale-seals">
+        <div class="finale-seal-badge">墨</div>
+        <div class="finale-seal-badge">风</div>
+        <div class="finale-seal-badge">青</div>
+        <div class="finale-seal-badge">星</div>
+      </div>
+      <p class="cover-sub" id="finale-body" style="margin-bottom: 12px;">四方书脊印全部归位，水车、大风车、五重晴霞塔与云冠圣殿齐明，满城孔明灯为你的旅途升空。愿这片纸上人间长伴晴风。</p>
+      <div class="finale-stats">
+        <div><div class="finale-stat-val" id="fn-seals">4/4</div><div class="finale-stat-lbl" id="fn-lbl-seals">书脊印修复</div></div>
+        <div><div class="finale-stat-val" id="fn-wonders">0/8</div><div class="finale-stat-lbl" id="fn-lbl-wonders">奇观藏书印</div></div>
+        <div><div class="finale-stat-val" id="fn-alcoves">0/7</div><div class="finale-stat-lbl" id="fn-lbl-alcoves">秘境雅趣</div></div>
+        <div><div class="finale-stat-val" id="fn-lanterns">0</div><div class="finale-stat-lbl" id="fn-lbl-lanterns">点亮街灯</div></div>
+      </div>
+      <div class="finale-actions">
+        <button class="postcard-btn coral" id="btn-finale-postcard" type="button">拍摄通关纪念明信片</button>
+        <button class="postcard-btn secondary" id="btn-finale-continue" type="button">继续自由漫游</button>
       </div>
     </div>
   </div>
