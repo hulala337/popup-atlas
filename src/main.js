@@ -57,7 +57,7 @@ const I18N = {
     clearStampsBtn: '重盖印章',
     shareSeedBtn: '复制山河种子链接',
     lightShort: ['晨光', '晴昼', '桃霞', '朗空'],
-    chapterTabs: ['I · 晴风翠谷', 'II · 暖阳花野', 'III · 桃霞水乡', 'IV · 晴雪云城'],
+    chapterTabs: ['I · 晴风翠谷', 'II · 风车平原', 'III · 赤岩峡谷', 'IV · 雪峰冰川'],
     closeEsc: '关闭 · Esc',
     unsealed: '未印',
     seasonTip: '点击恢复随章节自然时令',
@@ -103,7 +103,7 @@ const I18N = {
     clearStampsBtn: 'Clear Stamps',
     shareSeedBtn: 'Copy Share URL',
     lightShort: ['Morning', 'Noon', 'Afterglow', 'Alpine'],
-    chapterTabs: ['I · Spring Valley', 'II · Windmill Meadow', 'III · Viaduct Waterway', 'IV · Alpine Citadel'],
+    chapterTabs: ['I · Spring Valley', 'II · Windmill Plains', 'III · Red-Rock Canyon', 'IV · Snowpeak Glacier'],
     closeEsc: 'Close · Esc',
     unsealed: 'Unsealed',
     seasonTip: 'Click to restore chapter natural season',
@@ -122,9 +122,13 @@ const wrap = document.getElementById('canvas-wrap');
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
-  preserveDrawingBuffer: true
+  preserveDrawingBuffer: false
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Crisp yet affordable resolution; adaptive scaler below keeps a steady 60 FPS
+const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
+let currentPixelRatio = MAX_PIXEL_RATIO;
+renderer.setPixelRatio(currentPixelRatio);
+renderer.info.autoReset = false;
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -143,6 +147,25 @@ const mats = createPaperMaterialLibrary(maps);
 const audio = new PaperSoundEngine();
 const symphony = new PaperSymphonyEngine(audio);
 const lighting = createLightingAndPostFX(renderer, scene, camera);
+
+// Shadow-proxy layer routing: baked pop-ups cast shadows through ONE merged proxy mesh on
+// layer 1. The main pass only sees layer 0; the sun's shadow pass additionally sees layer 1.
+let shadowLayerPass = false;
+Object.defineProperty(camera.layers, 'mask', {
+  get: () => (shadowLayerPass ? 3 : 1),
+  set: () => {}
+});
+scene.onBeforeRender = () => {
+  shadowLayerPass = false;
+};
+{
+  const sunShadow = lighting.sunLight.shadow;
+  const origUpdate = sunShadow.updateMatrices.bind(sunShadow);
+  sunShadow.updateMatrices = (light, vp) => {
+    shadowLayerPass = true;
+    origUpdate(light, vp);
+  };
+}
 const atlasBook = createGrandAtlasBook(maps, mats);
 scene.add(atlasBook.root);
 
@@ -552,6 +575,7 @@ function applyChapterTeleport(chapterIdx) {
     (targetZ - 3.6) + Math.cos(cameraOrbitYaw) * (21.8 * cameraZoom)
   );
   activeChapterIdx = chapterIdx;
+  perfGraceUntil = performance.now() + 3500;
   refreshUIText();
   document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
     b.classList.toggle('active', idx === chapterIdx);
@@ -1077,6 +1101,16 @@ let lastTime = performance.now();
 let fpsAccum = 0;
 let fpsFrames = 0;
 let displayedFps = 60;
+let lowFpsTime = 0;
+let perfGraceUntil = performance.now() + 4500;
+const SHOW_PERF = new URLSearchParams(location.search).get('perf') === '1';
+
+function applyPixelRatio(pr) {
+  currentPixelRatio = pr;
+  renderer.setPixelRatio(pr);
+  if (lighting.composer.setPixelRatio) lighting.composer.setPixelRatio(pr);
+  lighting.resize(window.innerWidth, window.innerHeight);
+}
 
 world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4, { immediate: true });
 refreshUIText();
@@ -1152,6 +1186,19 @@ function animate(now) {
     displayedFps = Math.round(fpsFrames / fpsAccum);
     fpsAccum = 0;
     fpsFrames = 0;
+    // Adaptive resolution: gently trade pixels for a locked 60 FPS on slower GPUs
+    if (now > perfGraceUntil) {
+      if (displayedFps < 55) {
+        lowFpsTime += 0.5;
+        if (lowFpsTime >= 1.5 && currentPixelRatio > 0.8) {
+          applyPixelRatio(Math.max(0.8, currentPixelRatio - 0.15));
+          lowFpsTime = 0;
+          perfGraceUntil = now + 2500;
+        }
+      } else {
+        lowFpsTime = Math.max(0, lowFpsTime - 0.5);
+      }
+    }
   }
 
   const pos = traveler.root.position;
@@ -1190,6 +1237,7 @@ function animate(now) {
   quest.updateBlends(dt, seasons.current);
   world.winterBlend = quest.winterBlend;
   world.summerBlend = quest.summerBlend;
+  world.seasonId = seasons.current;
 
   const activeUpdraft = world.checkUpdraftAt(pos.x, pos.z);
   const isSummer = seasons.current === 'summer';
@@ -1214,8 +1262,30 @@ function animate(now) {
     traversalMode === 'skate' ? (desiredDir.lengthSq() > 0.01 ? 3.6 : 1.85) : 9.0;
   playerVel.lerp(targetVel, Math.min(1, dt * accelRate));
 
+  const prevX = pos.x;
+  const prevZ = pos.z;
   pos.x += playerVel.x * dt;
   pos.z += playerVel.z * dt;
+
+  // Canyon cliffs & steep massifs can't be walked up — slide along them instead
+  if (traversalMode !== 'glide') {
+    const maxRise = 1.3;
+    if (world.groundRise(prevX, prevZ, pos.x, pos.z) > maxRise) {
+      if (world.groundRise(prevX, prevZ, pos.x, prevZ) <= maxRise) {
+        pos.z = prevZ;
+      } else if (world.groundRise(prevX, prevZ, prevX, pos.z) <= maxRise) {
+        pos.x = prevX;
+      } else {
+        pos.x = prevX;
+        pos.z = prevZ;
+        playerVel.multiplyScalar(0.4);
+        if (walkTarget) {
+          walkTarget = null;
+          pendingAutoAction = null;
+        }
+      }
+    }
+  }
 
   if (traversalMode !== 'glide') {
     world.resolveObstacles(pos, 0.34);
@@ -1359,8 +1429,11 @@ function animate(now) {
     ? (lang === 'zh' ? telemetry.nearestLandmark.landmarkNameZh : telemetry.nearestLandmark.landmarkNameEn)
     : (lang === 'zh' ? ch.titleZh.split('·')[1].trim() : ch.titleEn.split('·')[1].trim());
 
-  elStats.textContent = `${displayedFps} FPS · ${telemetry.unfoldedCount}/${telemetry.totalPopups} POP-UPS · ${landmarkText}`;
+  elStats.textContent = SHOW_PERF
+    ? `${displayedFps} FPS · ${renderer.info.render.calls} DC · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tri · PR ${currentPixelRatio.toFixed(2)}`
+    : `${displayedFps} FPS · ${telemetry.unfoldedCount}/${telemetry.totalPopups} POP-UPS · ${landmarkText}`;
 
+  renderer.info.reset();
   lighting.composer.render();
 }
 

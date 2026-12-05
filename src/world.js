@@ -14,7 +14,6 @@ import {
   createLanternPagoda,
   createAstrolabeObservatory,
   createCloudCrownCitadel,
-  createSlottedTree,
   createStreetLantern,
   createPullTabMechanism,
   createUpdraftSpiral,
@@ -59,57 +58,98 @@ import {
   createAlpineCairnAndFlags,
   createChapterRiverCraft
 } from './chapterBiomes.js';
+import {
+  CHUNK_LEN,
+  ATLAS_SEED_STR,
+  SEED_PHASE,
+  LANDFORMS,
+  seeded,
+  fbm,
+  getRiverCenterX,
+  getRiverHalfWidth,
+  getRoadCenterX,
+  getTerrainHeight,
+  getGroundY,
+  getTerrainSlope,
+  getFootprintGroundY,
+  getAlcoveLayout
+} from './terrain.js';
+import { buildTerrainChunk } from './terrainMesh.js';
+import { bakeStaticObject } from './staticBatch.js';
+import { InstancedPopupBatch, getTreeProto, buildGroundCover } from './instancedProps.js';
 
-// Local (vignette frame, rotated by rotY) -> world helper for pop-up pivots
-function vignetteToWorld(px, pz, rotY, lx, ly, lz) {
-  const c = Math.cos(rotY);
-  const s = Math.sin(rotY);
-  return new THREE.Vector3(px + lx * c + lz * s, 0.06 + ly, pz - lx * s + lz * c);
+export {
+  CHUNK_LEN,
+  ATLAS_SEED_STR,
+  getRiverCenterX,
+  getRiverHalfWidth,
+  getRoadCenterX,
+  getGroundY,
+  getTerrainHeight
+};
+
+const GROUND_Y_LOCAL = 0.06;
+function smooth01(e0, e1, v) {
+  const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
 }
 
-export const CHUNK_LEN = 12;
+// Local (vignette frame, rotated by rotY) -> world helper for pop-up pivots
+function vignetteToWorld(px, pz, rotY, lx, ly, lz, baseY = 0.06) {
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  return new THREE.Vector3(px + lx * c + lz * s, baseY + ly, pz - lx * s + lz * c);
+}
 
-// Fresh, bright, airy watercolor-gouache palettes across all 4 chapters!
+// Four chapters = four genuinely different LANDFORMS (see terrain.js)
 export const CHAPTERS = [
   {
     id: 0,
     titleEn: 'Chapter I · Spring Breeze Valley',
     titleZh: '第一章 · 晴风翠谷水坊',
+    landform: 'valley',
     lightingPreset: 0,
     mountainStyle: 'terraced_hills',
-    mountainPalette: [0x6fa876, 0x88bd78, 0xdcb464, 0x629b84, 0x99c4a2, 0xcf8a68],
+    mountainPalette: [0x6fa876, 0x88bd78, 0x7fb08a, 0x629b84, 0x99c4a2, 0xa8bf7c],
     snowCapped: false,
-    trees: ['bamboo', 'sakura', 'moss', 'bamboo', 'pine']
+    trees: ['bamboo', 'sakura', 'moss', 'pine'],
+    forest: ['pine', 'moss', 'sakura', 'bamboo']
   },
   {
     id: 1,
-    titleEn: 'Chapter II · Sunlit Windmill Meadow',
-    titleZh: '第二章 · 暖阳风车花野',
+    titleEn: 'Chapter II · Sunlit Windmill Plains',
+    titleZh: '第二章 · 暖阳风车平原',
+    landform: 'plains',
     lightingPreset: 1,
     mountainStyle: 'pastoral_bluffs',
     mountainPalette: [0xe8bf64, 0x95c274, 0xdfa066, 0xa8c67e, 0xd8b47c, 0x7eb07c],
     snowCapped: false,
-    trees: ['cypress', 'ginkgo', 'poplar_gold', 'cypress', 'ginkgo']
+    trees: ['cypress', 'ginkgo', 'poplar_gold'],
+    forest: ['cypress', 'ginkgo', 'poplar_gold']
   },
   {
     id: 2,
-    titleEn: 'Chapter III · Rosy Viaduct Waterway',
-    titleZh: '第三章 · 桃霞虹桥水乡',
+    titleEn: 'Chapter III · Red-Rock Viaduct Canyon',
+    titleZh: '第三章 · 赤岩虹桥峡谷',
+    landform: 'canyon',
     lightingPreset: 2,
     mountainStyle: 'karst_peaks',
-    mountainPalette: [0x7694b0, 0xd98c88, 0x8ea8bd, 0xe8a87c, 0x68849e, 0xc9828b],
+    mountainPalette: [0xc98a62, 0xd9a77a, 0xb7795a, 0xe2bd8c, 0xa86f55, 0xd29a70],
     snowCapped: false,
-    trees: ['peach_cloud', 'maple_cloud', 'maple', 'sakura', 'peach_cloud']
+    trees: ['maple_cloud', 'pine', 'maple', 'peach_cloud'],
+    forest: ['pine', 'maple', 'maple_cloud']
   },
   {
     id: 3,
-    titleEn: 'Chapter IV · Clear Alpine Citadel',
-    titleZh: '第四章 · 晴雪云冠圣城',
+    titleEn: 'Chapter IV · Snowpeak Glacier Citadel',
+    titleZh: '第四章 · 雪峰冰川圣城',
+    landform: 'alpine',
     lightingPreset: 3,
     mountainStyle: 'alpine_spires',
     mountainPalette: [0x7aa8c2, 0xa6cce0, 0x6794a8, 0x8eb8cf, 0x5c8399, 0xc2dfed],
     snowCapped: true,
-    trees: ['crystal_cedar', 'frost', 'crystal_cedar', 'pine', 'frost']
+    trees: ['crystal_cedar', 'frost', 'pine'],
+    forest: ['crystal_cedar', 'frost', 'crystal_cedar', 'pine']
   }
 ];
 
@@ -118,60 +158,23 @@ export const WONDERS_CATALOG = [
   { id: 'archbridge', chapter: 0, nameEn: 'Twin-Rib Timber Arch Bridge', nameZh: '双肋叠木折纸桥', sealZh: '叠桥印', sealEn: 'Bridge' },
   { id: 'windmill', chapter: 1, nameEn: 'Highland Lattice Windmill', nameZh: '高塔四翼大风车', sealZh: '风翼印', sealEn: 'Wind' },
   { id: 'skyglider', chapter: 1, nameEn: 'Updraft Glider Sanctuary', nameZh: '乘风折纸滑翔台', sealZh: '乘风印', sealEn: 'Glide' },
-  { id: 'viaduct', chapter: 2, nameEn: 'Three-Arch Canyon Viaduct', nameZh: '桃霞三孔高架桥', sealZh: '长虹印', sealEn: 'Arch' },
+  { id: 'viaduct', chapter: 2, nameEn: 'Three-Arch Canyon Viaduct', nameZh: '赤岩三孔高架桥', sealZh: '长虹印', sealEn: 'Arch' },
   { id: 'pagoda', chapter: 2, nameEn: 'Five-Tier Eave Pagoda', nameZh: '五重飞檐晴霞塔', sealZh: '飞檐印', sealEn: 'Pagoda' },
   { id: 'astrolabe', chapter: 3, nameEn: 'Celestial Armillary Ziggurat', nameZh: '浑天星象观星台', sealZh: '观星印', sealEn: 'Star' },
   { id: 'citadel', chapter: 3, nameEn: 'Cloud-Crown Paper Citadel', nameZh: '云冠立体中心圣殿', sealZh: '圣殿印', sealEn: 'Crown' }
 ];
 
-const RAW_SEED = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('seed') : null;
-export const ATLAS_SEED_STR = RAW_SEED || `atlas-${Math.floor(1000 + Math.random() * 9000)}`;
-const SEED_PHASE = [...ATLAS_SEED_STR].reduce((acc, ch, idx) => acc + ch.charCodeAt(0) * (idx + 17), 0) * 0.137;
-
-function seeded(n, salt = 0) {
-  const x = Math.sin(n * 127.1 + salt * 311.7 + SEED_PHASE * 53.7 + 19.19) * 47453.5453123;
-  return x - Math.floor(x);
-}
-
-// Multi-harmonic organic meandering river centerline inside BOOK_WIDTH = 38 (never a repetitive sine wave!)
-export function getRiverCenterX(z) {
-  return (
-    Math.sin(z * 0.068 + SEED_PHASE * 0.37) * 2.85 +
-    Math.cos(z * 0.031 + 1.15 + SEED_PHASE * 0.21) * 1.95 +
-    Math.sin(z * 0.143 + SEED_PHASE * 0.63) * 0.55 +
-    1.75
-  );
-}
-
-// Smooth C1 chapter-aware river half-width: brisk valley stream -> narrow meadow brook -> wide Jiangnan canal -> alpine gorge!
-const CHAPTER_RIVER_WIDTHS = [1.46, 1.26, 2.02, 1.38];
-export function getRiverHalfWidth(z) {
-  const span = CHUNK_LEN * 3;
-  const f = Math.max(0, -z + CHUNK_LEN * 0.5) / span;
-  const idx0 = Math.floor(f) % 4;
-  const idx1 = (idx0 + 1) % 4;
-  const frac = f - Math.floor(f);
-  // Smooth blend only across the final 22% of a 3-chunk chapter boundary
-  const t = frac > 0.78 ? THREE.MathUtils.smoothstep((frac - 0.78) / 0.22, 0, 1) : 0;
-  const baseW = THREE.MathUtils.lerp(CHAPTER_RIVER_WIDTHS[idx0], CHAPTER_RIVER_WIDTHS[idx1], t);
-  const organicSwell =
-    Math.sin(z * 0.097 + 0.9 + SEED_PHASE * 0.29) * 0.28 +
-    Math.cos(z * 0.213 + SEED_PHASE * 0.51) * 0.14;
-  return Math.max(1.06, baseW + organicSwell);
-}
-
-// Organic meandering expedition post-road that breathes away from and toward the riverbank
-export function getRoadCenterX(z) {
-  const swing =
-    Math.sin(z * 0.079 + 0.6 + SEED_PHASE * 0.33) * 0.42 +
-    Math.cos(z * 0.19 + SEED_PHASE * 0.17) * 0.18;
-  return getRiverCenterX(z) - getRiverHalfWidth(z) - 1.58 + swing;
-}
-
 export function getChapterIndexForChunk(chunkIdx) {
   const forwardIdx = Math.max(0, -chunkIdx);
   return Math.floor(forwardIdx / 3) % CHAPTERS.length;
 }
+
+const SEASON_TINTS = {
+  spring: { color: new THREE.Color(0xffffff), mix: 0.0 },
+  summer: { color: new THREE.Color(0x8fb873), mix: 0.14 },
+  autumn: { color: new THREE.Color(0xd9a66a), mix: 0.32 },
+  winter: { color: new THREE.Color(0xe1e8eb), mix: 0.6 }
+};
 
 export class PopupWorldManager {
   constructor(scene, maps, mats, audio, callbacks = {}) {
@@ -192,41 +195,36 @@ export class PopupWorldManager {
       new THREE.Plane(new THREE.Vector3(0, 0, -1), 24.2)
     ];
 
-    this.pageTopMat = new THREE.MeshStandardMaterial({
-      color: 0xede4d0,
-      map: maps.bookPageMap,
+    // Vertex-coloured landform ground (valley sage / plains grass / canyon strata / alpine snow)
+    this.terrainUniforms = {
+      uSeasonTint: { value: new THREE.Color(1, 1, 1) },
+      uSeasonMix: { value: 0 }
+    };
+    this.terrainMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: maps.paperFiberMap,
       bumpMap: maps.paperBumpMap,
-      bumpScale: 0.016,
-      roughness: 0.93,
+      bumpScale: 0.012,
+      roughness: 0.95,
       metalness: 0.0,
       clippingPlanes: this.clipPlanes,
-      clipShadows: true
+      clipShadows: true,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 2
     });
-
-    // Pooled organic die-cut watercolor meadow turf pads (soothing green/seasonal ground patches on the folio!)
-    const turfShapeA = new THREE.Shape();
-    for (let i = 0; i < 12; i++) {
-      const a1 = (i / 12) * Math.PI * 2;
-      const a2 = ((i + 1) / 12) * Math.PI * 2;
-      const am = (a1 + a2) * 0.5;
-      const r = 1.0 + (i % 3 === 0 ? 0.18 : -0.08);
-      if (i === 0) turfShapeA.moveTo(Math.cos(a1), Math.sin(a1) * 0.72);
-      turfShapeA.quadraticCurveTo(Math.cos(am) * r * 1.14, Math.sin(am) * r * 0.82, Math.cos(a2), Math.sin(a2) * 0.72);
-    }
-    turfShapeA.closePath();
-    this.sharedTurfGeo = poolGeo(new THREE.ExtrudeGeometry(turfShapeA, {
-      depth: 0.012,
-      bevelEnabled: false,
-      curveSegments: 6
-    }));
-    this.sharedTurfGeo.rotateX(-Math.PI / 2);
-
-    this.clippedTurfMats = [0xb9cfa8, 0xc4d5ae, 0xaec6a2].map((hex) => {
-      const m = mats.makeCard(hex, { roughness: 0.94, bumpScale: 0.014 });
-      m.clippingPlanes = this.clipPlanes;
-      m.clipShadows = true;
-      return m;
-    });
+    this.terrainMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSeasonTint = this.terrainUniforms.uSeasonTint;
+      shader.uniforms.uSeasonMix = this.terrainUniforms.uSeasonMix;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uSeasonTint;\nuniform float uSeasonMix;')
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uSeasonTint * (0.82 + 0.18 * diffuseColor.g), uSeasonMix);'
+        );
+    };
+    this.seasonId = null;
 
     this.clippedCutRim = mats.cutEdgeRim.clone();
     this.clippedCutRim.clippingPlanes = this.clipPlanes;
@@ -240,14 +238,15 @@ export class PopupWorldManager {
 
     this.clippedCobbleMat = mats.cobblePath.clone();
     this.clippedCobbleMat.clippingPlanes = this.clipPlanes;
+    this.clippedCobbleMat.polygonOffset = true;
+    this.clippedCobbleMat.polygonOffsetFactor = -1;
+    this.clippedCobbleMat.polygonOffsetUnits = -2;
 
-    // Pooled chunk-level micro geometries (riverbed, ripples, drifting skiffs)
+    // Pooled chunk-level micro geometries (riverbed, ripples)
     const halfW = BOOK_WIDTH * 0.5 - 1.5;
     this.sharedBedGeo = poolGeo(new THREE.PlaneGeometry(halfW * 2, CHUNK_LEN + 0.06));
     this.sharedBedGeo.rotateX(-Math.PI / 2);
     this.sharedRippleGeo = poolGeo(new THREE.BoxGeometry(0.07, 0.018, 0.78));
-    this.sharedSkiffHullGeo = poolGeo(new THREE.ConeGeometry(0.13, 0.38, 4));
-    this.sharedSkiffSailGeo = poolGeo(new THREE.ConeGeometry(0.08, 0.18, 3));
 
     this.chunks = new Map();
     this.discoveredWonders = new Set();
@@ -278,6 +277,7 @@ export class PopupWorldManager {
     const zMid = (zMax + zMin) * 0.5;
     const chapterIdx = getChapterIndexForChunk(chunkIdx);
     const chapter = CHAPTERS[chapterIdx];
+    const frozen = LANDFORMS[chapterIdx].frozen;
 
     const chunkGroup = new THREE.Group();
     const popups = [];
@@ -292,101 +292,70 @@ export class PopupWorldManager {
     const interactives = [];
     const rillSpots = [];
     const obstacles = [];
+    const batches = [];
 
     const halfW = BOOK_WIDTH * 0.5 - 1.5;
     const samples = 18;
 
     // ------------------------------------------------------------------------
-    // A. MINIATURE 5-LAYER RECESSED CRYSTAL-MINT TO TURQUOISE PAPER RIVER
+    // A. RECESSED 5-LAYER PAPER RIVER (strata scale with the landform's river width)
     // ------------------------------------------------------------------------
+    const riverGroup = new THREE.Group();
     const bedMesh = new THREE.Mesh(this.sharedBedGeo, this.clippedRiverMats[4]);
     bedMesh.position.set(0, -0.38, zMid);
     bedMesh.receiveShadow = true;
-    chunkGroup.add(bedMesh);
+    riverGroup.add(bedMesh);
 
     const buildSteppedBankPair = (yTop, thickness, widenOffset, faceMat) => {
       const leftShape = new THREE.Shape();
-      leftShape.moveTo(-halfW, -zMax);
-      for (let i = 0; i <= samples; i++) {
-        const wz = zMax - (i / samples) * CHUNK_LEN;
-        const edgeX = Math.max(-halfW + 0.35, getRiverCenterX(wz) - getRiverHalfWidth(wz) - widenOffset);
-        leftShape.lineTo(edgeX, -wz);
-      }
-      leftShape.lineTo(-halfW, -zMin);
-      leftShape.closePath();
-
       const rightShape = new THREE.Shape();
+      leftShape.moveTo(-halfW, -zMax);
       rightShape.moveTo(halfW, -zMax);
       for (let i = 0; i <= samples; i++) {
         const wz = zMax - (i / samples) * CHUNK_LEN;
-        const edgeX = Math.min(halfW - 0.35, getRiverCenterX(wz) + getRiverHalfWidth(wz) + widenOffset);
-        rightShape.lineTo(edgeX, -wz);
+        const rc = getRiverCenterX(wz);
+        const hw = getRiverHalfWidth(wz);
+        const k = THREE.MathUtils.clamp(hw / 1.46, 0.55, 1.15);
+        const off = Math.max(0.035, hw + widenOffset * k);
+        leftShape.lineTo(Math.max(-halfW + 0.35, rc - off), -wz);
       }
+      for (let i = 0; i <= samples; i++) {
+        const wz = zMax - (i / samples) * CHUNK_LEN;
+        const rc = getRiverCenterX(wz);
+        const hw = getRiverHalfWidth(wz);
+        const k = THREE.MathUtils.clamp(hw / 1.46, 0.55, 1.15);
+        const off = Math.max(0.035, hw + widenOffset * k);
+        rightShape.lineTo(Math.min(halfW - 0.35, rc + off), -wz);
+      }
+      leftShape.lineTo(-halfW, -zMin);
+      leftShape.closePath();
       rightShape.lineTo(halfW, -zMin);
       rightShape.closePath();
 
       [leftShape, rightShape].forEach((sh) => {
         const geo = new THREE.ExtrudeGeometry(sh, {
           depth: thickness,
-          bevelEnabled: true,
-          bevelSize: 0.010,
-          bevelThickness: 0.010,
+          bevelEnabled: false,
           curveSegments: 8
         });
         const mesh = new THREE.Mesh(geo, [faceMat, this.clippedCutRim]);
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.y = yTop - thickness;
-        mesh.castShadow = true;
+        mesh.castShadow = false;
         mesh.receiveShadow = true;
-        chunkGroup.add(mesh);
+        riverGroup.add(mesh);
       });
     };
 
     const strataSpecs = [
-      { y: -0.29, h: 0.08, widen: -0.82, mat: this.clippedRiverMats[3] },
-      { y: -0.20, h: 0.08, widen: -0.46, mat: this.clippedRiverMats[2] },
-      { y: -0.11, h: 0.08, widen: -0.14, mat: this.clippedRiverMats[1] },
-      { y: -0.02, h: 0.075, widen: 0.18, mat: this.clippedRiverMats[0] }
+      { y: -0.285, h: 0.08, widen: -0.82, mat: this.clippedRiverMats[3] },
+      { y: -0.195, h: 0.08, widen: -0.46, mat: this.clippedRiverMats[2] },
+      { y: -0.105, h: 0.08, widen: -0.14, mat: this.clippedRiverMats[1] },
+      { y: -0.016, h: 0.08, widen: 0.18, mat: this.clippedRiverMats[0] }
     ];
     strataSpecs.forEach((st) => buildSteppedBankPair(st.y, st.h, st.widen, st.mat));
 
-    // Topmost Warm Oatmeal Atlas Page Slabs (yTop = 0.06)
-    buildSteppedBankPair(0.06, 0.075, 0.52, this.pageTopMat);
-
-    // Organic Asymmetric Watercolor Turf Washes + Chapter-Distinct Ground Features (Patchwork Fields / Flagstones / Snow-Drifts!)
-    const turfCount = 2 + Math.floor(seeded(chunkIdx, 101) * 2);
-    for (let p = 0; p < turfCount; p++) {
-      const pz = zMax - (0.16 + seeded(chunkIdx, 110 + p) * 0.72) * CHUNK_LEN;
-      const isLeft = seeded(chunkIdx, 120 + p) > 0.46;
-      const rCx = getRiverCenterX(pz);
-      const rHw = getRiverHalfWidth(pz);
-      const roadX = getRoadCenterX(pz);
-      const px = isLeft
-        ? Math.max(-halfW + 4.0, roadX - 3.0 - seeded(chunkIdx, 130 + p) * 5.2)
-        : Math.min(halfW - 4.0, rCx + rHw + 2.8 + seeded(chunkIdx, 140 + p) * 5.0);
-      const turf = new THREE.Mesh(this.sharedTurfGeo, this.clippedTurfMats[Math.floor(seeded(chunkIdx, 150 + p) * 3) % 3]);
-      const sx = 2.4 + seeded(chunkIdx, 160 + p) * 2.8;
-      const sz = 2.0 + seeded(chunkIdx, 170 + p) * 2.2;
-      turf.scale.set(sx, 1, sz);
-      turf.position.set(px, 0.061, pz);
-      turf.rotation.y = seeded(chunkIdx, 180 + p) * Math.PI * 2;
-      turf.receiveShadow = true;
-      chunkGroup.add(turf);
-    }
-
-    // Winter River Frost-Ice Sheet (smoothly crystallizes when season === 'winter')
-    const iceSheet = buildChunkIceSheet(
-      zMax,
-      CHUNK_LEN,
-      getRiverCenterX,
-      getRiverHalfWidth,
-      this.clipPlanes,
-      this.mats
-    );
-    iceSheet.userData.setBlend(this.winterBlend);
-    chunkGroup.add(iceSheet);
-
-    // Organic Water Ripples & Chapter-Distinct River Craft (Bamboo Raft / Flower Punt / Painted Barge / Ice Swan!)
+    // Organic water ripples (merged into the river batch)
     const rippleCount = 3 + Math.floor(seeded(chunkIdx, 240) * 4);
     for (let r = 0; r < rippleCount; r++) {
       const rz = zMax - (0.10 + seeded(chunkIdx, 250 + r) * 0.82) * CHUNK_LEN;
@@ -396,15 +365,36 @@ export class PopupWorldManager {
       ripple.scale.set(0.8 + seeded(chunkIdx, 270 + r) * 0.5, 1, 0.65 + seeded(chunkIdx, 275 + r) * 0.65);
       ripple.position.set(rx, -0.36, rz);
       ripple.rotation.y = (getRiverCenterX(rz - 1) - getRiverCenterX(rz + 1)) * 0.4;
-      chunkGroup.add(ripple);
+      riverGroup.add(ripple);
     }
+    bakeStaticObject(riverGroup, { force: true });
+    chunkGroup.add(riverGroup);
 
+    // ------------------------------------------------------------------------
+    // A2. LANDFORM HEIGHTFIELD GROUND is built as the first (time-sliced) step of
+    //     populateChunkSteps so streaming a new chunk never spikes a frame.
+    // ------------------------------------------------------------------------
+
+    // Frost-ice sheet: permanent glacier in the Alpine chapter, seasonal elsewhere
+    const iceSheet = buildChunkIceSheet(
+      zMax,
+      CHUNK_LEN,
+      getRiverCenterX,
+      getRiverHalfWidth,
+      this.clipPlanes,
+      this.mats
+    );
+    iceSheet.userData.setBlend(frozen ? 1 : this.winterBlend);
+    chunkGroup.add(iceSheet);
+
+    // Chapter-distinct river craft (none on the frozen glacier)
     const boatRoll = seeded(chunkIdx, 280);
-    const boatCount = chapterIdx === 2 ? (boatRoll > 0.25 ? 2 : 1) : (boatRoll > 0.38 ? 1 : 0);
+    const boatCount = frozen ? 0 : chapterIdx === 2 ? (boatRoll > 0.25 ? 2 : 1) : (boatRoll > 0.38 ? 1 : 0);
     for (let b = 0; b < boatCount; b++) {
       const bz = zMax - (0.22 + b * 0.44 + seeded(chunkIdx, 290 + b) * 0.22) * CHUNK_LEN;
-      const bx = getRiverCenterX(bz) + (seeded(chunkIdx, 295 + b) - 0.5) * 0.7;
+      const bx = getRiverCenterX(bz) + (seeded(chunkIdx, 295 + b) - 0.5) * Math.min(0.7, getRiverHalfWidth(bz) * 0.6);
       const craft = createChapterRiverCraft(this.mats, chapterIdx, chunkIdx * 7.3 + b * 3.1 + SEED_PHASE);
+      bakeStaticObject(craft, { force: true });
       craft.position.set(bx, -0.345, bz);
       craft.rotation.y = Math.atan2(getRiverCenterX(bz - 0.8) - getRiverCenterX(bz + 0.8), -1.6) + Math.PI;
       chunkGroup.add(craft);
@@ -412,7 +402,7 @@ export class PopupWorldManager {
     }
 
     // ------------------------------------------------------------------------
-    // B. DELICATE MINIATURE COBBLESTONE EXPEDITION RIBBON
+    // B. DELICATE MINIATURE COBBLESTONE EXPEDITION RIBBON (on the flat valley floor)
     // ------------------------------------------------------------------------
     const segs = 22;
     const roadHalfW = 0.48;
@@ -423,8 +413,8 @@ export class PopupWorldManager {
       const v = i / segs;
       const wz = zMax - v * CHUNK_LEN;
       const px = getRoadCenterX(wz);
-      posArr.push(px - roadHalfW, 0.068, wz);
-      posArr.push(px + roadHalfW, 0.068, wz);
+      posArr.push(px - roadHalfW, getGroundY(px - roadHalfW, wz) + 0.008, wz);
+      posArr.push(px + roadHalfW, getGroundY(px + roadHalfW, wz) + 0.008, wz);
       uvArr.push(0, v * 8.5);
       uvArr.push(1, v * 8.5);
       if (i < segs) {
@@ -443,8 +433,10 @@ export class PopupWorldManager {
 
     const addPopup = (meshGroup, x, z, opts = {}) => {
       const pivot = new THREE.Group();
-      pivot.position.set(x, opts.y ?? 0.06, z);
+      const baseY = opts.y ?? getFootprintGroundY(x, z, opts.footprint ?? 0.35);
+      pivot.position.set(x, baseY, z);
       if (opts.rotY) meshGroup.rotation.y = opts.rotY;
+      if (!opts.noBake) bakeStaticObject(meshGroup);
       pivot.add(meshGroup);
       chunkGroup.add(pivot);
 
@@ -478,6 +470,7 @@ export class PopupWorldManager {
       zMid,
       chapterIdx,
       chapter,
+      frozen,
       halfW,
       chunkGroup,
       group: chunkGroup,
@@ -494,6 +487,7 @@ export class PopupWorldManager {
       interactives,
       rillSpots,
       obstacles,
+      batches,
       iceSheet,
       winterSanctuary: null,
       summerIsland: null,
@@ -505,8 +499,15 @@ export class PopupWorldManager {
 
   populateChunkDetails(chunkData) {
     if (!chunkData || chunkData.stage >= 1) return chunkData;
-    chunkData.stage = 1;
+    const gen = chunkData.gen || this.populateChunkSteps(chunkData);
+    chunkData.gen = null;
+    let guard = 0;
+    while (!gen.next().done && guard++ < 512) { /* run to completion */ }
+    return chunkData;
+  }
 
+  // Generator: yields between sections so streaming never spikes a frame (stable 60 FPS)
+  *populateChunkSteps(chunkData) {
     const {
       idx: chunkIdx,
       zMin,
@@ -526,125 +527,77 @@ export class PopupWorldManager {
       animatedNodes,
       interactives,
       rillSpots,
-      obstacles
+      obstacles,
+      batches
     } = chunkData;
 
     const localIdx = ((Math.max(0, -chunkIdx)) % 12);
     const chapterIdx = chunkData.chapterIdx;
-    // Non-alternating, organically varied sub-branch schedule across all 12 chunks
-    const SUB_VIGNETTES_BY_LOCAL = [
-      { side: -1, type: 'tea_pavilion', style: 'stepping', zh: '子分支 · 樱花曲水茶亭', en: 'Sakura Brook Tea Pavilion' },
-      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 山涧三叠飞瀑', en: 'Three-Tier Paper Waterfall' },
-      { side: -1, type: 'bamboo_grove', style: 'stepping', zh: '子分支 · 翠竹添水唐臼', en: 'Bamboo Shishi-Odoshi Grove' },
-      { side:  1, type: 'flower_terraces', style: 'stepping', zh: '子分支 · 叠层梯田蜂箱', en: 'Terraced Flower Apiary' },
-      { side: -1, type: 'woodland_booknook', style: 'boardwalk', zh: '子分支 · 古树秋千书屋', en: 'Woodland Swing & Book Nook' },
-      { side: -1, type: 'glider_belvedere', style: 'stepping', zh: '子分支 · 旷野鲤鱼旗台', en: 'Pastoral Koinobori Belvedere' },
-      { side:  1, type: 'mountain_shrine', style: 'stepping', zh: '子分支 · 隐世鸟居石祠', en: 'Waterside Torii Stone Shrine' },
-      { side: -1, type: 'tea_pavilion', style: 'boardwalk', zh: '子分支 · 桃霞临水茶寮', en: 'Rosy Dusk Tea Arbor' },
-      { side:  1, type: 'woodland_booknook', style: 'stepping', zh: '子分支 · 枫桥古木书斋', en: 'Maple Canal Book Nook' },
-      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 霜林三叠冰瀑', en: 'Alpine Three-Tier Cascade' },
-      { side: -1, type: 'glider_belvedere', style: 'boardwalk', zh: '子分支 · 晴雪观星露台', en: 'Alpine Starlight Belvedere' },
-      { side:  1, type: 'mountain_shrine', style: 'stepping', zh: '子分支 · 云松绘马石祠', en: 'Cloud-Pine Ema Shrine' }
-    ];
-    const baseSubSpec = SUB_VIGNETTES_BY_LOCAL[localIdx % SUB_VIGNETTES_BY_LOCAL.length];
-    // Beyond the first 12 canonical chunks, permute alcove side & style stochastically!
-    const subSide = chunkIdx < -11 ? (seeded(chunkIdx, 301) > 0.5 ? 1 : -1) : baseSubSpec.side;
-    const subSpec = { ...baseSubSpec, side: subSide };
+    const layout = getAlcoveLayout(chunkIdx);
+
+    // Step 0: landform heightfield ground (left ribbon, then right ribbon)
+    if (!chunkData.terrainBuilt) {
+      const terrainL = buildTerrainChunk(zMax, this.terrainMat, this.clippedCutRim, -1);
+      chunkGroup.add(terrainL);
+      yield;
+      const terrainR = buildTerrainChunk(zMax, this.terrainMat, this.clippedCutRim, 1);
+      chunkGroup.add(terrainR);
+      chunkData.terrainBuilt = true;
+      yield;
+    }
+    const subSpec = layout ? layout.spec : { side: 0 };
     const hasLeftAlcove = chunkIdx <= 0 && subSpec.side < 0;
     const hasRightAlcove = chunkIdx <= 0 && subSpec.side > 0;
 
     // ------------------------------------------------------------------------
-    // C. ASYMMETRIC CHAPTER-DISTINCT LANDFORM FRAMING (Breaks the Twin-Wall Tunnel!)
-    //    5 organic modes: left-only vista, right-only vista, staggered diagonal,
-    //    low pastoral bluffs, or dramatic asymmetric karst/alpine gorge!
+    // C. LANDFORM-SCALED MOUNTAIN BACKDROPS (always >= 2x the tallest building,
+    //    standing on the raised hills / mesas / massifs — never on the plains)
     // ------------------------------------------------------------------------
-    let framingMode;
-    if (chapterIdx === 1) {
-      // Chapter II Pastoral Meadow favors wide open skies & single-side low bluffs!
-      const r = seeded(chunkIdx, 310);
-      framingMode = r < 0.42 ? 'open_meadow' : (r < 0.72 ? 'left_only' : 'right_only');
-    } else if (chapterIdx === 2 || chapterIdx === 3) {
-      const r = seeded(chunkIdx, 311);
-      framingMode = r < 0.34 ? 'staggered_gorge' : (r < 0.68 ? 'left_only' : 'right_only');
-    } else {
-      const r = seeded(chunkIdx, 312);
-      framingMode = r < 0.36 ? 'left_only' : (r < 0.70 ? 'right_only' : 'staggered_diagonal');
+    const mountainPlan = [];
+    if (chapterIdx === 0) {
+      const leftFirst = seeded(chunkIdx, 310) > 0.45;
+      mountainPlan.push(leftFirst ? -1 : 1);
+      if (seeded(chunkIdx, 311) > 0.6) mountainPlan.push(leftFirst ? 1 : -1);
+    } else if (chapterIdx === 2) {
+      const first = seeded(chunkIdx, 312) > 0.5 ? -1 : 1;
+      mountainPlan.push(first);
+      if (seeded(chunkIdx, 313) > 0.45) mountainPlan.push(-first);
+    } else if (chapterIdx === 3) {
+      mountainPlan.push(-1, 1);
     }
-
-    const spawnLeftRidge = framingMode === 'left_only' || framingMode === 'staggered_diagonal' || framingMode === 'staggered_gorge';
-    const spawnRightRidge = framingMode === 'right_only' || framingMode === 'staggered_diagonal' || framingMode === 'staggered_gorge';
-
-    if (spawnLeftRidge) {
-      const leftMtnX = hasLeftAlcove
-        ? -halfW + 2.9 + seeded(chunkIdx, 320) * 0.9
-        : -halfW + 3.4 + seeded(chunkIdx, 321) * 2.2;
-      const leftMtnZ = hasLeftAlcove
-        ? zMid - 4.35
-        : zMid + (seeded(chunkIdx, 322) - 0.5) * 4.6;
-      const isSecondary = framingMode === 'staggered_diagonal' && seeded(chunkIdx, 323) > 0.5;
-      const leftH = chapterIdx === 1
-        ? 3.0 + seeded(chunkIdx, 324) * 1.3
-        : (isSecondary ? 3.8 : 5.2) + seeded(chunkIdx, 324) * 2.4;
-      const leftW = (hasLeftAlcove ? 8.4 : 9.6) + (seeded(chunkIdx, 325) - 0.5) * 2.2;
-      const leftMtn = createLayeredMountainRange(this.mats, {
+    const heightRange = [[6.8, 8.6], [0, 0], [7.4, 9.4], [8.8, 11.0]][chapterIdx];
+    for (const side of mountainPlan) {
+      const hasAlcove = side < 0 ? hasLeftAlcove : hasRightAlcove;
+      const salt = side < 0 ? 0 : 20;
+      let mx;
+      if (side < 0) {
+        mx = -halfW + 3.1 + seeded(chunkIdx, 320) * 1.6;
+      } else {
+        const clear = getRiverCenterX(zMid) + getRiverHalfWidth(zMid) + 6.2;
+        if (clear > halfW - 3.0) continue;
+        mx = Math.min(halfW - 3.1, Math.max(clear, halfW - 4.7 + seeded(chunkIdx, 340) * 1.5));
+      }
+      const mz = hasAlcove ? zMid - 4.35 : zMid + (seeded(chunkIdx, 322 + salt) - 0.5) * 4.6;
+      const h = heightRange[0] + seeded(chunkIdx, 324 + salt) * (heightRange[1] - heightRange[0]);
+      const mtn = createLayeredMountainRange(this.mats, {
         style: chapter.mountainStyle,
-        seed: chunkIdx * 11.3 + 1.7 + SEED_PHASE,
-        flipX: seeded(chunkIdx, 326) > 0.5,
-        layers: chapterIdx === 1 ? 3 : (isSecondary ? 4 : 5 + Math.floor(seeded(chunkIdx, 327) * 2)),
-        width: leftW,
-        height: leftH,
+        seed: chunkIdx * 11.3 + salt * 0.37 + 1.7 + SEED_PHASE,
+        flipX: seeded(chunkIdx, 326 + salt) > 0.5,
+        layers: 5 + Math.floor(seeded(chunkIdx, 327 + salt) * 2),
+        width: 8.4 + seeded(chunkIdx, 325 + salt) * 2.2,
+        height: h,
         palette: chapter.mountainPalette,
         snowCapped: chapter.snowCapped
       });
-      addPopup(leftMtn, leftMtnX, leftMtnZ, {
-        rotY: 0.06 + seeded(chunkIdx, 328) * 0.24,
-        occluderRadius: 2.9
+      addPopup(mtn, mx, mz, {
+        rotY: side < 0 ? 0.06 + seeded(chunkIdx, 328 + salt) * 0.24 : -0.06 - seeded(chunkIdx, 328 + salt) * 0.24,
+        occluderRadius: 3.0,
+        footprint: 2.2
       });
-      obstacles.push({ x: leftMtnX, z: leftMtnZ, r: 1.75 });
-    } else if (!hasLeftAlcove && seeded(chunkIdx, 329) > 0.45) {
-      // Gentle distant low foothill so open wing still has subtle horizon depth
-      const fhX = -halfW + 3.6 + seeded(chunkIdx, 330) * 2.4;
-      const fhZ = zMid + (seeded(chunkIdx, 331) - 0.5) * 5.0;
-      const foothill = createLayeredMountainRange(this.mats, {
-        style: chapter.mountainStyle,
-        seed: chunkIdx * 7.9 + 4.2 + SEED_PHASE,
-        layers: 3,
-        width: 5.8 + seeded(chunkIdx, 332) * 1.8,
-        height: 2.5 + seeded(chunkIdx, 333) * 1.1,
-        palette: chapter.mountainPalette,
-        snowCapped: false
-      });
-      addPopup(foothill, fhX, fhZ, { rotY: (seeded(chunkIdx, 334) - 0.5) * 0.3, occluderRadius: 2.0 });
-      obstacles.push({ x: fhX, z: fhZ, r: 1.28 });
+      obstacles.push({ x: mx, z: mz, r: 1.8 });
+      yield;
     }
-
-    const rightRiverClear = getRiverCenterX(zMid) + getRiverHalfWidth(zMid) + 4.0;
-    if (spawnRightRidge && rightRiverClear < halfW - 2.0) {
-      const rightMtnX = hasRightAlcove
-        ? Math.min(halfW - 2.9, rightRiverClear + 3.1)
-        : Math.min(halfW - 3.3, rightRiverClear + 1.8 + seeded(chunkIdx, 340) * 2.2);
-      const rightMtnZ = hasRightAlcove
-        ? zMid - 4.35
-        : zMid + (seeded(chunkIdx, 341) - 0.5) * 4.8;
-      const rightH = chapterIdx === 1
-        ? 2.9 + seeded(chunkIdx, 342) * 1.3
-        : 4.4 + seeded(chunkIdx, 342) * 2.5;
-      const rightMtn = createLayeredMountainRange(this.mats, {
-        style: chapter.mountainStyle,
-        seed: chunkIdx * 15.1 + 8.3 + SEED_PHASE,
-        flipX: seeded(chunkIdx, 343) > 0.5,
-        layers: chapterIdx === 1 ? 3 : 4 + Math.floor(seeded(chunkIdx, 344) * 3),
-        width: (hasRightAlcove ? 8.2 : 9.0) + (seeded(chunkIdx, 345) - 0.5) * 2.0,
-        height: rightH,
-        palette: chapter.mountainPalette,
-        snowCapped: chapter.snowCapped
-      });
-      addPopup(rightMtn, rightMtnX, rightMtnZ, {
-        rotY: -0.06 - seeded(chunkIdx, 346) * 0.24,
-        occluderRadius: 2.8
-      });
-      obstacles.push({ x: rightMtnX, z: rightMtnZ, r: 1.72 });
-    }
+    yield;
 
     // ------------------------------------------------------------------------
     // D. DE-DUPLICATED CHAPTER CENTERPIECES (Every single chunk 0..11 is unique!)
@@ -836,7 +789,7 @@ export class PopupWorldManager {
       addPopup(viaduct, riverMidX, zMid, {
         rotY: 0,
         nameEn: 'Three-Arch Canyon Viaduct',
-        nameZh: '桃霞三孔高架桥'
+        nameZh: '赤岩三孔高架桥'
       });
       wonders.push({ id: 'viaduct', x: riverMidX, z: zMid, radius: 5.5 });
       const vScale = MINI_SCALE * 1.04;
@@ -989,17 +942,19 @@ export class PopupWorldManager {
       const cairn = createAlpineCairnAndFlags(this.mats, chunkIdx + 11);
       addPopup(cairn, brX + brSpan * 0.5 + 1.9, brZ - 1.6, { rotY: -0.45 });
     }
+    yield;
 
     // ------------------------------------------------------------------------
     // E. STOCHASTIC CHAPTER-AUTHENTIC MICRO-LIFE & SUB-BRANCH SECRET VIGNETTES!
     // ------------------------------------------------------------------------
-    // 1. River Micro-Life: Lotus/Koi only in warm waterways (Ch I-III, richest in Ch III!), Heron Islets at irregular intervals
-    const lotusProb = chapterIdx === 3 ? 0.0 : (chapterIdx === 2 ? 0.88 : (chapterIdx === 0 ? 0.58 : 0.35));
+    // 1. River Micro-Life: Lotus/Koi in the warm valley & plains brooks (rare in the canyon, none on the glacier)
+    const lotusProb = chapterIdx === 3 ? 0.0 : (chapterIdx === 2 ? 0.3 : (chapterIdx === 0 ? 0.62 : 0.5));
     if (seeded(chunkIdx, 401) < lotusProb) {
       const lotusZ = zMax - (2.0 + seeded(chunkIdx, 402) * 7.8);
       const lotusRx = getRiverCenterX(lotusZ) + (seeded(chunkIdx, 403) - 0.5) * 0.65;
       if (!bridges.some((b) => Math.abs(b.z - lotusZ) < 1.6)) {
         const lotusKoi = createLotusAndKoiCluster(this.mats, chunkIdx * 5.3 + 1.1 + SEED_PHASE);
+        bakeStaticObject(lotusKoi);
         lotusKoi.position.set(lotusRx, -0.35, lotusZ);
         chunkGroup.add(lotusKoi);
         if (lotusKoi.userData?.animate) animatedNodes.push(lotusKoi);
@@ -1031,8 +986,8 @@ export class PopupWorldManager {
       }
     }
 
-    // Weeping Willows belong gracefully to Chapter I (Spring Brook) & Chapter III (Jiangnan Canal)!
-    const willowProb = (chapterIdx === 0 || chapterIdx === 2) ? 0.68 : 0.0;
+    // Weeping Willows lean over the valley stream & the plains brook
+    const willowProb = chapterIdx === 0 ? 0.68 : (chapterIdx === 1 ? 0.5 : 0.0);
     if (seeded(chunkIdx, 430) < willowProb) {
       const willowZ = zMax - (2.4 + seeded(chunkIdx, 431) * 7.2);
       const willowSide = seeded(chunkIdx, 432) > 0.45 ? 1 : -1;
@@ -1091,6 +1046,7 @@ export class PopupWorldManager {
     }
 
     // 3. ORGANICALLY VARIED SUB-BRANCHES (Jittered fork Z, S-curve paths & alcove yaw!)
+    yield;
     if (chunkIdx <= 0) {
       const forkZ = zMid + 2.3 + seeded(chunkIdx, 450) * 2.0;
       const destZ = zMid - 0.9 - seeded(chunkIdx, 451) * 1.85;
@@ -1267,117 +1223,239 @@ export class PopupWorldManager {
     }
 
     // ------------------------------------------------------------------------
-    // F. ORGANIC CHAPTER BIOME ACCENTS & "MOTHER-AND-CHILD" BOTANICAL GROVES!
-    //    (Replaces uniform 18-tree grid with clustered groves + open vistas!)
+    // F. LANDFORM-AWARE FILL: crop-field patchworks, flagstones & snowdrifts,
+    //    chapter vignettes, DENSE INSTANCED FORESTS and ground cover so every
+    //    corner of the folio is used (few draw calls, stable 60 FPS)
     // ------------------------------------------------------------------------
-    const occupiedSpots = popups.map((p) => ({ x: p.worldX, z: p.worldZ, r: 2.1 }));
-    rillSpots.forEach((p) => occupiedSpots.push({ x: p.x, z: p.z, r: 1.55 }));
-
-    const isSpotClear = (x, z, clearance = 1.2) => {
-      if (x < -halfW + 1.7 || x > halfW - 1.7) return false;
-      const rCx = getRiverCenterX(z);
-      const rHw = getRiverHalfWidth(z) + 0.92;
-      if (Math.abs(x - rCx) < rHw + 0.45) return false;
-      if (Math.abs(x - getRoadCenterX(z)) < 1.15) return false;
-      return !occupiedSpots.some((o) => Math.hypot(o.x - x, o.z - z) < Math.max(o.r, clearance));
+    let rngState = (Math.imul(chunkIdx | 0, 2654435761) ^ Math.floor(SEED_PHASE * 1000)) >>> 0;
+    const rng = () => {
+      rngState = (rngState + 0x6D2B79F5) >>> 0;
+      let t = rngState;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 
-    // 0. Place Collision-Free Chapter Ground Carpets (Patchwork Crop Fields / Flagstones / Snow-Drifts) above turf (y=0.074)!
-    const groundFeatCount = chapterIdx === 1 ? 3 : 2;
-    for (let gf = 0; gf < groundFeatCount; gf++) {
-      const gz = zMax - (0.16 + ((gf + seeded(chunkIdx, 190 + gf) * 0.65) / groundFeatCount) * 0.74) * CHUNK_LEN;
-      const onLeft = (gf + Math.floor(seeded(chunkIdx, 200) * 2)) % 2 === 0;
-      const rCx = getRiverCenterX(gz);
-      const rHw = getRiverHalfWidth(gz);
-      const roadX = getRoadCenterX(gz);
-      const gx = onLeft
-        ? THREE.MathUtils.clamp(roadX - 2.9 - seeded(chunkIdx, 210 + gf) * 4.4, -halfW + 4.2, roadX - 2.3)
-        : THREE.MathUtils.clamp(rCx + rHw + 2.7 + seeded(chunkIdx, 220 + gf) * 4.6, rCx + rHw + 2.2, halfW - 4.2);
-      if (isSpotClear(gx, gz, 2.35)) {
-        const feat = createChapterGroundFeature(this.mats, chapterIdx, chunkIdx * 13.7 + gf * 5.1 + SEED_PHASE, this.clipPlanes);
-        feat.position.set(gx, 0.074, gz);
-        feat.rotation.y = (seeded(chunkIdx, 230 + gf) - 0.5) * (chapterIdx === 1 ? 0.65 : 1.8);
-        chunkGroup.add(feat);
-        if (chapterIdx === 1) occupiedSpots.push({ x: gx, z: gz, r: 1.9 });
+    const occupiedSpots = popups.map((p) => ({
+      x: p.worldX,
+      z: p.worldZ,
+      r: p.occluderRadius > 0 ? Math.max(1.7, p.occluderRadius * 0.75) : 1.05
+    }));
+    rillSpots.forEach((p) => occupiedSpots.push({ x: p.x, z: p.z, r: 1.15 }));
+
+    const isSpotClear = (x, z, clearance = 1.2, maxSlope = 0.45) => {
+      if (x < -halfW + 1.2 || x > halfW - 1.2) return false;
+      const rCx = getRiverCenterX(z);
+      const rHw = getRiverHalfWidth(z);
+      if (Math.abs(x - rCx) < rHw + 1.05) return false;
+      if (Math.abs(x - getRoadCenterX(z)) < 1.05) return false;
+      for (let i = 0; i < occupiedSpots.length; i++) {
+        const o = occupiedSpots[i];
+        const dx = o.x - x;
+        const dz = o.z - z;
+        const rr = Math.max(o.r, clearance);
+        if (dx * dx + dz * dz < rr * rr) return false;
+      }
+      if (maxSlope < 5 && getTerrainSlope(x, z) > maxSlope) return false;
+      return true;
+    };
+
+    const decor = new THREE.Group();
+    const plotW = 3.3;
+    const plotD = 3.9;
+    const plotX0 = -halfW + 2.4;
+
+    // 0. Ground carpets: Plains = aligned patchwork of furrowed crop fields; others = flagstones / snowdrifts
+    if (chapterIdx === 1) {
+      const fieldAngle = (seeded(chunkIdx, 700) - 0.5) * 0.22;
+      for (let pz = zMax - 2.0; pz > zMin + 1.4; pz -= plotD) {
+        for (let px = plotX0; px < halfW - 2.0; px += plotW) {
+          const jx = px + (rng() - 0.5) * 0.4;
+          const jz = pz + (rng() - 0.5) * 0.4;
+          if (rng() > 0.8) continue;
+          if (!isSpotClear(jx, jz, 1.9, 0.12)) continue;
+          const feat = createChapterGroundFeature(this.mats, 1, chunkIdx * 13.7 + px * 1.3 + pz * 0.7 + SEED_PHASE, this.clipPlanes);
+          feat.position.set(jx, getFootprintGroundY(jx, jz, 1.2) + 0.002, jz);
+          feat.rotation.y = fieldAngle + (rng() < 0.28 ? Math.PI / 2 : 0);
+          decor.add(feat);
+          occupiedSpots.push({ x: jx, z: jz, r: 1.65 });
+        }
+        yield;
+      }
+    } else {
+      const featCount = 2 + (rng() > 0.5 ? 1 : 0);
+      for (let gf = 0; gf < featCount; gf++) {
+        for (let tries = 0; tries < 5; tries++) {
+          const gz = zMax - 1.4 - rng() * (CHUNK_LEN - 2.8);
+          const gx = -halfW + 2.5 + rng() * (halfW * 2 - 5.0);
+          if (!isSpotClear(gx, gz, 1.9, 0.2)) continue;
+          const feat = createChapterGroundFeature(this.mats, chapterIdx, chunkIdx * 13.7 + gf * 5.1 + SEED_PHASE, this.clipPlanes);
+          feat.position.set(gx, getFootprintGroundY(gx, gz, 1.0) + 0.002, gz);
+          feat.rotation.y = rng() * Math.PI * 2;
+          decor.add(feat);
+          occupiedSpots.push({ x: gx, z: gz, r: 1.5 });
+          break;
+        }
       }
     }
+    if (decor.children.length) {
+      bakeStaticObject(decor, { force: true });
+      chunkGroup.add(decor);
+    }
+    yield;
 
-    // 1. Scatter 1–2 Chapter-Authentic Ambient Micro-Vignettes in open folio clearings
-    const accentCount = 1 + (seeded(chunkIdx, 501) > 0.42 ? 1 : 0);
+    // 1. Chapter-authentic ambient vignettes clustered into little hamlets
+    const accentCount = chapterIdx === 1 ? 3 : 2 + (rng() > 0.55 ? 1 : 0);
     for (let ac = 0; ac < accentCount; ac++) {
-      const az = zMax - (1.8 + seeded(chunkIdx, 510 + ac * 5) * 8.4);
-      const aSide = seeded(chunkIdx, 511 + ac * 5) > 0.48 ? 1 : -1;
-      const rCx = getRiverCenterX(az);
-      const rHw = getRiverHalfWidth(az);
-      const roadX = getRoadCenterX(az);
-      const ax = aSide < 0
-        ? roadX - 2.2 - seeded(chunkIdx, 512 + ac * 5) * 5.6
-        : rCx + rHw + 2.0 + seeded(chunkIdx, 513 + ac * 5) * 5.8;
-      if (!isSpotClear(ax, az, 1.85)) continue;
-
-      let accentProp = null;
-      const roll = seeded(chunkIdx, 514 + ac * 5);
-      if (chapterIdx === 0) {
-        accentProp = roll > 0.45
-          ? createMossyBoulderCluster(this.mats, chunkIdx * 6.1 + ac + SEED_PHASE)
-          : createTeaDryingRack(this.mats, chunkIdx * 4.7 + ac + SEED_PHASE);
-      } else if (chapterIdx === 1) {
-        accentProp = roll > 0.48
-          ? createHayBaleCluster(this.mats, chunkIdx * 5.9 + ac + SEED_PHASE)
-          : createOrigamiSheepFlock(this.mats, chunkIdx * 7.3 + ac + SEED_PHASE);
-      } else if (chapterIdx === 2) {
-        accentProp = roll > 0.55
-          ? createFenceAndFlowers(this.mats, chunkIdx * 3 + ac)
-          : createMossyBoulderCluster(this.mats, chunkIdx * 8.1 + ac + SEED_PHASE);
-      } else {
-        accentProp = createAlpineCairnAndFlags(this.mats, chunkIdx * 5.2 + ac + SEED_PHASE);
-      }
-      if (accentProp) {
-        addPopup(accentProp, ax, az, { rotY: seeded(chunkIdx, 515 + ac * 5) * Math.PI * 2 });
-        occupiedSpots.push({ x: ax, z: az, r: 1.75 });
+      for (let tries = 0; tries < 6; tries++) {
+        const az = zMax - 1.4 - rng() * (CHUNK_LEN - 2.8);
+        const ax = -halfW + 2.4 + rng() * (halfW * 2 - 4.8);
+        if (!isSpotClear(ax, az, 1.75, 0.38)) continue;
+        let accentProp = null;
+        const roll = rng();
+        if (chapterIdx === 0) {
+          accentProp = roll > 0.45
+            ? createMossyBoulderCluster(this.mats, chunkIdx * 6.1 + ac + SEED_PHASE)
+            : createTeaDryingRack(this.mats, chunkIdx * 4.7 + ac + SEED_PHASE);
+        } else if (chapterIdx === 1) {
+          accentProp = roll > 0.5
+            ? createHayBaleCluster(this.mats, chunkIdx * 5.9 + ac + SEED_PHASE)
+            : createOrigamiSheepFlock(this.mats, chunkIdx * 7.3 + ac + SEED_PHASE);
+        } else if (chapterIdx === 2) {
+          accentProp = roll > 0.4
+            ? createMossyBoulderCluster(this.mats, chunkIdx * 8.1 + ac + SEED_PHASE)
+            : createFenceAndFlowers(this.mats, chunkIdx * 3 + ac);
+        } else {
+          accentProp = createAlpineCairnAndFlags(this.mats, chunkIdx * 5.2 + ac + SEED_PHASE);
+        }
+        addPopup(accentProp, ax, az, { rotY: rng() * Math.PI * 2, footprint: 0.6 });
+        occupiedSpots.push({ x: ax, z: az, r: 1.6 });
+        yield;
+        break;
       }
     }
+    yield;
 
-    // 2. Clustered "Mother-and-Child" Botanical Groves (2–4 natural clusters + intentional open clearings!)
-    const groveCount = chapterIdx === 1
-      ? 2 + Math.floor(seeded(chunkIdx, 530) * 2) // Open sunlit meadows in Ch II!
-      : 3 + Math.floor(seeded(chunkIdx, 530) * 2);
+    // 2. DENSE INSTANCED POP-UP FORESTS (clumped by noise, with open clearings)
+    const speciesBatches = new Map();
+    const getBatch = (sp) => {
+      if (!speciesBatches.has(sp)) {
+        const proto = getTreeProto(this.mats, sp);
+        speciesBatches.set(sp, proto ? new InstancedPopupBatch(proto, 96, this.mats, 0.46) : null);
+      }
+      return speciesBatches.get(sp);
+    };
+    const forestSpecies = chapter.forest;
+    const cell = 1.0;
+    for (let gz = zMax - 0.45; gz > zMin + 0.3; gz -= cell) {
+      for (let gx = -halfW + 1.5; gx < halfW - 1.3; gx += cell) {
+        const jx = gx + (rng() - 0.5) * 0.8;
+        const jz = gz + (rng() - 0.5) * 0.8;
+        const patch = fbm(jx * 0.17 + 3.3, jz * 0.17 + 8.1);
+        const h = getTerrainHeight(jx, jz);
+        let prob;
+        if (chapterIdx === 0) {
+          prob = smooth01(0.38, 0.6, patch) * (0.35 + Math.min(1, h) * 0.6);
+        } else if (chapterIdx === 1) {
+          const u = (((jx - plotX0 - plotW * 0.5) % plotW) + plotW) % plotW;
+          const hedge = u < 0.45 || u > plotW - 0.45 ? 0.5 : 0;
+          prob = Math.max(hedge * smooth01(0.3, 0.5, patch), smooth01(0.66, 0.8, patch) * 0.55);
+        } else if (chapterIdx === 2) {
+          prob = h > 1.0 ? smooth01(0.42, 0.62, patch) * 0.55 : (h < 0.02 ? smooth01(0.6, 0.75, patch) * 0.25 : 0);
+        } else {
+          prob = smooth01(0.34, 0.56, patch) * (h < 0.05 ? 0.3 : 0.75);
+        }
+        if (rng() > prob) continue;
+        if (!isSpotClear(jx, jz, 0.9, chapterIdx === 2 ? 0.5 : 0.85)) continue;
+        const pick = forestSpecies[Math.floor(fbm(jx * 0.31 + 1.7, jz * 0.31 + 6.2) * forestSpecies.length * 0.999)];
+        const batch = getBatch(pick);
+        if (!batch) continue;
+        const s = (chapterIdx === 3 ? 0.85 : 0.72) + rng() * 0.5;
+        batch.add(
+          jx,
+          GROUND_Y_LOCAL + h - 0.01,
+          jz,
+          rng() * Math.PI * 2,
+          s * (0.9 + rng() * 0.2),
+          s * (0.85 + rng() * 0.35),
+          s * (0.9 + rng() * 0.2)
+        );
+        occupiedSpots.push({ x: jx, z: jz, r: 0.5 });
+      }
+      yield;
+    }
+    speciesBatches.forEach((b) => {
+      if (!b || !b.n) return;
+      b.finalize();
+      chunkGroup.add(b.mesh, b.shadow);
+      batches.push(b);
+    });
+    yield;
 
-    for (let g = 0; g < groveCount; g++) {
-      const gz = zMax - (1.2 + seeded(chunkIdx, 540 + g * 7) * (CHUNK_LEN - 2.4));
-      const gSide = seeded(chunkIdx, 541 + g * 7) > 0.48 ? 1 : -1;
+    // 3. Ground cover: grass tufts, wildflowers, pebbles, desert sage, snow mounds & rocks
+    const cover = [];
+    const cc = 0.6;
+    let coverRows = 0;
+    for (let gz = zMax - 0.3; gz > zMin + 0.2; gz -= cc) {
       const rCx = getRiverCenterX(gz);
       const rHw = getRiverHalfWidth(gz);
       const roadX = getRoadCenterX(gz);
-      const gx = gSide < 0
-        ? -halfW + 2.2 + seeded(chunkIdx, 542 + g * 7) * Math.max(2.0, (roadX - 1.5) - (-halfW + 2.2))
-        : rCx + rHw + 1.5 + seeded(chunkIdx, 543 + g * 7) * Math.max(2.0, (halfW - 2.2) - (rCx + rHw + 1.5));
-
-      const primarySp = chapter.trees[Math.floor(seeded(chunkIdx, 544 + g * 7) * chapter.trees.length)];
-      const secondarySp = chapter.trees[Math.floor(seeded(chunkIdx, 545 + g * 7) * chapter.trees.length)];
-      const members = 2 + Math.floor(seeded(chunkIdx, 546 + g * 7) * 3); // 2 to 4 trees in cluster
-
-      for (let m = 0; m < members; m++) {
-        const ang = seeded(chunkIdx, 560 + g * 13 + m * 3) * Math.PI * 2;
-        const dist = m === 0 ? 0 : (0.95 + seeded(chunkIdx, 561 + g * 13 + m * 3) * 1.35);
-        const tx = gx + Math.cos(ang) * dist;
-        const tz = gz + Math.sin(ang) * dist;
-        if (tz > zMax - 0.5 || tz < zMin + 0.5) continue;
-        if (!isSpotClear(tx, tz, 1.15)) continue;
-
-        occupiedSpots.push({ x: tx, z: tz, r: m === 0 ? 1.32 : 1.05 });
-        const sp = m === 0 ? primarySp : (m % 2 === 1 ? secondarySp : primarySp);
-        // Mother tree tall (1.06..1.34), sapling companions dainty (0.58..0.92)!
-        const sc = m === 0
-          ? (1.06 + seeded(chunkIdx, 562 + g * 13) * 0.28)
-          : (0.58 + seeded(chunkIdx, 562 + g * 13 + m * 3) * 0.34);
-        const treeSeed = chunkIdx * 23.1 + g * 7.7 + m * 3.3 + SEED_PHASE;
-        const tree = createSlottedTree(this.mats, sp, sc, treeSeed);
-        addPopup(tree, tx, tz, { rotY: seeded(chunkIdx, 563 + g * 13 + m * 3) * Math.PI * 2 });
+      for (let gx = -halfW + 0.9; gx < halfW - 0.9; gx += cc) {
+        const jx = gx + (rng() - 0.5) * 0.55;
+        const jz = gz + (rng() - 0.5) * 0.55;
+        if (Math.abs(jx - rCx) < rHw + 0.62) continue;
+        if (Math.abs(jx - roadX) < 0.62) continue;
+        const r = rng();
+        if (r > 0.62) continue;
+        let blocked = false;
+        for (let i = 0; i < occupiedSpots.length; i++) {
+          const o = occupiedSpots[i];
+          if (o.r < 0.6) continue;
+          const dx = o.x - jx;
+          const dz = o.z - jz;
+          const rr = o.r * 0.7;
+          if (dx * dx + dz * dz < rr * rr) { blocked = true; break; }
+        }
+        if (blocked) continue;
+        const h = getTerrainHeight(jx, jz);
+        const y = GROUND_Y_LOCAL + h;
+        const yaw = rng() * Math.PI * 2;
+        const k2 = rng();
+        if (chapterIdx === 0) {
+          if (r < 0.34) cover.push({ kind: 'tuft', x: jx, y, z: jz, s: 0.8 + k2 * 0.7, yaw, tint: 0.85 + k2 * 0.25 });
+          else if (r < 0.5) cover.push({ kind: 'flower', x: jx, y, z: jz, s: 0.8 + k2 * 0.5, yaw, color: Math.floor(k2 * 5) });
+          else if (r < 0.54) cover.push({ kind: 'pebble', x: jx, y, z: jz, s: 0.8 + k2, yaw, tint: 0.9 + k2 * 0.15 });
+        } else if (chapterIdx === 1) {
+          if (r < 0.34) cover.push({ kind: 'meadow', x: jx, y, z: jz, s: 0.8 + k2 * 0.8, yaw, tint: 0.88 + k2 * 0.22 });
+          else if (r < 0.58) cover.push({ kind: 'flower', x: jx, y, z: jz, s: 0.75 + k2 * 0.55, yaw, color: Math.floor(k2 * 5) });
+        } else if (chapterIdx === 2) {
+          const slope = getTerrainSlope(jx, jz, h);
+          if (slope > 0.55) continue;
+          if (h < 0.03) {
+            if (r < 0.14) cover.push({ kind: 'pebble', x: jx, y, z: jz, s: 0.8 + k2 * 1.2, yaw, tint: 0.95 + k2 * 0.12 });
+            else if (r < 0.24) cover.push({ kind: 'sage', x: jx, y, z: jz, s: 0.7 + k2 * 0.6, yaw, tint: 0.9 + k2 * 0.2 });
+          } else {
+            if (r < 0.2) cover.push({ kind: 'sage', x: jx, y, z: jz, s: 0.8 + k2 * 0.7, yaw, tint: 0.88 + k2 * 0.2 });
+            else if (r < 0.27) cover.push({ kind: 'sandrock', x: jx, y, z: jz, s: 0.7 + k2 * 1.1, yaw, tint: 0.9 + k2 * 0.15 });
+            else if (r < 0.34) cover.push({ kind: 'shrub', x: jx, y, z: jz, s: 0.8 + k2 * 0.6, yaw, tint: 0.9 + k2 * 0.2 });
+          }
+        } else {
+          if (h < 0.35) {
+            if (r < 0.18) cover.push({ kind: 'tuft', x: jx, y, z: jz, s: 0.7 + k2 * 0.5, yaw, tint: 0.8 + k2 * 0.2 });
+            else if (r < 0.28) cover.push({ kind: 'mound', x: jx, y, z: jz, s: 0.8 + k2 * 0.9, yaw });
+            else if (r < 0.33) cover.push({ kind: 'rock', x: jx, y, z: jz, s: 0.7 + k2 * 0.9, yaw, tint: 0.9 + k2 * 0.15 });
+          } else {
+            if (r < 0.16) cover.push({ kind: 'mound', x: jx, y, z: jz, s: 0.9 + k2 * 1.1, yaw });
+            else if (r < 0.25) cover.push({ kind: 'rock', x: jx, y, z: jz, s: 0.8 + k2 * 1.2, yaw, tint: 0.85 + k2 * 0.2 });
+          }
+        }
       }
+      if ((++coverRows & 3) === 0) yield;
     }
+    if (cover.length) chunkGroup.add(buildGroundCover(cover, this.clipPlanes));
+    yield;
 
-    // 3. Irregular Wayside Street Lanterns (1 or 2 per chunk, jittered Z & side)
+    // 4. Irregular Wayside Street Lanterns (1 or 2 per chunk, jittered Z & side)
     const lampCount = seeded(chunkIdx, 601) > 0.35 ? 2 : 1;
     for (let l = 0; l < lampCount; l++) {
       const lz = zMax - (1.8 + l * 5.2 + seeded(chunkIdx, 610 + l) * 3.4);
@@ -1394,7 +1472,7 @@ export class PopupWorldManager {
       lanterns.push({ group: lamp, x: lx, z: lz });
     }
 
-    // 4. Organic Collectible Origami Star Relics (varied road, river, or bridge-arch placement!)
+    // 5. Organic Collectible Origami Star Relics (road or river)
     const relicCount = 1 + (seeded(chunkIdx, 630) > 0.32 ? 1 : 0);
     for (let r = 0; r < relicCount; r++) {
       const rz = zMax - (2.4 + r * 5.0 + seeded(chunkIdx, 635 + r) * 3.2);
@@ -1402,7 +1480,7 @@ export class PopupWorldManager {
       const rx = onRiver
         ? getRiverCenterX(rz) + (seeded(chunkIdx, 645 + r) - 0.5) * 0.6
         : getRoadCenterX(rz);
-      const ry = onRiver ? 0.05 : 0.52;
+      const ry = onRiver ? (chunkData.frozen ? 0.12 : 0.05) : getGroundY(rx, rz) + 0.46;
       const relic = createOrigamiStarRelic(this.maps, this.mats);
       relic.position.set(rx, ry, rz);
       chunkGroup.add(relic);
@@ -1416,6 +1494,7 @@ export class PopupWorldManager {
       });
     }
 
+    chunkData.stage = 1;
     if (this.callbacks.onAlcoveBuilt) {
       interactives.forEach((rec) => this.callbacks.onAlcoveBuilt(rec));
     }
@@ -1440,7 +1519,9 @@ export class PopupWorldManager {
   disposeChunk(chunk) {
     if (this.callbacks.onChunkDisposed) this.callbacks.onChunkDisposed(chunk.idx);
     this.worldGroup.remove(chunk.group);
+    chunk.gen = null;
     chunk.group.traverse((obj) => {
+      if (obj.isInstancedMesh) obj.dispose();
       if (obj.geometry && !obj.geometry.userData?.pooled) {
         obj.geometry.dispose();
       }
@@ -1463,12 +1544,20 @@ export class PopupWorldManager {
     const rCx = getRiverCenterX(z);
     const rHw = getRiverHalfWidth(z);
     if (Math.abs(x - rCx) < rHw + 0.08) {
-      if (this.winterBlend > 0.62) {
+      const frozenHere = getChapterIndexForChunk(Math.round(z / CHUNK_LEN)) === 3;
+      if (this.winterBlend > 0.62 || frozenHere) {
         return { y: -0.292, inRiver: false, onBridge: false, onIce: true };
       }
       return { y: -0.34, inRiver: true, onBridge: false, onIce: false };
     }
-    return { y: 0.065, inRiver: false, onBridge: false, onIce: false };
+    return { y: getGroundY(x, z) + 0.005, inRiver: false, onBridge: false, onIce: false };
+  }
+
+  // Rise of ground per unit distance between two points (used to stop walking up cliff faces)
+  groundRise(x0, z0, x1, z1) {
+    const d = Math.hypot(x1 - x0, z1 - z0);
+    if (d < 1e-4) return 0;
+    return (getTerrainHeight(x1, z1) - getTerrainHeight(x0, z0)) / d;
   }
 
   findNearestCourier(x, z, maxDist = 2.8) {
@@ -1639,7 +1728,13 @@ export class PopupWorldManager {
           ch = this.buildChunk(c);
           jobsDone++;
         } else if (ch.stage < 1) {
-          this.populateChunkDetails(ch);
+          // Resume the chunk's population generator in small slices (no frame spikes)
+          if (!ch.gen) ch.gen = this.populateChunkSteps(ch);
+          let r;
+          do {
+            r = ch.gen.next();
+          } while (!r.done && performance.now() - tStart < 3.0);
+          if (r.done) ch.gen = null;
           jobsDone++;
         }
         if (jobsDone > 0 && performance.now() - tStart > 3.2) break;
@@ -1653,6 +1748,12 @@ export class PopupWorldManager {
       }
     }
 
+    // Season tint glides over the landform ground (snow dusting, autumn amber, summer lush)
+    const tint = SEASON_TINTS[this.seasonId] || SEASON_TINTS.spring;
+    const tk = Math.min(1, dt * 2.2);
+    this.terrainUniforms.uSeasonTint.value.lerp(tint.color, tk);
+    this.terrainUniforms.uSeasonMix.value += (tint.mix - this.terrainUniforms.uSeasonMix.value) * tk;
+
     if (this.waveTime >= 0) {
       this.waveTime += dt;
       if (this.waveTime > 3.2) this.waveTime = -999;
@@ -1664,6 +1765,15 @@ export class PopupWorldManager {
     let nearestLandmarkD2 = 95;
 
     for (const chunk of this.chunks.values()) {
+      // Skip whole chunks outside the visible folio window (big draw-call saver)
+      const inWindow = chunk.zMin < anchorZ + 25.5 && chunk.zMax > anchorZ - 25.5;
+      chunk.group.visible = inWindow;
+      if (!inWindow) continue;
+
+      for (const b of chunk.batches) {
+        b.update(dt, anchorZ, this.pageTurnFold, this.waveTime, this.waveOriginZ);
+      }
+
       for (const p of chunk.popups) {
         totalPopups++;
         const relZ = p.worldZ - anchorZ;
@@ -1695,8 +1805,10 @@ export class PopupWorldManager {
             const u = dzPopup / dzTotal;
             const rayX = playerPos.x + (camPos.x - playerPos.x) * u;
             const latDist = Math.abs(p.worldX - rayX);
-            if (latDist < p.occluderRadius) {
-              const clearFactor = Math.max(0.22, (latDist / p.occluderRadius) * 0.65);
+            if (latDist < p.occluderRadius * 1.35) {
+              // Continuous (no popping) bow-down curve
+              const t = Math.min(1, latDist / (p.occluderRadius * 1.35));
+              const clearFactor = 0.22 + 0.78 * t * t * (3 - 2 * t);
               target = Math.min(target, clearFactor);
             }
           }
@@ -1735,7 +1847,7 @@ export class PopupWorldManager {
       }
 
       if (chunk.iceSheet) {
-        chunk.iceSheet.userData.setBlend(this.winterBlend);
+        chunk.iceSheet.userData.setBlend(chunk.frozen ? 1 : this.winterBlend);
       }
 
       if (chunk.winterSanctuary) {

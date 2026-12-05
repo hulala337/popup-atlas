@@ -194,8 +194,8 @@ export function createChapterGroundFeature(mats, chapterIdx, seed = 0, clipPlane
         : getClippedMat(pal.wheatGold, clipPlanes);
     const soilMat = getClippedMat(pal.cloverMeadow, clipPlanes);
 
-    const rows = 5 + Math.floor(hash(seed, 4) * 3);
-    const len = 2.3 + hash(seed, 5) * 1.25;
+    const rows = 6 + Math.floor(hash(seed, 4) * 3);
+    const len = 2.5 + hash(seed, 5) * 0.8;
     const pitch = 0.28;
     const totalW = rows * pitch + 0.28;
 

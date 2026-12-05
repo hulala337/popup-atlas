@@ -388,7 +388,11 @@ export function createPaperMaterialLibrary(maps) {
       map: maps.softShadowMap,
       transparent: true,
       depthWrite: false,
-      opacity: 0.52
+      opacity: 0.52,
+      // Bias soft contact shadows toward the camera so they never z-fight the ground
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4
     })
   };
 }

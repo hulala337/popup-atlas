@@ -15,7 +15,7 @@ export function getPooledGeometryCount() {
   return _pooledGeoCount;
 }
 
-const SHADOW_GEO = (() => {
+export const SHADOW_GEO = (() => {
   const g = new THREE.PlaneGeometry(2, 2);
   g.rotateX(-Math.PI / 2);
   return poolGeo(g);
@@ -51,7 +51,7 @@ export function makeDieCutMesh(shape, depth, faceMat, rimMat, bevel = 0.012) {
   return mesh;
 }
 
-export function addContactShadow(parent, mats, rx = 1.2, rz = 1.2, y = 0.012, opacity = 0.45) {
+export function getContactShadowMaterial(mats, opacity = 0.45) {
   let bucket = SHADOW_MAT_CACHE.get(mats);
   if (!bucket) {
     bucket = new Map();
@@ -64,9 +64,14 @@ export function addContactShadow(parent, mats, rx = 1.2, rz = 1.2, y = 0.012, op
     mat.opacity = qOpacity;
     bucket.set(qOpacity, mat);
   }
-  const m = new THREE.Mesh(SHADOW_GEO, mat);
+  return mat;
+}
+
+export function addContactShadow(parent, mats, rx = 1.2, rz = 1.2, y = 0.012, opacity = 0.45) {
+  const m = new THREE.Mesh(SHADOW_GEO, getContactShadowMaterial(mats, opacity));
   m.scale.set(rx, 1, rz);
   m.position.y = y;
+  m.userData.isContactShadow = true;
   parent.add(m);
   return m;
 }

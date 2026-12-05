@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
@@ -146,6 +145,12 @@ const CleanTiltShiftShader = {
 };
 
 export function createLightingAndPostFX(renderer, scene, camera) {
+  const SHADOW_TEXEL = (23 * 2) / 2048;
+  const _lightRot = new THREE.Matrix4();
+  const _lightRotInv = new THREE.Matrix4();
+  const _snap = new THREE.Vector3();
+  const _origin = new THREE.Vector3(0, 0, 0);
+  const _up = new THREE.Vector3(0, 1, 0);
   // High-density miniature shadow map (tight 22-unit span for ultra-crisp tiny shadows!)
   const sunLight = new THREE.DirectionalLight(0xfff5e4, 2.65);
   sunLight.castShadow = true;
@@ -159,6 +164,8 @@ export function createLightingAndPostFX(renderer, scene, camera) {
   sunLight.shadow.camera.bottom = -shadowSpan;
   sunLight.shadow.bias = -0.00035;
   sunLight.shadow.normalBias = 0.014;
+  // Layer 1 holds single-draw shadow proxies of baked pop-ups (invisible to the main camera)
+  sunLight.shadow.camera.layers.enable(1);
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -174,15 +181,7 @@ export function createLightingAndPostFX(renderer, scene, camera) {
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // Strictly restrained bloom (ultra-high threshold 0.98, tiny strength 0.02 — zero paper glare!)
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.02,
-    0.20,
-    0.98
-  );
-  composer.addPass(bloomPass);
-
+  // (Bloom removed: at strength 0.02 it was invisible yet cost ~6 full-screen blur passes per frame)
   const tiltShiftPass = new ShaderPass(CleanTiltShiftShader);
   tiltShiftPass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
   composer.addPass(tiltShiftPass);
@@ -237,8 +236,15 @@ export function createLightingAndPostFX(renderer, scene, camera) {
 
     sunLight.color.copy(activeState.sunColor);
     sunLight.intensity = activeState.sunIntensity;
-    sunLight.target.position.set(anchorPos.x, 0, anchorPos.z);
-    sunLight.position.copy(sunLight.target.position).add(activeState.sunOffset);
+    // Texel-snapped shadow camera: the shadow map no longer shimmers / crawls while walking
+    _lightRot.lookAt(activeState.sunOffset, _origin, _up);
+    _lightRotInv.copy(_lightRot).invert();
+    _snap.set(anchorPos.x, 0, anchorPos.z).applyMatrix4(_lightRotInv);
+    _snap.x = Math.round(_snap.x / SHADOW_TEXEL) * SHADOW_TEXEL;
+    _snap.y = Math.round(_snap.y / SHADOW_TEXEL) * SHADOW_TEXEL;
+    _snap.applyMatrix4(_lightRot);
+    sunLight.target.position.copy(_snap);
+    sunLight.position.copy(_snap).add(activeState.sunOffset);
 
     rimLight.color.copy(activeState.rimColor);
     rimLight.intensity = activeState.rimIntensity;
@@ -249,7 +255,6 @@ export function createLightingAndPostFX(renderer, scene, camera) {
     hemiLight.groundColor.copy(activeState.hemiGround);
     hemiLight.intensity = activeState.hemiIntensity;
 
-    bloomPass.strength = activeState.bloomStrength;
     renderer.toneMappingExposure = activeState.exposure;
 
     if (mats?.glowingVellum) {
@@ -259,7 +264,6 @@ export function createLightingAndPostFX(renderer, scene, camera) {
 
   function resize(w, h) {
     composer.setSize(w, h);
-    bloomPass.setSize(w, h);
     tiltShiftPass.uniforms.uResolution.value.set(w, h);
   }
 
