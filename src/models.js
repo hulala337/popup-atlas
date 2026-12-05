@@ -474,84 +474,199 @@ export function createPapercraftTraveler(maps, mats) {
 }
 
 // ============================================================================
-// 2. MINIATURE LAYERED DIE-CUT MOUNTAIN RANGE (Fine Cardstock + Fresh Palette)
+// 2. MINIATURE LAYERED DIE-CUT MOUNTAIN RANGE (4 Chapter Landform Styles!)
 // ============================================================================
-// Pooled unit-normalized mountain layer prototypes (zero ExtrudeGeometry allocations per chunk!)
+// Pooled unit-normalized mountain layer prototypes across 4 distinct chapter landforms
 let MTN_PROTOS = null;
 function getMountainProtos() {
   if (MTN_PROTOS) return MTN_PROTOS;
-  const profiles = [0, 1].map((parity) => {
+  const extrudeOpts = {
+    depth: 0.045,
+    bevelEnabled: true,
+    bevelSize: 0.0042,
+    bevelThickness: 0.010,
+    curveSegments: 12
+  };
+
+  // 1. Chapter I: Rolling Spring Valley & Tea-Hill Ridges ('terraced_hills')
+  const hills = [0, 1].map((p) => {
     const sh = new THREE.Shape();
     sh.moveTo(-1, 0);
-    const p1x = -0.44;
-    const p1y = 0.62 + parity * 0.16;
-    const valleyX = -0.05;
-    const valleyY = 0.45;
-    const p2x = 0.28;
-    const p2y = 1.0;
-    sh.bezierCurveTo(-0.82, 0.16, p1x - 0.26, p1y, p1x, p1y);
-    sh.bezierCurveTo(p1x + 0.20, p1y, valleyX - 0.15, valleyY, valleyX, valleyY);
-    sh.bezierCurveTo(valleyX + 0.16, valleyY, p2x - 0.23, p2y, p2x, p2y);
-    sh.bezierCurveTo(p2x + 0.25, p2y, 0.82, 0.18, 1, 0);
+    if (p === 0) {
+      sh.bezierCurveTo(-0.86, 0.24, -0.62, 0.64, -0.38, 0.66);
+      sh.bezierCurveTo(-0.18, 0.68, -0.10, 0.46, 0.04, 0.50);
+      sh.bezierCurveTo(0.18, 0.54, 0.22, 0.98, 0.42, 1.0);
+      sh.bezierCurveTo(0.64, 1.0, 0.84, 0.26, 1, 0);
+    } else {
+      sh.bezierCurveTo(-0.90, 0.20, -0.68, 0.88, -0.44, 0.92);
+      sh.bezierCurveTo(-0.24, 0.94, -0.12, 0.54, 0.08, 0.58);
+      sh.bezierCurveTo(0.28, 0.62, 0.44, 0.78, 0.60, 0.74);
+      sh.bezierCurveTo(0.78, 0.68, 0.90, 0.20, 1, 0);
+    }
+    sh.closePath();
+    return poolGeo(new THREE.ExtrudeGeometry(sh, extrudeOpts));
+  });
+
+  // 2. Chapter II: Sweeping Pastoral Bluffs & Low Meadow Escarpments ('pastoral_bluffs')
+  const bluffs = [0, 1].map((p) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-1, 0);
+    if (p === 0) {
+      sh.bezierCurveTo(-0.92, 0.36, -0.72, 0.78, -0.42, 0.82);
+      sh.bezierCurveTo(-0.12, 0.86, 0.18, 0.96, 0.46, 0.92);
+      sh.bezierCurveTo(0.74, 0.88, 0.88, 0.32, 1, 0);
+    } else {
+      sh.bezierCurveTo(-0.88, 0.22, -0.58, 0.56, -0.26, 0.60);
+      sh.bezierCurveTo(0.02, 0.64, 0.16, 0.98, 0.48, 0.96);
+      sh.bezierCurveTo(0.76, 0.94, 0.90, 0.40, 1, 0);
+    }
+    sh.closePath();
+    return poolGeo(new THREE.ExtrudeGeometry(sh, extrudeOpts));
+  });
+
+  // 3. Chapter III: Vertical Jiangnan / Guilin Karst Pinnacles ('karst_peaks')
+  const karsts = [0, 1].map((p) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-0.94, 0);
+    if (p === 0) {
+      sh.bezierCurveTo(-0.88, 0.32, -0.76, 0.86, -0.58, 0.90);
+      sh.bezierCurveTo(-0.42, 0.92, -0.36, 0.30, -0.22, 0.28);
+      sh.bezierCurveTo(-0.08, 0.26, -0.02, 1.02, 0.16, 1.02);
+      sh.bezierCurveTo(0.34, 1.02, 0.38, 0.44, 0.50, 0.46);
+      sh.bezierCurveTo(0.62, 0.48, 0.68, 0.78, 0.78, 0.74);
+      sh.bezierCurveTo(0.88, 0.68, 0.92, 0.18, 0.96, 0);
+    } else {
+      sh.bezierCurveTo(-0.86, 0.18, -0.72, 0.64, -0.56, 0.66);
+      sh.bezierCurveTo(-0.42, 0.68, -0.36, 0.24, -0.24, 0.26);
+      sh.bezierCurveTo(-0.10, 0.28, -0.06, 0.98, 0.14, 1.0);
+      sh.bezierCurveTo(0.32, 1.0, 0.46, 0.36, 0.68, 0.24);
+      sh.bezierCurveTo(0.82, 0.16, 0.90, 0.08, 0.94, 0);
+    }
+    sh.closePath();
+    return poolGeo(new THREE.ExtrudeGeometry(sh, extrudeOpts));
+  });
+
+  // 4. Chapter IV: Faceted Crystalline Matterhorn Alpine Spires ('alpine_spires')
+  const spires = [0, 1].map((p) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-1, 0);
+    if (p === 0) {
+      sh.lineTo(-0.76, 0.38);
+      sh.lineTo(-0.56, 0.32);
+      sh.lineTo(-0.32, 0.82);
+      sh.lineTo(-0.14, 0.56);
+      sh.lineTo(0.18, 1.04);
+      sh.lineTo(0.44, 0.64);
+      sh.lineTo(0.62, 0.74);
+      sh.lineTo(1, 0);
+    } else {
+      sh.lineTo(-0.82, 0.44);
+      sh.lineTo(-0.48, 0.96);
+      sh.lineTo(-0.22, 0.58);
+      sh.lineTo(0.06, 0.88);
+      sh.lineTo(0.28, 0.52);
+      sh.lineTo(0.56, 0.78);
+      sh.lineTo(1, 0);
+    }
     sh.closePath();
     return poolGeo(new THREE.ExtrudeGeometry(sh, {
-      depth: 0.045,
-      bevelEnabled: true,
-      bevelSize: 0.0042,
-      bevelThickness: 0.010,
-      curveSegments: 12
+      ...extrudeOpts,
+      curveSegments: 4
     }));
   });
 
-  const capShape = new THREE.Shape();
-  capShape.moveTo(0.28 - 0.30, 0.68);
-  capShape.quadraticCurveTo(0.28, 1.02, 0.28 + 0.30, 0.68);
-  capShape.quadraticCurveTo(0.28 + 0.08, 0.58, 0.28 - 0.06, 0.64);
-  capShape.closePath();
-  const snowCapGeo = poolGeo(new THREE.ExtrudeGeometry(capShape, {
+  const capShapeA = new THREE.Shape();
+  capShapeA.moveTo(-0.08, 0.68);
+  capShapeA.lineTo(0.18, 1.05);
+  capShapeA.lineTo(0.42, 0.67);
+  capShapeA.lineTo(0.26, 0.62);
+  capShapeA.lineTo(0.14, 0.70);
+  capShapeA.closePath();
+  const snowCapGeoA = poolGeo(new THREE.ExtrudeGeometry(capShapeA, {
     depth: 0.052,
     bevelEnabled: true,
     bevelSize: 0.0035,
     bevelThickness: 0.008,
-    curveSegments: 10
+    curveSegments: 4
+  }));
+
+  const capShapeB = new THREE.Shape();
+  capShapeB.moveTo(-0.70, 0.64);
+  capShapeB.lineTo(-0.48, 0.97);
+  capShapeB.lineTo(-0.30, 0.68);
+  capShapeB.lineTo(-0.48, 0.62);
+  capShapeB.closePath();
+  const snowCapGeoB = poolGeo(new THREE.ExtrudeGeometry(capShapeB, {
+    depth: 0.052,
+    bevelEnabled: true,
+    bevelSize: 0.0035,
+    bevelThickness: 0.008,
+    curveSegments: 4
   }));
 
   const tabGeo = poolGeo(new THREE.BoxGeometry(1, 0.02, 0.18));
-  MTN_PROTOS = { profiles, snowCapGeo, tabGeo };
+  MTN_PROTOS = {
+    styles: {
+      terraced_hills: hills,
+      pastoral_bluffs: bluffs,
+      karst_peaks: karsts,
+      alpine_spires: spires
+    },
+    snowCaps: [snowCapGeoA, snowCapGeoB],
+    tabGeo
+  };
   return MTN_PROTOS;
 }
 
 export function createLayeredMountainRange(mats, opts = {}) {
   const group = new THREE.Group();
-  const layers = opts.layers ?? 6;
-  const width = (opts.width ?? 10.5) * MINI_SCALE * 1.12;
-  const maxHeight = (opts.height ?? 6.2) * MINI_SCALE * 1.05;
+  const style = opts.style ?? 'terraced_hills';
+  const seed = opts.seed ?? 1.0;
+  const layers = opts.layers ?? 5;
+  const width = (opts.width ?? 9.8) * MINI_SCALE * 1.10;
+  const maxHeight = (opts.height ?? 5.6) * MINI_SCALE * 1.04;
   const palette = opts.palette ?? [0x78b07e, 0xf0ba5c, 0xe58264, 0x68a389, 0x8cbd78];
   const snowCapped = opts.snowCapped ?? false;
   const P = getMountainProtos();
+  const styleProtos = P.styles[style] || P.styles.terraced_hills;
 
-  addContactShadow(group, mats, width * 0.52, layers * 0.28 + 0.55, 0.012, 0.42);
+  addContactShadow(group, mats, width * 0.50, layers * 0.26 + 0.50, 0.012, 0.40);
+
+  const hash = (k) => {
+    const x = Math.sin((seed * 19.37 + k * 43.11)) * 43758.5453;
+    return x - Math.floor(x);
+  };
 
   for (let i = 0; i < layers; i++) {
     const t = i / Math.max(1, layers - 1);
-    const layerW = width * (0.76 + Math.sin(t * Math.PI) * 0.28);
-    const layerH = maxHeight * (0.48 + t * 0.52) * (i % 2 === 0 ? 1.0 : 0.86);
-    const zOff = (i - (layers - 1) * 0.5) * 0.34;
-    const xShift = ((i % 3) - 1) * 0.44;
+    const r1 = hash(i * 3 + 1);
+    const r2 = hash(i * 5 + 2);
+    const flip = (r1 > 0.5 ? 1 : -1) * (opts.flipX ? -1 : 1);
+    const layerW = width * (0.68 + Math.sin(t * Math.PI) * 0.30 + (r2 - 0.5) * 0.18);
+    const heightEnvelope = style === 'pastoral_bluffs'
+      ? (0.42 + t * 0.36)
+      : style === 'karst_peaks'
+        ? (0.52 + Math.pow(t, 0.85) * 0.58)
+        : (0.46 + t * 0.54);
+    const layerH = maxHeight * heightEnvelope * (0.82 + r1 * 0.28);
+    const zOff = (i - (layers - 1) * 0.5) * 0.36;
+    const xShift = (r2 - 0.5) * width * 0.26;
     const hw = layerW * 0.5;
 
-    const faceMat = getCachedCardMat(mats, palette[i % palette.length], 0.016);
-    const card = new THREE.Mesh(P.profiles[i % 2], [faceMat, mats.cutEdgeRim]);
-    card.scale.set(hw, layerH, 1);
+    const palIdx = Math.floor(hash(i * 7 + 4) * palette.length) % palette.length;
+    const faceMat = getCachedCardMat(mats, palette[palIdx], 0.016);
+    const protoIdx = (i + (r1 > 0.45 ? 1 : 0)) % styleProtos.length;
+    const card = new THREE.Mesh(styleProtos[protoIdx], [faceMat, mats.cutEdgeRim]);
+    card.scale.set(hw * flip, layerH, 1);
     card.position.set(xShift, 0, zOff);
-    card.rotation.x = (i % 2 === 0 ? -0.045 : 0.04);
+    card.rotation.x = (i % 2 === 0 ? -0.04 : 0.035);
     card.castShadow = true;
     card.receiveShadow = true;
     group.add(card);
 
-    if (snowCapped && layerH > maxHeight * 0.72) {
-      const capMesh = new THREE.Mesh(P.snowCapGeo, [mats.snowCap, mats.cutEdgeRim]);
-      capMesh.scale.set(hw, layerH, 1);
+    if (snowCapped && style === 'alpine_spires' && layerH > maxHeight * 0.64) {
+      const capMesh = new THREE.Mesh(P.snowCaps[protoIdx], [mats.snowCap, mats.cutEdgeRim]);
+      capMesh.scale.set(hw * flip, layerH, 1);
       capMesh.position.set(xShift, 0.01, zOff + 0.008);
       capMesh.rotation.x = card.rotation.x;
       capMesh.castShadow = true;
@@ -560,7 +675,7 @@ export function createLayeredMountainRange(mats, opts = {}) {
     }
 
     const tabMesh = new THREE.Mesh(P.tabGeo, faceMat);
-    tabMesh.scale.set(layerW * 0.70, 1, 1);
+    tabMesh.scale.set(layerW * 0.66, 1, 1);
     tabMesh.position.set(xShift, 0.01, zOff + 0.10);
     tabMesh.receiveShadow = true;
     group.add(tabMesh);
@@ -1438,6 +1553,88 @@ function getPropProtos() {
   }));
   const snowTipGeo = poolGeo(new THREE.ConeGeometry(0.35 * s, 0.70 * s, 4));
 
+  // 2b. Tall slender pastoral Cypress / Poplar silhouette ('cypress' / 'poplar_gold')
+  const cypSh = new THREE.Shape();
+  cypSh.moveTo(-0.08 * s, 0);
+  cypSh.lineTo(-0.08 * s, 0.52 * s);
+  cypSh.bezierCurveTo(-0.56 * s, 0.65 * s, -0.58 * s, 1.75 * s, -0.34 * s, 2.55 * s);
+  cypSh.bezierCurveTo(-0.18 * s, 3.05 * s, -0.04 * s, 3.42 * s, 0, 3.55 * s);
+  cypSh.bezierCurveTo(0.04 * s, 3.42 * s, 0.18 * s, 3.05 * s, 0.34 * s, 2.55 * s);
+  cypSh.bezierCurveTo(0.58 * s, 1.75 * s, 0.56 * s, 0.65 * s, 0.08 * s, 0.52 * s);
+  cypSh.lineTo(0.08 * s, 0);
+  cypSh.closePath();
+  const cypressGeo = poolGeo(new THREE.ExtrudeGeometry(cypSh, {
+    depth: 0.028 * s,
+    bevelEnabled: true,
+    bevelSize: 0.006 * s,
+    bevelThickness: 0.006 * s,
+    curveSegments: 10
+  }));
+
+  // 2c. Bamboo culm & feathered leaf fan ('bamboo')
+  const bambooCulmGeo = poolGeo(new THREE.CylinderGeometry(0.036 * s, 0.050 * s, 2.85 * s, 6));
+  const bambooNodeGeo = poolGeo(new THREE.CylinderGeometry(0.056 * s, 0.056 * s, 0.035 * s, 6));
+  const bamLeafSh = new THREE.Shape();
+  bamLeafSh.moveTo(0, 0);
+  bamLeafSh.quadraticCurveTo(0.28 * s, 0.16 * s, 0.66 * s, 0.04 * s);
+  bamLeafSh.quadraticCurveTo(0.32 * s, -0.08 * s, 0.12 * s, -0.04 * s);
+  bamLeafSh.quadraticCurveTo(0.36 * s, -0.22 * s, 0.58 * s, -0.26 * s);
+  bamLeafSh.quadraticCurveTo(0.22 * s, -0.24 * s, 0, 0);
+  bamLeafSh.closePath();
+  const bambooLeafGeo = poolGeo(new THREE.ExtrudeGeometry(bamLeafSh, {
+    depth: 0.014 * s,
+    bevelEnabled: false,
+    curveSegments: 6
+  }));
+
+  // 2d. Jiangnan Cloud-Canopy Peach / Maple Bonsai Tree ('peach_cloud' / 'maple_cloud')
+  const cloudPadSh = new THREE.Shape();
+  cloudPadSh.moveTo(-0.68 * s, 0);
+  cloudPadSh.quadraticCurveTo(-0.74 * s, 0.24 * s, -0.36 * s, 0.28 * s);
+  cloudPadSh.quadraticCurveTo(0, 0.42 * s, 0.38 * s, 0.26 * s);
+  cloudPadSh.quadraticCurveTo(0.74 * s, 0.20 * s, 0.66 * s, 0);
+  cloudPadSh.quadraticCurveTo(0.28 * s, -0.08 * s, -0.68 * s, 0);
+  cloudPadSh.closePath();
+  const cloudPadGeo = poolGeo(new THREE.ExtrudeGeometry(cloudPadSh, {
+    depth: 0.036 * s,
+    bevelEnabled: true,
+    bevelSize: 0.007 * s,
+    bevelThickness: 0.007 * s,
+    curveSegments: 8
+  }));
+  const gnarledBranchGeo = poolGeo(new THREE.CylinderGeometry(0.042 * s, 0.068 * s, 0.92 * s, 5));
+
+  // 2e. Alpine Crystal Cedar with snow-draped eaves ('crystal_cedar')
+  const cedSh = new THREE.Shape();
+  cedSh.moveTo(-0.09 * s, 0);
+  cedSh.lineTo(-0.09 * s, 0.38 * s);
+  cedSh.lineTo(-0.88 * s, 0.32 * s);
+  cedSh.lineTo(-0.34 * s, 1.02 * s);
+  cedSh.lineTo(-0.74 * s, 0.98 * s);
+  cedSh.lineTo(-0.26 * s, 1.72 * s);
+  cedSh.lineTo(-0.58 * s, 1.68 * s);
+  cedSh.lineTo(-0.18 * s, 2.40 * s);
+  cedSh.lineTo(-0.38 * s, 2.36 * s);
+  cedSh.lineTo(0, 3.38 * s);
+  cedSh.lineTo(0.38 * s, 2.36 * s);
+  cedSh.lineTo(0.18 * s, 2.40 * s);
+  cedSh.lineTo(0.58 * s, 1.68 * s);
+  cedSh.lineTo(0.26 * s, 1.72 * s);
+  cedSh.lineTo(0.74 * s, 0.98 * s);
+  cedSh.lineTo(0.34 * s, 1.02 * s);
+  cedSh.lineTo(0.88 * s, 0.32 * s);
+  cedSh.lineTo(0.09 * s, 0.38 * s);
+  cedSh.lineTo(0.09 * s, 0);
+  cedSh.closePath();
+  const crystalCedarGeo = poolGeo(new THREE.ExtrudeGeometry(cedSh, {
+    depth: 0.03 * s,
+    bevelEnabled: true,
+    bevelSize: 0.006 * s,
+    bevelThickness: 0.006 * s,
+    curveSegments: 4
+  }));
+  const snowLedgeGeo = poolGeo(new THREE.ConeGeometry(0.48 * s, 0.26 * s, 6));
+
   // 3. Street lantern parts
   const lampPostGeo = poolGeo(new THREE.CylinderGeometry(0.05, 0.07, 1.68, 6));
   const lampArmGeo = poolGeo(new THREE.BoxGeometry(0.44, 0.055, 0.055));
@@ -1490,6 +1687,8 @@ function getPropProtos() {
 
   PROP_PROTOS = {
     roundCrownGeo, roundTrunkGeo, coniferGeo, snowTipGeo,
+    cypressGeo, bambooCulmGeo, bambooNodeGeo, bambooLeafGeo,
+    cloudPadGeo, gnarledBranchGeo, crystalCedarGeo, snowLedgeGeo,
     lampPostGeo, lampArmGeo, lampCapGeo, lampShadeGeo,
     starOuterGeo, starInnerGeo, starRingGeo,
     tabSleeveGeo, tabStripGeo, tabChevGeo, tabMarkerGeo,
@@ -1498,15 +1697,144 @@ function getPropProtos() {
   return PROP_PROTOS;
 }
 
-export function createSlottedTree(mats, variant = 'pine', scale = 1.0) {
+export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0) {
   const group = new THREE.Group();
   const s = MINI_SCALE;
   const P = getPropProtos();
-  addContactShadow(group, mats, 0.85 * s * scale, 0.85 * s * scale, 0.012, 0.42);
+  const r1 = Math.abs(Math.sin(seed * 37.7 + 5.1));
+  const r2 = Math.abs(Math.cos(seed * 61.3 + 2.7));
+  const sx = scale * (0.86 + r1 * 0.28);
+  const sy = scale * (0.84 + r2 * 0.36);
+
+  addContactShadow(group, mats, 0.82 * s * sx, 0.82 * s * sx, 0.012, 0.40);
 
   const inner = new THREE.Group();
-  inner.scale.setScalar(scale);
+  inner.scale.set(sx, sy, sx);
+  inner.rotation.z = (r1 - 0.5) * 0.07;
+  inner.rotation.x = (r2 - 0.5) * 0.05;
   group.add(inner);
+
+  // Variant A: Multi-culm emerald bamboo clump (Chapter I signature!)
+  if (variant === 'bamboo') {
+    const culmMat = getCachedCardMat(mats, 0x6ea864, 0.015);
+    const leafMat = getCachedCardMat(mats, 0x84bd72, 0.012);
+    const culmCount = 3 + (r1 > 0.55 ? 1 : 0);
+    for (let c = 0; c < culmCount; c++) {
+      const ang = (c / culmCount) * Math.PI * 2 + seed;
+      const dist = (0.10 + (c % 2) * 0.08) * s;
+      const hScale = 0.72 + ((c * 0.31 + r2) % 1) * 0.42;
+      const stalk = new THREE.Group();
+      stalk.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+      stalk.rotation.z = Math.cos(ang) * -0.09;
+      stalk.rotation.x = Math.sin(ang) * 0.09;
+
+      const culm = new THREE.Mesh(P.bambooCulmGeo, culmMat);
+      culm.scale.set(1, hScale, 1);
+      culm.position.y = 1.42 * s * hScale;
+      culm.castShadow = true;
+      stalk.add(culm);
+
+      for (let n = 1; n <= 2; n++) {
+        const ring = new THREE.Mesh(P.bambooNodeGeo, mats.ivoryCard);
+        ring.position.y = n * 0.88 * s * hScale;
+        stalk.add(ring);
+
+        const fan = new THREE.Mesh(P.bambooLeafGeo, [leafMat, mats.cutEdgeRim]);
+        fan.position.set(0, (0.85 + n * 0.86) * s * hScale, 0);
+        fan.rotation.y = ang + n * 1.9;
+        fan.rotation.z = 0.18;
+        fan.castShadow = true;
+        stalk.add(fan);
+      }
+      inner.add(stalk);
+    }
+    return group;
+  }
+
+  // Variant B: Tall slender pastoral Cypress / Golden Poplar (Chapter II signature!)
+  if (variant === 'cypress' || variant === 'poplar_gold') {
+    const cypMat = variant === 'poplar_gold'
+      ? mats.ginkgoGold
+      : getCachedCardMat(mats, 0x5c8c5e, 0.016);
+    const cardA = new THREE.Mesh(P.cypressGeo, [cypMat, mats.cutEdgeRim]);
+    cardA.position.z = -0.014 * s;
+    cardA.castShadow = true;
+    cardA.receiveShadow = true;
+    const cardB = new THREE.Mesh(P.cypressGeo, [cypMat, mats.cutEdgeRim]);
+    cardB.rotation.y = Math.PI / 2;
+    cardB.position.x = -0.014 * s;
+    cardB.castShadow = true;
+    cardB.receiveShadow = true;
+    inner.add(cardA, cardB);
+    return group;
+  }
+
+  // Variant C: Cantilevered Cloud-Canopy Peach / Crimson Maple Bonsai Tree (Chapter III signature!)
+  if (variant === 'peach_cloud' || variant === 'maple_cloud') {
+    const padMat = variant === 'peach_cloud' ? mats.sakuraPink : mats.mapleRust;
+    const padAccent = variant === 'peach_cloud'
+      ? getCachedCardMat(mats, 0xf7cbd2, 0.014)
+      : getCachedCardMat(mats, 0xe88a58, 0.014);
+
+    const trunk = new THREE.Mesh(P.roundTrunkGeo, mats.kraftDark);
+    trunk.position.y = 0.56 * s;
+    trunk.rotation.z = 0.14;
+    trunk.castShadow = true;
+    inner.add(trunk);
+
+    const tiers = [
+      { x: -0.34 * s, y: 1.18 * s, z: 0.14 * s, sc: 0.92, mat: padMat, lean: 0.32 },
+      { x: 0.36 * s, y: 1.48 * s, z: -0.12 * s, sc: 0.85, mat: padAccent, lean: -0.36 },
+      { x: -0.04 * s, y: 1.88 * s, z: 0.02 * s, sc: 1.06, mat: padMat, lean: 0.08 }
+    ];
+    tiers.forEach((tr, idx) => {
+      const bough = new THREE.Mesh(P.gnarledBranchGeo, mats.kraftDark);
+      bough.scale.set(0.65, 0.72, 0.65);
+      bough.position.set(tr.x * 0.5, tr.y - 0.32 * s, tr.z * 0.5);
+      bough.rotation.z = -tr.lean;
+      inner.add(bough);
+
+      const padA = new THREE.Mesh(P.cloudPadGeo, [tr.mat, mats.cutEdgeRim]);
+      padA.scale.setScalar(tr.sc);
+      padA.position.set(tr.x, tr.y, tr.z);
+      padA.rotation.y = idx * 1.1 + r1;
+      padA.castShadow = true;
+      padA.receiveShadow = true;
+      const padB = new THREE.Mesh(P.cloudPadGeo, [tr.mat, mats.cutEdgeRim]);
+      padB.scale.setScalar(tr.sc * 0.88);
+      padB.position.set(tr.x, tr.y - 0.02 * s, tr.z);
+      padB.rotation.y = idx * 1.1 + r1 + Math.PI * 0.5;
+      padB.castShadow = true;
+      inner.add(padA, padB);
+    });
+    return group;
+  }
+
+  // Variant D: Snow-Laden Alpine Crystal Cedar (Chapter IV signature!)
+  if (variant === 'crystal_cedar') {
+    const cedarMat = getCachedCardMat(mats, 0x56828f, 0.016);
+    const cardA = new THREE.Mesh(P.crystalCedarGeo, [cedarMat, mats.cutEdgeRim]);
+    cardA.position.z = -0.015 * s;
+    cardA.castShadow = true;
+    cardA.receiveShadow = true;
+    const cardB = new THREE.Mesh(P.crystalCedarGeo, [cedarMat, mats.cutEdgeRim]);
+    cardB.rotation.y = Math.PI / 2;
+    cardB.position.x = -0.015 * s;
+    cardB.castShadow = true;
+    cardB.receiveShadow = true;
+    inner.add(cardA, cardB);
+
+    [1.12, 1.86, 2.62].forEach((ly, idx) => {
+      const snow = new THREE.Mesh(P.snowLedgeGeo, mats.snowCap);
+      const ledgeScale = 1.08 - idx * 0.24;
+      snow.scale.set(ledgeScale, 0.72, ledgeScale);
+      snow.position.y = ly * s;
+      snow.rotation.y = idx * 0.6;
+      snow.castShadow = true;
+      inner.add(snow);
+    });
+    return group;
+  }
 
   if (variant === 'ginkgo' || variant === 'sakura') {
     const foliageMat = variant === 'sakura' ? mats.sakuraPink : mats.ginkgoGold;
