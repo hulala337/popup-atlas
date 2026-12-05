@@ -487,6 +487,103 @@
       .hud-bottom { bottom: 10px; left: 12px; right: 12px; flex-direction: column; align-items: flex-start; gap: 5px; }
       .ledger-grid { grid-template-columns: repeat(2, 1fr); }
     }
+    .story-bar {
+      margin-top: 6px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: rgba(247, 241, 228, 0.92);
+      border: 1px solid rgba(196, 86, 68, 0.24);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: #4b3d31;
+      pointer-events: auto;
+      cursor: pointer;
+      max-width: 640px;
+      line-height: 1.35;
+    }
+    .story-bar:hover { border-color: rgba(196, 86, 68, 0.52); }
+    .story-seal-tag {
+      flex-shrink: 0;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: #c83e32;
+      color: #fffaf0;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .story-upgrades {
+      display: inline-flex;
+      gap: 4px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+    .upg-chip {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(95, 168, 128, 0.16);
+      color: #2f6c4e;
+      border: 1px solid rgba(95, 168, 128, 0.34);
+    }
+    #story-dialog {
+      position: fixed;
+      left: 50%;
+      bottom: 58px;
+      transform: translate(-50%, 16px);
+      width: min(640px, calc(100vw - 32px));
+      padding: 14px 18px;
+      border-radius: 16px;
+      background: rgba(252, 247, 237, 0.96);
+      border: 1.5px solid rgba(196, 86, 68, 0.32);
+      box-shadow: 0 14px 36px rgba(42, 30, 18, 0.22);
+      color: #362c24;
+      z-index: 38;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    #story-dialog.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, 0);
+    }
+    .sd-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .sd-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: #c83e32;
+      color: #fffaf0;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .sd-speaker { font-weight: 700; font-size: 14px; color: #2b221a; }
+    .sd-act { font-size: 11px; color: #8c6a4a; }
+    .sd-body { font-size: 13px; line-height: 1.58; color: #3e332a; margin-bottom: 10px; }
+    .sd-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .sd-reward { font-size: 11.5px; font-weight: 600; color: #2f6c4e; }
+    .sd-btn {
+      border: 1px solid rgba(200, 62, 50, 0.42);
+      background: #c83e32;
+      color: #fffaf0;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
   </style>
   <script type="importmap">
     {
@@ -519,6 +616,11 @@
         <span class="season-pill" id="stat-season" title="点击恢复随章节自然时令">时令 · 随章</span>
         <span class="season-pill active" id="stat-outfit" title="点击或按 [C] 切换旅人折纸羽衣">衣袂 · 晴风珊瑚氅</span>
       </div>
+      <div class="story-bar" id="ui-story-bar" title="点击查看当前章节故事与委托">
+        <span class="story-seal-tag" id="ui-story-tag">残卷</span>
+        <span id="ui-story-text">残卷修复 0/4 · 与纸坊老匠对话并收集折纸星唤醒水车坊</span>
+        <span class="story-upgrades" id="ui-story-upgrades"></span>
+      </div>
     </div>
 
     <div class="hud-right">
@@ -527,6 +629,7 @@
         <button class="text-action active" id="btn-audio" type="button">纸音 · 开</button>
         <button class="text-action active" id="btn-music" type="button">配乐 · 开 [M]</button>
         <button class="text-action" id="btn-light" type="button">晴光 [L]</button>
+        <button class="text-action" id="btn-festival" type="button">夜市 [N]</button>
         <button class="text-action" id="btn-wave" type="button">翻折波 [G]</button>
         <button class="text-action" id="btn-workshop" type="button">工坊 [B]</button>
         <button class="text-action" id="btn-ledger" type="button">奇观印章 [J]</button>
@@ -544,6 +647,23 @@
 
   <div id="stamp-toast"></div>
   <div id="ui-prompt"></div>
+
+  <!-- Non-blocking Story NPC Washi Dialogue Card -->
+  <div id="story-dialog" role="dialog" aria-label="Story Dialogue">
+    <div class="sd-head">
+      <div class="sd-avatar" id="sd-avatar">墨</div>
+      <div style="flex:1; min-width:0;">
+        <div class="sd-speaker" id="sd-speaker">纸坊老匠 · 墨伯</div>
+        <div class="sd-act" id="sd-act">第一章 · 折梯通幽与苏醒的水车</div>
+      </div>
+      <button class="modal-close-pill" id="sd-close" type="button">关闭 · Esc</button>
+    </div>
+    <div class="sd-body" id="sd-body"></div>
+    <div class="sd-foot">
+      <div class="sd-reward" id="sd-reward"></div>
+      <button class="sd-btn" id="sd-ok" type="button">继续探索 · E</button>
+    </div>
+  </div>
 
   <!-- Diorama Prop Workshop Palette Dock -->
   <div id="workshop-dock" role="toolbar" aria-label="Origami Prop Workshop">

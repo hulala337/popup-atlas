@@ -12,6 +12,7 @@ import { WishBoatFleet, CraneFlock } from './alcoveRewards.js';
 import { SeasonalQuestManager } from './seasonalQuest.js';
 import { DioramaWorkshop, PostcardStudio, WORKSHOP_PROPS } from './workshop.js';
 import { TouchControls } from './touchControls.js';
+import { StoryManager, SkyLanternFestival, STORY_ACTS } from './storySystem.js';
 import {
   PopupWorldManager,
   CHAPTERS,
@@ -35,6 +36,7 @@ const I18N = {
     musicOff: '配乐 · 关 [M]',
     ledgerBtn: '奇观印章 [J]',
     lightBtn: '晴光 [L]',
+    festivalBtn: '夜市 [N]',
     waveBtn: '翻折波 [G]',
     workshopBtn: '工坊 [B]',
     photoBtn: '明信片 [R]',
@@ -56,7 +58,7 @@ const I18N = {
     downloadSnap: '保存明信片 PNG',
     clearStampsBtn: '重盖印章',
     shareSeedBtn: '复制山河种子链接',
-    lightShort: ['晨光', '晴昼', '桃霞', '朗空'],
+    lightShort: ['晨光', '晴昼', '桃霞', '朗空', '夜市'],
     chapterTabs: ['I · 晴风翠谷', 'II · 风车平原', 'III · 赤岩峡谷', 'IV · 雪峰冰川'],
     closeEsc: '关闭 · Esc',
     unsealed: '未印',
@@ -81,6 +83,7 @@ const I18N = {
     musicOff: 'Music · OFF [M]',
     ledgerBtn: 'Wonders [J]',
     lightBtn: 'Light [L]',
+    festivalBtn: 'Lanterns [N]',
     waveBtn: 'Wave [G]',
     workshopBtn: 'Craft [B]',
     photoBtn: 'Postcard [R]',
@@ -102,7 +105,7 @@ const I18N = {
     downloadSnap: 'Save Postcard PNG',
     clearStampsBtn: 'Clear Stamps',
     shareSeedBtn: 'Copy Share URL',
-    lightShort: ['Morning', 'Noon', 'Afterglow', 'Alpine'],
+    lightShort: ['Morning', 'Noon', 'Afterglow', 'Alpine', 'Festival'],
     chapterTabs: ['I · Spring Valley', 'II · Windmill Plains', 'III · Red-Rock Canyon', 'IV · Snowpeak Glacier'],
     closeEsc: 'Close · Esc',
     unsealed: 'Unsealed',
@@ -213,7 +216,10 @@ let dragPrevX = 0;
 
 // Secret alcove mini-game director (created before the world so chunks can register alcoves)
 if (new URLSearchParams(location.search).get('reset') === '1') {
-  try { localStorage.removeItem('popupAtlas.alcoves.v1'); } catch (e) { /* ignore */ }
+  try {
+    localStorage.removeItem('popupAtlas.alcoves.v1');
+    localStorage.removeItem('popupAtlas.story.v1');
+  } catch (e) { /* ignore */ }
 }
 const director = new AlcoveDirector({
   mats,
@@ -263,6 +269,23 @@ function getCourierQuestPayload() {
   };
 }
 
+const story = new StoryManager({
+  getLang: () => lang,
+  onToast: (msg) => showCustomToast(msg),
+  onChange: () => {
+    world.lanternRadiusSq = story.hasUpgrade('lanternBloom') ? 15.5 : 6.5;
+    skyFestival.setActive(story.state.festivalMode);
+    if (story.state.festivalMode) {
+      lighting.setPreset(4);
+    }
+    world.syncStoryVisuals();
+    updateStoryBarUI();
+    updateCountersUI();
+  }
+});
+const skyFestival = new SkyLanternFestival(scene, mats);
+skyFestival.setActive(story.state.festivalMode);
+
 const world = new PopupWorldManager(scene, maps, mats, audio, {
   onWonderDiscovered: (info, totalCount) => {
     showStampToast(info);
@@ -271,11 +294,40 @@ const world = new PopupWorldManager(scene, maps, mats, audio, {
     updateCountersUI();
   },
   onRelicCollected: () => updateCountersUI(),
-  onLanternLit: () => updateCountersUI(),
+  onLanternLit: (totalLit) => {
+    updateCountersUI();
+    if (totalLit === 6 && !story.state.festivalMode) {
+      story.toggleFestival();
+      showCustomToast(lang === 'zh'
+        ? '街灯连缀成星河 · 自动点亮【孔明灯夜市庆典】！按 [N] 可随时切换昼夜'
+        : 'Six Lanterns Lit · Sky-Lantern Night Festival Awakened! Press [N] to toggle');
+    }
+  },
   onPullTabActivated: () => updateCountersUI(),
   onAlcoveBuilt: (rec) => director.onAlcoveBuilt(rec),
   onChunkDisposed: (idx) => director.onChunkDisposed(idx),
   onCourierBuilt: (cp) => cp.group.userData.setQuestState(getCourierQuestPayload()),
+  onRingEvent: (rc, ev) => {
+    const pent = [523.25, 587.33, 659.25, 783.99, 1046.5];
+    const freq = pent[Math.min(pent.length - 1, Math.max(0, ev.idx - 1))];
+    audio.bell(freq, 0.09);
+    const title = lang === 'zh' ? rc.titleZh : rc.titleEn;
+    if (ev.kind === 'complete') {
+      const first = story.markCourse(rc.chapterIdx);
+      const bonus = first ? 5 : 2;
+      world.collectedRelics += bonus;
+      cranes.spawn(traveler.root.position.clone().add(new THREE.Vector3(0, 0.7, 0)), 4, { lift: 1.3 });
+      audio.playWonderStamp();
+      showCustomToast(lang === 'zh'
+        ? `穿环试炼圆满 · ${title} (${ev.total}/${ev.total})！折纸星 +${bonus}`
+        : `Course Clear · ${title} (${ev.total}/${ev.total})! +${bonus} Stars`, 3800);
+      updateCountersUI();
+    } else {
+      showCustomToast(lang === 'zh'
+        ? `${title} · 已穿环 ${ev.idx}/${ev.total}`
+        : `${title} · Gate ${ev.idx}/${ev.total}`, 1500);
+    }
+  },
   onWinterSanctuaryVisited: (ws) => {
     cranes.spawn(new THREE.Vector3(ws.x, 0.3, ws.z), 3, { lift: 1.25 });
     audio.bell(880, 0.08);
@@ -299,6 +351,8 @@ const world = new PopupWorldManager(scene, maps, mats, audio, {
     }
   }
 });
+world.storyState = story;
+world.lanternRadiusSq = story.hasUpgrade('lanternBloom') ? 15.5 : 6.5;
 world.winterBlend = quest.winterBlend;
 world.summerBlend = quest.summerBlend;
 
@@ -442,6 +496,11 @@ function refreshUIText() {
   const shortLight = t.lightShort[presetIdx] || (lang === 'zh' ? preset.nameZh : preset.nameEn);
   btnLight.textContent = `${t.lightBtn} · ${shortLight}`;
   btnLight.title = lang === 'zh' ? preset.nameZh : preset.nameEn;
+  const btnFestival = document.getElementById('btn-festival');
+  if (btnFestival) {
+    btnFestival.textContent = t.festivalBtn;
+    btnFestival.classList.toggle('active', !!story.state.festivalMode);
+  }
   btnWave.textContent = t.waveBtn;
   if (btnWorkshop) btnWorkshop.textContent = t.workshopBtn;
   btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
@@ -473,9 +532,84 @@ function refreshUIText() {
   if (btnShareSeed) btnShareSeed.textContent = t.shareSeedBtn;
 
   renderWorkshopDock();
+  updateStoryBarUI();
   updateCountersUI();
   renderLedgerGrid();
 }
+
+const elStoryBar = document.getElementById('ui-story-bar');
+const elStoryTag = document.getElementById('ui-story-tag');
+const elStoryText = document.getElementById('ui-story-text');
+const elStoryUpgrades = document.getElementById('ui-story-upgrades');
+const elStoryDialog = document.getElementById('story-dialog');
+let storyDialogOpen = false;
+let storyDialogChapter = 0;
+
+function updateStoryBarUI() {
+  if (!elStoryText) return;
+  const zh = lang === 'zh';
+  if (elStoryTag) elStoryTag.textContent = zh ? '残卷' : 'Quest';
+  elStoryText.textContent = story.getActiveObjectiveText(activeChapterIdx);
+  if (elStoryUpgrades) {
+    elStoryUpgrades.innerHTML = STORY_ACTS
+      .filter((a) => story.hasUpgrade(a.upgradeId))
+      .map((a) => `<span class="upg-chip">${zh ? a.badgeZh : a.badgeEn}</span>`)
+      .join('');
+  }
+  const btnFestival = document.getElementById('btn-festival');
+  if (btnFestival) btnFestival.classList.toggle('active', !!story.state.festivalMode);
+}
+
+function openStoryDialog(chIdx) {
+  const act = STORY_ACTS[chIdx] || STORY_ACTS[0];
+  storyDialogChapter = act.chapter;
+  storyDialogOpen = true;
+  story.markTalked(act.chapter);
+  const zh = lang === 'zh';
+  const done = story.isRestored(act.chapter);
+  document.getElementById('sd-avatar').textContent = zh ? (act.sealZh || act.npcNameZh.slice(-1)) : act.npcNameEn[0];
+  document.getElementById('sd-speaker').textContent = zh ? act.npcNameZh : act.npcNameEn;
+  document.getElementById('sd-act').textContent = zh ? act.titleZh : act.titleEn;
+  document.getElementById('sd-body').textContent = done
+    ? (zh ? act.doneZh : act.doneEn)
+    : (zh ? act.introZh : act.introEn);
+  document.getElementById('sd-reward').textContent = done
+    ? (zh ? `已习得旅艺 · ${act.upgradeNameZh}` : `Unlocked · ${act.upgradeNameEn}`)
+    : (zh ? `修复报酬 · ${act.upgradeNameZh}` : `Reward · ${act.upgradeNameEn}`);
+  document.getElementById('sd-close').textContent = zh ? '关闭 · Esc' : 'Close · Esc';
+  document.getElementById('sd-ok').textContent = zh ? '继续探索 · E' : 'Continue · E';
+  elStoryDialog.classList.add('open');
+  audio.bell(660, 0.06);
+}
+
+function closeStoryDialog() {
+  storyDialogOpen = false;
+  elStoryDialog.classList.remove('open');
+}
+
+document.getElementById('sd-close')?.addEventListener('click', closeStoryDialog);
+document.getElementById('sd-ok')?.addEventListener('click', closeStoryDialog);
+elStoryBar?.addEventListener('click', () => {
+  audio.ensureContext();
+  if (storyDialogOpen) closeStoryDialog();
+  else openStoryDialog(activeChapterIdx);
+});
+
+function toggleNightFestival() {
+  audio.ensureContext();
+  const on = story.toggleFestival();
+  if (on) {
+    lighting.setPreset(4);
+    showCustomToast(lang === 'zh'
+      ? '孔明灯萤火夜市已点亮 · 44 盏纸灯凌空升起！'
+      : 'Sky-Lantern Night Festival Lit · Paper Lanterns Rising!');
+  } else {
+    lighting.setPreset(CHAPTERS[activeChapterIdx]?.lightingPreset ?? 0);
+    showCustomToast(lang === 'zh' ? '已切回章节晴昼日光' : 'Returned to Chapter Daylight');
+  }
+  refreshUIText();
+}
+document.getElementById('btn-festival')?.addEventListener('click', toggleNightFestival);
 
 function updateCountersUI() {
   const t = I18N[lang];
@@ -567,7 +701,7 @@ function applyChapterTeleport(chapterIdx) {
   traversalMode = 'walk';
   verticalVel = 0;
   playerVel.set(0, 0, 0);
-  if (!seasons.current) lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
+  if (!seasons.current && !story.state.festivalMode) lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
   world.update(0.016, 0, traveler.root.position, targetZ - 3.6, { immediate: true });
   camera.position.set(
     targetX * 0.38 + Math.sin(cameraOrbitYaw) * (21.8 * cameraZoom),
@@ -824,6 +958,8 @@ elLetterModal.addEventListener('click', (e) => {
   if (e.target === elLetterModal) closeCourierLetter();
 });
 
+let airBoostUsed = false;
+
 function startGliderJump() {
   audio.ensureContext();
   const pos = traveler.root.position;
@@ -831,8 +967,17 @@ function startGliderJump() {
   const nearUpdraft = world.checkUpdraftAt(pos.x, pos.z);
   const summerBoost = seasons.current === 'summer' ? 1.28 : 1.0;
 
+  if (traversalMode === 'skate' && story.hasUpgrade('iceDash') && !nearUpdraft) {
+    // Frost-Edge Skates: crisp forward spin-dash across the glacier!
+    playerVel.x += Math.sin(playerHeading) * 4.4;
+    playerVel.z += Math.cos(playerHeading) * 4.4;
+    audio.playPaperFold(1.55, 0.11);
+    return;
+  }
+
   if (traversalMode !== 'glide') {
     traversalMode = 'glide';
+    airBoostUsed = false;
     verticalVel = (nearUpdraft ? 5.8 : 3.9) * summerBoost;
     if (pos.y <= surf.y + 0.1) {
       pos.y += 0.22;
@@ -840,14 +985,117 @@ function startGliderJump() {
     audio.playPaperFold(1.35, 0.1);
     updateCountersUI();
   } else if (nearUpdraft) {
+    airBoostUsed = false;
     verticalVel = 5.4 * summerBoost;
     audio.playPaperFold(1.4, 0.08);
+  } else if (story.hasUpgrade('doubleGlide') && !airBoostUsed) {
+    // Double-Updraft Wings: thrilling mid-air wing flap!
+    airBoostUsed = true;
+    verticalVel = 4.9 * summerBoost;
+    playerVel.x += Math.sin(playerHeading) * 2.4;
+    playerVel.z += Math.cos(playerHeading) * 2.4;
+    audio.playPaperFold(1.62, 0.12);
+    audio.bell(880, 0.05);
   }
 }
 
+function handleMechanismInteract(m) {
+  const res = m.group.userData.activate();
+  if (!res) return;
+  const zh = lang === 'zh';
+  if (m.kind === 'volvelle_turntable') {
+    audio.playPullTab();
+    if (res === 'solved') {
+      story.markMechanism(m.key);
+      if (m.onSolved) m.onSolved();
+      world.collectedRelics += 3;
+      cranes.spawn(new THREE.Vector3(m.x, m.originY + 0.8, m.z), 3, { lift: 1.2 });
+      audio.playWonderStamp();
+      showCustomToast(zh
+        ? '风向圆盘机关咔哒锁合！大风车风道已唤醒 · 折纸星 +3'
+        : 'Volvelle Disc Locked! Windmill Updraft Awakened · +3 Stars', 3600);
+      updateCountersUI();
+    } else {
+      const step = m.group.userData.getStep();
+      showCustomToast(zh
+        ? `书页圆盘旋转至 ${step * 90}° · 继续点击对准红色箭标 (180°)`
+        : `Volvelle turned to ${step * 90}° · Align red arrow to 180°`, 2000);
+    }
+    return;
+  }
+  story.markMechanism(m.key);
+  if (m.onSolved) m.onSolved();
+  audio.playPullTab();
+  if (m.kind === 'accordion_stairs') {
+    showCustomToast(zh
+      ? '立体书【折扇天梯】展开！沿着纸阶走上高台开启黄金星匣吧'
+      : 'Accordion Stairs Unfolded! Climb up to the overlook for the Star Chest!', 3600);
+  } else if (m.kind === 'flip_glacier_bridge') {
+    world.collectedRelics += 3;
+    cranes.spawn(new THREE.Vector3(m.originX, 0.8, m.originZ), 3, { lift: 1.2 });
+    showCustomToast(zh
+      ? '【星轨翻页冰桥】翻折架通冰河！折纸星 +3'
+      : 'Glacier Flip-Page Bridge Spanned! +3 Origami Stars', 3600);
+    updateCountersUI();
+  }
+}
+
+function handleChestInteract(ch) {
+  if (!ch.group.userData.open()) return;
+  story.markChest(ch.key);
+  world.collectedRelics += ch.reward;
+  cranes.spawn(new THREE.Vector3(ch.x, ch.y + 0.5, ch.z), 3, { lift: 1.15 });
+  audio.playWonderStamp();
+  showCustomToast(lang === 'zh'
+    ? `开启高台折纸星匣！获得折纸星 +${ch.reward}`
+    : `Opened Overlook Star Chest! +${ch.reward} Origami Stars`, 3400);
+  updateCountersUI();
+}
+
+function handlePlinthInteract(pl) {
+  const act = STORY_ACTS[pl.chapterIdx];
+  if (!act || story.isRestored(pl.chapterIdx)) return;
+  const zh = lang === 'zh';
+  if (world.collectedRelics < pl.cost) {
+    const need = pl.cost - world.collectedRelics;
+    audio.clack(0.95, 0.14);
+    showCustomToast(zh
+      ? `修复还差 ${need} 颗折纸星！可先展开附近立体书机关开星匣，或穿越河道/空中金环`
+      : `Need ${need} more Origami Stars! Unfold nearby pop-up mechanisms or fly through rings`, 3800);
+    return;
+  }
+  world.collectedRelics -= pl.cost;
+  story.completeRestoration(pl.chapterIdx);
+  world.triggerPageFoldWave(traveler.root.position.z);
+  cranes.spawn(new THREE.Vector3(pl.x, 0.9, pl.z), 5, { lift: 1.4 });
+  audio.playWonderStamp();
+
+  const totalRestored = story.restoredCount();
+  if (totalRestored >= 4) {
+    showCustomToast(zh
+      ? `四方书脊印全部修复！习得「${act.upgradeNameZh}」· 孔明灯庆典永恒点亮！`
+      : `All 4 Spine-Seals Restored! Unlocked ${act.upgradeNameEn} · Grand Festival Lit!`, 5000);
+  } else {
+    showCustomToast(zh
+      ? `残卷奇观重焕生机 (${totalRestored}/4)！习得旅艺「${act.upgradeNameZh}」`
+      : `Wonder Restored (${totalRestored}/4)! Unlocked ${act.upgradeNameEn}`, 4400);
+  }
+  updateCountersUI();
+  updateStoryBarUI();
+}
+
 function triggerContextInteract() {
+  if (storyDialogOpen) {
+    closeStoryDialog();
+    return;
+  }
   if (letterOpen) {
     closeCourierLetter();
+    return;
+  }
+  const nearStory = world.findNearestStoryInteract(traveler.root.position.x, traveler.root.position.z, 3.1);
+  if (nearStory) {
+    executeInteractiveAction(nearStory);
     return;
   }
   const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
@@ -888,6 +1136,7 @@ window.addEventListener('keydown', (e) => {
   const code = e.code;
 
   if (code === 'Escape') {
+    if (storyDialogOpen) { closeStoryDialog(); return; }
     if (ledgerOpen) { toggleLedger(); return; }
     if (postcardOpen) { togglePostcard(); return; }
     if (letterOpen) { closeCourierLetter(); return; }
@@ -920,6 +1169,10 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyL') {
     lighting.setPreset(lighting.getPresetIndex() + 1);
     refreshUIText();
+    return;
+  }
+  if (code === 'KeyN') {
+    toggleNightFestival();
     return;
   }
   if (code === 'KeyG') {
@@ -961,6 +1214,22 @@ wrap.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function executeInteractiveAction(picked) {
   if (!picked) return false;
+  if (picked.kind === 'npc') {
+    openStoryDialog(picked.target.chapterIdx);
+    return true;
+  }
+  if (picked.kind === 'mechanism') {
+    handleMechanismInteract(picked.target);
+    return true;
+  }
+  if (picked.kind === 'chest') {
+    handleChestInteract(picked.target);
+    return true;
+  }
+  if (picked.kind === 'plinth') {
+    handlePlinthInteract(picked.target);
+    return true;
+  }
   if (picked.kind === 'tab' && !picked.target.group.userData.pulled) {
     world.activatePullTab(picked.target);
     return true;
@@ -984,6 +1253,10 @@ wrap.addEventListener('pointerdown', (e) => {
     return;
   }
   if (e.button !== 0 || ledgerOpen || postcardOpen || letterOpen || director.isOpen) return;
+  if (storyDialogOpen) {
+    closeStoryDialog();
+    return;
+  }
 
   pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -1004,22 +1277,32 @@ wrap.addEventListener('pointerdown', (e) => {
 
   // 2. Fallback to ground-plane proximity around click point
   if (!picked && hasGroundHit) {
-    const tab = world.findNearestPullTab(hit.x, hit.z, 2.0);
-    if (tab) {
-      picked = { kind: 'tab', target: tab, walkX: tab.x, walkZ: tab.z + 0.55 };
+    const st = world.findNearestStoryInteract(hit.x, hit.z, 2.2);
+    if (st) {
+      picked = {
+        kind: st.kind,
+        target: st.target,
+        walkX: st.target.x + 0.4,
+        walkZ: st.target.z + 0.85
+      };
     } else {
-      const cp = world.findNearestCourier(hit.x, hit.z, 2.0);
-      if (cp) {
-        picked = { kind: 'courier', target: cp, walkX: cp.x - 0.55, walkZ: cp.z + 0.85 };
+      const tab = world.findNearestPullTab(hit.x, hit.z, 2.0);
+      if (tab) {
+        picked = { kind: 'tab', target: tab, walkX: tab.x, walkZ: tab.z + 0.55 };
       } else {
-        const alc = director.findNearby(hit, 2.1);
-        if (alc) {
-          picked = {
-            kind: 'alcove',
-            target: alc,
-            walkX: alc.doorX ?? alc.x,
-            walkZ: alc.doorZ ?? (alc.z + 1.1)
-          };
+        const cp = world.findNearestCourier(hit.x, hit.z, 2.0);
+        if (cp) {
+          picked = { kind: 'courier', target: cp, walkX: cp.x - 0.55, walkZ: cp.z + 0.85 };
+        } else {
+          const alc = director.findNearby(hit, 2.1);
+          if (alc) {
+            picked = {
+              kind: 'alcove',
+              target: alc,
+              walkX: alc.doorX ?? alc.x,
+              walkZ: alc.doorZ ?? (alc.z + 1.1)
+            };
+          }
         }
       }
     }
@@ -1246,11 +1529,13 @@ function animate(now) {
     verticalVel = Math.min(isSummer ? 6.8 : 5.4, verticalVel + dt * (isSummer ? 16.0 : 12.5));
   }
 
-  // Proportionally scaled movement speeds matching 0.54x miniature world!
+  // Proportionally scaled movement speeds + earned Story Craft Upgrades!
+  const boatSpeed = story.hasUpgrade('sail') ? 6.35 : 4.6;
+  const skateSpeed = story.hasUpgrade('iceDash') ? 6.9 : 5.3;
   const maxSpeed =
-    traversalMode === 'glide' ? (isSummer ? 7.1 : 6.4) :
-    traversalMode === 'skate' ? 5.3 :
-    traversalMode === 'boat' ? 4.6 : 3.8;
+    traversalMode === 'glide' ? (isSummer ? 7.4 : 6.6) :
+    traversalMode === 'skate' ? skateSpeed :
+    traversalMode === 'boat' ? boatSpeed : 3.9;
 
   if (traversalMode === 'glide' && desiredDir.lengthSq() < 0.01) {
     desiredDir.set(Math.sin(playerHeading), 0, Math.cos(playerHeading));
@@ -1322,6 +1607,7 @@ function animate(now) {
     if (pos.y <= surf.y + 0.04) {
       pos.y = surf.y;
       verticalVel = 0;
+      airBoostUsed = false;
       traversalMode = surf.onIce ? 'skate' : surf.inRiver ? 'boat' : 'walk';
       audio.playPaperFold(0.95, 0.07);
       updateCountersUI();
@@ -1355,13 +1641,41 @@ function animate(now) {
   workshop.update(dt, time, bookAnchorZ, world.pageTurnFold);
   atlasBook.update(time, bookAnchorZ);
 
-  const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.8);
-  const nearCourier = !nearTab && !director.isOpen && !letterOpen
+  const nearStory = !director.isOpen && !letterOpen && !storyDialogOpen
+    ? world.findNearestStoryInteract(pos.x, pos.z, 3.2)
+    : null;
+  const nearTab = !nearStory ? world.findNearestPullTab(pos.x, pos.z, 3.8) : null;
+  const nearCourier = !nearStory && !nearTab && !director.isOpen && !letterOpen
     ? world.findNearestCourier(pos.x, pos.z, 2.8)
     : null;
-  const nearAlcove = !nearTab && !nearCourier && !director.isOpen ? director.findNearby(pos) : null;
-  if (director.isOpen || letterOpen) {
+  const nearAlcove = !nearStory && !nearTab && !nearCourier && !director.isOpen ? director.findNearby(pos) : null;
+  if (director.isOpen || letterOpen || storyDialogOpen) {
     elPromptBanner.classList.remove('visible');
+  } else if (nearStory) {
+    const zh = lang === 'zh';
+    if (nearStory.kind === 'npc') {
+      const act = STORY_ACTS[nearStory.target.chapterIdx];
+      elPromptBanner.textContent = zh
+        ? `按 [E] 或点击与「${act.npcNameZh}」交谈`
+        : `Press [E] or Click to speak with ${act.npcNameEn}`;
+    } else if (nearStory.kind === 'mechanism') {
+      elPromptBanner.textContent = zh ? nearStory.target.promptZh : nearStory.target.promptEn;
+    } else if (nearStory.kind === 'chest') {
+      elPromptBanner.textContent = zh
+        ? `按 [E] 或点击开启高台折纸星匣（折纸星 +${nearStory.target.reward}）`
+        : `Press [E] or Click · Open Star Chest (+${nearStory.target.reward} Stars)`;
+    } else if (nearStory.kind === 'plinth') {
+      const pl = nearStory.target;
+      const enough = world.collectedRelics >= pl.cost;
+      elPromptBanner.textContent = zh
+        ? (enough
+          ? `按 [E] 或点击消耗 ${pl.cost} 颗折纸星 · 修复本章奇观并习得新旅艺！`
+          : `书脊修复印台 · 需 ${pl.cost} 颗折纸星（当前 ${world.collectedRelics} 颗）`)
+        : (enough
+          ? `Press [E] or Click · Spend ${pl.cost} Stars to Restore Wonder & Learn Upgrade!`
+          : `Restoration Plinth · Needs ${pl.cost} Stars (Have ${world.collectedRelics})`);
+    }
+    elPromptBanner.classList.add('visible');
   } else if (nearTab) {
     elPromptBanner.textContent = lang === 'zh' ? nearTab.promptZh : nearTab.promptEn;
     elPromptBanner.classList.add('visible');
@@ -1407,8 +1721,12 @@ function animate(now) {
   lighting.update(dt, new THREE.Vector3(0, 0, bookAnchorZ), mats);
 
   const ch = telemetry.activeChapter;
-  activeChapterIdx = ch.id;
+  if (activeChapterIdx !== ch.id) {
+    activeChapterIdx = ch.id;
+    updateStoryBarUI();
+  }
   breezeParticles.update(dt, time, new THREE.Vector3(0, 0, bookAnchorZ), seasons.particleIndex(ch.id));
+  skyFestival.update(dt, time, bookAnchorZ);
   seasons.update(dt);
   cranes.update(dt, time);
   fleet.update(dt, time, bookAnchorZ);

@@ -81,6 +81,25 @@ export const LIGHTING_PRESETS = [
     windowGlow: 0.72,
     bloomStrength: 0.025,
     exposure: 0.93
+  },
+  {
+    id: 'festival',
+    nameEn: 'Sky-Lantern Night Festival',
+    nameZh: '孔明灯萤火夜市',
+    bgHex: 0x2a354d,
+    fogHex: 0x32405c,
+    sunHex: 0xffd08c,
+    sunIntensity: 0.96,
+    sunOffset: new THREE.Vector3(-18, 22, 20),
+    hemiSky: 0x5c729c,
+    hemiGround: 0x4b3f36,
+    hemiIntensity: 0.64,
+    rimHex: 0xffb86b,
+    rimIntensity: 0.42,
+    lanternPower: 1.45,
+    windowGlow: 1.48,
+    bloomStrength: 0.06,
+    exposure: 1.02
   }
 ];
 

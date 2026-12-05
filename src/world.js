@@ -77,6 +77,15 @@ import {
 import { buildTerrainChunk } from './terrainMesh.js';
 import { bakeStaticObject } from './staticBatch.js';
 import { InstancedPopupBatch, getTreeProto, buildGroundCover } from './instancedProps.js';
+import { STORY_ACTS, createStoryNpc } from './storySystem.js';
+import {
+  createAccordionStairsMechanism,
+  createVolvelleTurntableMechanism,
+  createFlipPageGlacierBridge,
+  createRestorationPlinth,
+  createOrigamiChest,
+  createRingCourse
+} from './popupMechanisms.js';
 
 export {
   CHUNK_LEN,
@@ -258,6 +267,26 @@ export class PopupWorldManager {
     this.winterBlend = 0;
     this.summerBlend = 0;
     this.pageTurnFold = 1.0;
+    this.lanternRadiusSq = 6.5;
+    this.storyState = null; // Injected by main.js (StoryManager)
+  }
+
+  isChapterRestored(chIdx) {
+    return this.storyState ? this.storyState.isRestored(chIdx) : false;
+  }
+
+  syncStoryVisuals() {
+    if (!this.storyState) return;
+    for (const chunk of this.chunks.values()) {
+      for (const npc of chunk.npcs || []) {
+        npc.group.userData.setCompleted(this.storyState.isRestored(npc.chapterIdx));
+      }
+      for (const pl of chunk.plinths || []) {
+        const done = this.storyState.isRestored(pl.chapterIdx);
+        pl.group.userData.setRestored(done);
+        if (pl.wonderPopup) pl.wonderPopup.draftRestored = done;
+      }
+    }
   }
 
   triggerPageFoldWave(originZ) {
@@ -293,6 +322,11 @@ export class PopupWorldManager {
     const rillSpots = [];
     const obstacles = [];
     const batches = [];
+    const npcs = [];
+    const mechanisms = [];
+    const plinths = [];
+    const chests = [];
+    const ringCourses = [];
 
     const halfW = BOOK_WIDTH * 0.5 - 1.5;
     const samples = 18;
@@ -451,7 +485,9 @@ export class PopupWorldManager {
         unlocked: !opts.lockedUntilPull,
         landmarkNameEn: opts.nameEn ?? null,
         landmarkNameZh: opts.nameZh ?? null,
-        occluderRadius: opts.occluderRadius ?? 0
+        occluderRadius: opts.occluderRadius ?? 0,
+        restorableChapter: opts.restorableChapter ?? null,
+        draftRestored: opts.restorableChapter != null ? this.isChapterRestored(opts.restorableChapter) : true
       };
       popups.push(pItem);
       if (meshGroup.userData?.animate) {
@@ -488,6 +524,11 @@ export class PopupWorldManager {
       rillSpots,
       obstacles,
       batches,
+      npcs,
+      mechanisms,
+      plinths,
+      chests,
+      ringCourses,
       iceSheet,
       winterSanctuary: null,
       summerIsland: null,
@@ -528,7 +569,12 @@ export class PopupWorldManager {
       interactives,
       rillSpots,
       obstacles,
-      batches
+      batches,
+      npcs,
+      mechanisms,
+      plinths,
+      chests,
+      ringCourses
     } = chunkData;
 
     const localIdx = ((Math.max(0, -chunkIdx)) % 12);
@@ -618,14 +664,63 @@ export class PopupWorldManager {
       const millZ = zMid + 1.5;
       const millX = getRiverCenterX(millZ) - getRiverHalfWidth(millZ) - 1.6;
       const mill = createWatermillCottage(this.maps, this.mats, { wheelSide: 1 });
-      addPopup(mill, millX, millZ, {
+      const millPopup = addPopup(mill, millX, millZ, {
         rotY: 0.12,
         nameEn: 'Watermill Paper Workshop',
         nameZh: '雕花水车木坊',
-        occluderRadius: 2.1
+        occluderRadius: 2.1,
+        restorableChapter: 0
       });
       wonders.push({ id: 'watermill', x: millX, z: millZ, radius: 4.2 });
       obstacles.push({ x: millX, z: millZ, r: 1.24 });
+
+      // ACT I STORY: Elder Mo NPC + Watermill Restoration Plinth + Fold-Out Cliff Stairs + Summit Star Chest!
+      const npc1Z = zMid + 3.45;
+      const npc1X = getRoadCenterX(npc1Z) - 1.05;
+      const npc1 = createStoryNpc(this.mats, 0);
+      npc1.userData.setCompleted(this.isChapterRestored(0));
+      addPopup(npc1, npc1X, npc1Z, { rotY: 0.55, noBake: true });
+      npcs.push({ group: npc1, chapterIdx: 0, x: npc1X, z: npc1Z });
+
+      const pl1X = millX + 0.92;
+      const pl1Z = millZ + 1.38;
+      const pl1 = createRestorationPlinth(this.mats, STORY_ACTS[0].cost, this.isChapterRestored(0));
+      addPopup(pl1, pl1X, pl1Z, { noBake: true });
+      plinths.push({ group: pl1, chapterIdx: 0, x: pl1X, z: pl1Z, cost: STORY_ACTS[0].cost, wonderPopup: millPopup });
+
+      // 3D Spatial Puzzle #1: Fold-Out Valley Cliff Stairs leading up to an elevated Star Chest (+4 Stars!)
+      const st1Z = zMid - 1.9;
+      const st1X = getRoadCenterX(st1Z) - 0.85;
+      const st1Y = getGroundY(st1X, st1Z);
+      const st1Key = `${chunkIdx}:stairs0`;
+      const st1Init = !!this.storyState?.state?.mechanisms?.[st1Key];
+      const stairs1 = createAccordionStairsMechanism(this.mats, {
+        dir: -1, topH: 1.55, runLen: 3.6, width: 1.5, wallHex: 0x8eb07c, initialActive: st1Init
+      });
+      stairs1.position.set(st1X, st1Y, st1Z);
+      chunkGroup.add(stairs1);
+      const st1Handle = stairs1.userData.handleOffset;
+      mechanisms.push({
+        key: st1Key, kind: 'accordion_stairs', chapterIdx: 0, group: stairs1,
+        originX: st1X, originY: st1Y, originZ: st1Z,
+        x: st1X + st1Handle.x, z: st1Z + st1Handle.z,
+        promptZh: '按 [E] 或点击红金机关 · 展开【折扇山梯】攀上高台寻宝',
+        promptEn: 'Press [E] or Click · Unfold Accordion Cliff Stairs'
+      });
+      const chest1Key = `${chunkIdx}:chest0`;
+      const chest1Pos = stairs1.userData.summitOffset;
+      const chest1 = createOrigamiChest(this.mats, !!this.storyState?.state?.chests?.[chest1Key]);
+      chest1.position.set(st1X + chest1Pos.x, st1Y + chest1Pos.y, st1Z + chest1Pos.z);
+      chunkGroup.add(chest1);
+      chests.push({
+        key: chest1Key, group: chest1, stairs: stairs1, baseY: st1Y,
+        x: st1X + chest1Pos.x, y: st1Y + chest1Pos.y, z: st1Z + chest1Pos.z, reward: 4
+      });
+      rillSpots.push(
+        new THREE.Vector3(st1X, st1Y, st1Z),
+        new THREE.Vector3(st1X - 2.2, st1Y, st1Z),
+        new THREE.Vector3(st1X - 4.4, st1Y, st1Z)
+      );
 
       const teaRack = createTeaDryingRack(this.mats, chunkIdx + 2);
       addPopup(teaRack, millX - 1.75, millZ + 1.35, { rotY: 0.38 });
@@ -672,6 +767,23 @@ export class PopupWorldManager {
       const pierZ = zMid - 2.4;
       const pier = createWoodenPier(this.mats);
       addPopup(pier, getRiverCenterX(pierZ) - getRiverHalfWidth(pierZ) - 0.5, pierZ, { rotY: Math.PI / 2 });
+
+      // ACT I RING CHALLENGE: 5 River Boat Slalom Rings down the Spring Valley Stream!
+      const boatPts = [];
+      for (let i = 0; i < 5; i++) {
+        const rz = zMax - 1.2 - i * 2.35;
+        const rx = getRiverCenterX(rz) + (i % 2 === 0 ? -0.32 : 0.32);
+        const yaw = Math.atan2(getRiverCenterX(rz - 0.8) - getRiverCenterX(rz + 0.8), -1.6);
+        boatPts.push({ x: rx, y: 0.44, z: rz, rotY: yaw });
+      }
+      const boatCourse = createRingCourse(this.mats, {
+        mode: 'boat', points: boatPts, initialCompleted: !!this.storyState?.state?.courses?.[0]
+      });
+      chunkGroup.add(boatCourse);
+      ringCourses.push({
+        chapterIdx: 0, mode: 'boat', group: boatCourse,
+        titleZh: '翠谷行舟穿环', titleEn: 'Valley River Slalom'
+      });
     } else if (localIdx === 2) {
       // CH I-C: Twin Bamboo Irrigation Waterwheels + Sluice Trough + Stone Well Quay! (Unique!)
       const bwZ = zMid - 0.4;
@@ -699,15 +811,52 @@ export class PopupWorldManager {
       // CH II-A: Highland Four-Sail Windmill + Pull-Tab Updraft + Hay Bales!
       const wmX = riverMidX - riverHalfW - 2.75;
       const windmill = createHighlandWindmill(this.maps, this.mats);
-      windmill.userData.spinSpeed = 0.28;
-      addPopup(windmill, wmX, zMid, {
+      windmill.userData.spinSpeed = this.isChapterRestored(1) ? 1.55 : 0.28;
+      const wmPopup = addPopup(windmill, wmX, zMid, {
         rotY: 0.24,
         nameEn: 'Highland Lattice Windmill',
         nameZh: '高塔四翼大风车',
-        occluderRadius: 2.4
+        occluderRadius: 2.4,
+        restorableChapter: 1
       });
       wonders.push({ id: 'windmill', x: wmX, z: zMid, radius: 4.5 });
       obstacles.push({ x: wmX, z: zMid, r: 1.42 });
+
+      // ACT II STORY: Wind-Shepherdess Chime NPC + Windmill Plinth + Meadow Volvelle Rotary Disc!
+      const npc2Z = zMid + 3.55;
+      const npc2X = getRoadCenterX(npc2Z) + 0.92;
+      const npc2 = createStoryNpc(this.mats, 1);
+      npc2.userData.setCompleted(this.isChapterRestored(1));
+      addPopup(npc2, npc2X, npc2Z, { rotY: -0.45, noBake: true });
+      npcs.push({ group: npc2, chapterIdx: 1, x: npc2X, z: npc2Z });
+
+      const pl2X = wmX + 1.05;
+      const pl2Z = zMid + 1.85;
+      const pl2 = createRestorationPlinth(this.mats, STORY_ACTS[1].cost, this.isChapterRestored(1));
+      addPopup(pl2, pl2X, pl2Z, { noBake: true });
+      plinths.push({ group: pl2, chapterIdx: 1, x: pl2X, z: pl2Z, cost: STORY_ACTS[1].cost, wonderPopup: wmPopup });
+
+      // 3D Spatial Puzzle #2: Giant Book-Page Volvelle Rotary Disc in the open left meadow!
+      const volX = Math.max(-halfW + 4.4, wmX - 4.35);
+      const volZ = zMid - 0.45;
+      const volY = getGroundY(volX, volZ);
+      const volKey = `${chunkIdx}:volvelle1`;
+      const volInit = !!this.storyState?.state?.mechanisms?.[volKey];
+      const volvelle = createVolvelleTurntableMechanism(this.mats, { initialActive: volInit });
+      volvelle.position.set(volX, volY, volZ);
+      chunkGroup.add(volvelle);
+      mechanisms.push({
+        key: volKey, kind: 'volvelle_turntable', chapterIdx: 1, group: volvelle,
+        originX: volX, originY: volY, originZ: volZ,
+        x: volX, z: volZ,
+        promptZh: '按 [E] 或点击转动【书页风向圆盘】对准红标（唤醒风道）',
+        promptEn: 'Press [E] or Click · Spin Volvelle Disc to Align Wind Arrows',
+        onSolved: () => {
+          windmill.userData.spinSpeed = 1.65;
+          updraftObj.active = true;
+        }
+      });
+      rillSpots.push(new THREE.Vector3(volX, volY, volZ));
 
       const bales = createHayBaleCluster(this.mats, chunkIdx + 5);
       addPopup(bales, wmX - 1.7, zMid + 1.8, { rotY: 0.42 });
@@ -720,7 +869,7 @@ export class PopupWorldManager {
       spiralGroup.add(spiral);
       chunkGroup.add(spiralGroup);
 
-      const updraftObj = { x: updraftX, z: updraftZ, radius: 1.75, active: false, spiral };
+      const updraftObj = { x: updraftX, z: updraftZ, radius: 1.75, active: volInit || this.isChapterRestored(1), spiral };
       updrafts.push(updraftObj);
 
       const tab = createPullTabMechanism(this.maps, this.mats);
@@ -765,6 +914,22 @@ export class PopupWorldManager {
         chunkGroup.add(skyRelic);
         relics.push({ group: skyRelic, x: riverMidX - 1.1 + s * 0.75, y: sy, z: sz, collected: false, seed: s * 1.9 });
       }
+
+      // ACT II RING CHALLENGE: 5 Aerial Glider Rings soaring over the Windmill Plains!
+      const glide2Pts = [];
+      for (let i = 0; i < 5; i++) {
+        const rz = zMid - 1.2 - i * 2.4;
+        const rx = getRiverCenterX(rz) - 1.4 + Math.sin(i * 0.9) * 1.45;
+        glide2Pts.push({ x: rx, y: 2.45 + Math.sin(i * 0.7) * 0.55, z: rz, rotY: 0 });
+      }
+      const glide2Course = createRingCourse(this.mats, {
+        mode: 'glide', points: glide2Pts, initialCompleted: !!this.storyState?.state?.courses?.[1]
+      });
+      chunkGroup.add(glide2Course);
+      ringCourses.push({
+        chapterIdx: 1, mode: 'glide', group: glide2Course,
+        titleZh: '平原乘风穿环', titleEn: 'Plains Thermal Glide'
+      });
     } else if (localIdx === 5) {
       // CH II-C: Octagonal Dovecote Granary Tower + Circling Origami Doves + Hay Harvest! (Replaces duplicate windmill!)
       const granZ = zMid + 0.5;
@@ -807,18 +972,95 @@ export class PopupWorldManager {
         occluderRadius: 2.0
       });
       obstacles.push({ x: houseX, z: houseZ, r: 1.28 });
+
+      // ACT III STORY: Canyon Courier Azure-Plume NPC + Red-Rock Accordion Escalator onto the Mesa!
+      const npc3Z = zMid + 3.25;
+      const npc3X = getRoadCenterX(npc3Z) - 0.95;
+      const npc3 = createStoryNpc(this.mats, 2);
+      npc3.userData.setCompleted(this.isChapterRestored(2));
+      addPopup(npc3, npc3X, npc3Z, { rotY: 0.48, noBake: true });
+      npcs.push({ group: npc3, chapterIdx: 2, x: npc3X, z: npc3Z });
+
+      // 3D Spatial Puzzle #3: Red-Rock Canyon Accordion Escalator climbing onto the high mesa!
+      const st3Z = zMid + 1.85;
+      const st3X = getRoadCenterX(st3Z) - 1.05;
+      const st3Y = getGroundY(st3X, st3Z);
+      const st3Key = `${chunkIdx}:stairs2`;
+      const st3Init = !!this.storyState?.state?.mechanisms?.[st3Key];
+      const stairs3 = createAccordionStairsMechanism(this.mats, {
+        dir: -1, topH: 2.05, runLen: 4.1, width: 1.55, wallHex: 0xc98b63, initialActive: st3Init
+      });
+      stairs3.position.set(st3X, st3Y, st3Z);
+      chunkGroup.add(stairs3);
+      const st3Handle = stairs3.userData.handleOffset;
+      const st3Summit = stairs3.userData.summitOffset;
+      const summitUpdraftSpiral = createUpdraftSpiral(this.mats);
+      const sumUpGrp = new THREE.Group();
+      sumUpGrp.position.set(st3X + st3Summit.x + 0.4, st3Y + st3Summit.y, st3Z - 0.65);
+      sumUpGrp.add(summitUpdraftSpiral);
+      chunkGroup.add(sumUpGrp);
+      const summitUpdraft = {
+        x: st3X + st3Summit.x + 0.4, z: st3Z - 0.65, radius: 1.8, active: st3Init, spiral: summitUpdraftSpiral
+      };
+      updrafts.push(summitUpdraft);
+      mechanisms.push({
+        key: st3Key, kind: 'accordion_stairs', chapterIdx: 2, group: stairs3,
+        originX: st3X, originY: st3Y, originZ: st3Z,
+        x: st3X + st3Handle.x, z: st3Z + st3Handle.z,
+        promptZh: '按 [E] 或点击展开【赤岩折页天梯】登上峡谷高台并唤醒起跳风流',
+        promptEn: 'Press [E] or Click · Unfold Red-Rock Cliff Escalator',
+        onSolved: () => { summitUpdraft.active = true; }
+      });
+      const chest3Key = `${chunkIdx}:chest2`;
+      const chest3 = createOrigamiChest(this.mats, !!this.storyState?.state?.chests?.[chest3Key]);
+      chest3.position.set(st3X + st3Summit.x - 0.35, st3Y + st3Summit.y, st3Z + 0.45);
+      chunkGroup.add(chest3);
+      chests.push({
+        key: chest3Key, group: chest3, stairs: stairs3, baseY: st3Y,
+        x: st3X + st3Summit.x - 0.35, y: st3Y + st3Summit.y, z: st3Z + 0.45, reward: 5
+      });
+      rillSpots.push(
+        new THREE.Vector3(st3X, st3Y, st3Z),
+        new THREE.Vector3(st3X - 2.5, st3Y, st3Z),
+        new THREE.Vector3(st3X - 5.0, st3Y, st3Z)
+      );
+
+      // ACT III RING CHALLENGE: 5 Aerial Canyon-Arch Glide Rings sweeping through the Viaduct!
+      const glide3Pts = [
+        { x: st3X - 2.4, y: 3.1, z: zMid + 0.6, rotY: 0.35 },
+        { x: riverMidX - 1.2, y: 2.3, z: zMid - 0.8, rotY: 0.15 },
+        { x: riverMidX + 0.1, y: 2.4, z: zMid - 3.2, rotY: 0 },
+        { x: getRiverCenterX(zMin - 0.2), y: 2.6, z: zMin - 0.2, rotY: 0 },
+        { x: getRiverCenterX(zMin - 2.8), y: 2.7, z: zMin - 2.8, rotY: 0 }
+      ];
+      const glide3Course = createRingCourse(this.mats, {
+        mode: 'glide', points: glide3Pts, initialCompleted: !!this.storyState?.state?.courses?.[2]
+      });
+      chunkGroup.add(glide3Course);
+      ringCourses.push({
+        chapterIdx: 2, mode: 'glide', group: glide3Course,
+        titleZh: '赤岩穿桥滑翔', titleEn: 'Canyon Viaduct Glide'
+      });
     } else if (localIdx === 7) {
       // CH III-B: Five-Tier Eave Pagoda + Jiangnan Canal Courtyard Twin Houses!
       const pagX = riverMidX - riverHalfW - 3.25;
       const pagoda = createLanternPagoda(this.maps, this.mats);
-      addPopup(pagoda, pagX, zMid + 0.4, {
+      const pagPopup = addPopup(pagoda, pagX, zMid + 0.4, {
         rotY: 0.22,
         nameEn: 'Five-Tier Eave Pagoda',
         nameZh: '五重飞檐晴霞塔',
-        occluderRadius: 2.5
+        occluderRadius: 2.5,
+        restorableChapter: 2
       });
       wonders.push({ id: 'pagoda', x: pagX, z: zMid + 0.4, radius: 4.8 });
       obstacles.push({ x: pagX, z: zMid + 0.4, r: 1.36 });
+
+      // ACT III RESTORATION PLINTH: Restore the 5-Tier Pagoda & awaken the Sky-Lantern Night Festival!
+      const pl3X = pagX + 1.65;
+      const pl3Z = zMid + 1.75;
+      const pl3 = createRestorationPlinth(this.mats, STORY_ACTS[2].cost, this.isChapterRestored(2));
+      addPopup(pl3, pl3X, pl3Z, { noBake: true });
+      plinths.push({ group: pl3, chapterIdx: 2, x: pl3X, z: pl3Z, cost: STORY_ACTS[2].cost, wonderPopup: pagPopup });
 
       // Winding lantern approach instead of a rigid geometric pentagon
       for (let k = 0; k < 3; k++) {
@@ -878,6 +1120,32 @@ export class PopupWorldManager {
         nameZh: '晴雪星轨石拱门'
       });
 
+      // ACT IV STORY: Star-Archivist Lumina NPC + Hinged Flip-Page Glacier Bridge!
+      const npc4Z = zMid + 2.55;
+      const npc4X = getRoadCenterX(npc4Z) - 1.25;
+      const npc4 = createStoryNpc(this.mats, 3);
+      npc4.userData.setCompleted(this.isChapterRestored(3));
+      addPopup(npc4, npc4X, npc4Z, { rotY: 0.52, noBake: true });
+      npcs.push({ group: npc4, chapterIdx: 3, x: npc4X, z: npc4Z });
+
+      // 3D Spatial Puzzle #4: Hinged Flip-Page Glacier Bridge spanning the frozen chasm!
+      const fbZ = zMid - 2.65;
+      const fbX = getRiverCenterX(fbZ);
+      const fbSpan = (getRiverHalfWidth(fbZ) + 1.05) * 2;
+      const fbKey = `${chunkIdx}:flipbridge3`;
+      const fbInit = !!this.storyState?.state?.mechanisms?.[fbKey];
+      const flipBridge = createFlipPageGlacierBridge(this.mats, { span: fbSpan, width: 1.65, initialActive: fbInit });
+      flipBridge.position.set(fbX, 0.06, fbZ);
+      chunkGroup.add(flipBridge);
+      const fbHandle = flipBridge.userData.handleOffset;
+      mechanisms.push({
+        key: fbKey, kind: 'flip_glacier_bridge', chapterIdx: 3, group: flipBridge,
+        originX: fbX, originY: 0.06, originZ: fbZ,
+        x: fbX + fbHandle.x, z: fbZ + fbHandle.z,
+        promptZh: '按 [E] 或点击翻转【星轨翻页冰桥】架通冰河两岸',
+        promptEn: 'Press [E] or Click · Flip Glacier Page-Bridge Across Chasm'
+      });
+
       const spiral = createUpdraftSpiral(this.mats);
       const sg = new THREE.Group();
       sg.position.set(obsX + 2.25, 0.08, zMid + 1.2);
@@ -896,6 +1164,23 @@ export class PopupWorldManager {
         occluderRadius: 2.2
       });
       obstacles.push({ x: bellX, z: bellZ, r: 1.32 });
+
+      // ACT IV RING CHALLENGE: 5 Frozen Glacier Ice-Skating Slalom Gates!
+      const skatePts = [];
+      for (let i = 0; i < 5; i++) {
+        const rz = zMax - 1.1 - i * 2.35;
+        const rx = getRiverCenterX(rz) + (i % 2 === 0 ? -0.42 : 0.42);
+        const yaw = Math.atan2(getRiverCenterX(rz - 0.8) - getRiverCenterX(rz + 0.8), -1.6);
+        skatePts.push({ x: rx, y: 0.48, z: rz, rotY: yaw });
+      }
+      const skateCourse = createRingCourse(this.mats, {
+        mode: 'skate', points: skatePts, initialCompleted: !!this.storyState?.state?.courses?.[3]
+      });
+      chunkGroup.add(skateCourse);
+      ringCourses.push({
+        chapterIdx: 3, mode: 'skate', group: skateCourse,
+        titleZh: '冰川踏冰穿门', titleEn: 'Glacier Ice Slalom'
+      });
 
       const brZ = zMid + 1.9;
       const brX = getRiverCenterX(brZ);
@@ -923,14 +1208,22 @@ export class PopupWorldManager {
       // CH IV-C: SOLE GRAND CLIMAX — Cloud-Crown Paper Citadel + Triumphal Arch & Royal Bridge!
       const citX = riverMidX - riverHalfW - 3.85;
       const citadel = createCloudCrownCitadel(this.maps, this.mats);
-      addPopup(citadel, citX, zMid - 0.4, {
+      const citPopup = addPopup(citadel, citX, zMid - 0.4, {
         rotY: 0.12,
         nameEn: 'Cloud-Crown Paper Citadel',
         nameZh: '云冠立体中心圣殿',
-        occluderRadius: 3.1
+        occluderRadius: 3.1,
+        restorableChapter: 3
       });
       wonders.push({ id: 'citadel', x: citX, z: zMid - 0.4, radius: 5.8 });
       obstacles.push({ x: citX, z: zMid - 0.4, r: 2.15 });
+
+      // ACT IV FINALE PLINTH: Restore Cloud-Crown Citadel to complete all 4 Spine-Seals!
+      const pl4X = citX + 2.35;
+      const pl4Z = zMid + 1.35;
+      const pl4 = createRestorationPlinth(this.mats, STORY_ACTS[3].cost, this.isChapterRestored(3));
+      addPopup(pl4, pl4X, pl4Z, { noBake: true });
+      plinths.push({ group: pl4, chapterIdx: 3, x: pl4X, z: pl4Z, cost: STORY_ACTS[3].cost, wonderPopup: citPopup });
 
       const brZ = zMid + 2.2;
       const brX = getRiverCenterX(brZ);
@@ -1530,6 +1823,16 @@ export class PopupWorldManager {
 
   sampleSurface(x, z) {
     for (const chunk of this.chunks.values()) {
+      if (chunk.mechanisms) {
+        for (const m of chunk.mechanisms) {
+          if (m.group.userData?.sampleSurfaceLocal) {
+            const localY = m.group.userData.sampleSurfaceLocal(x - m.originX, z - m.originZ);
+            if (localY != null) {
+              return { y: m.originY + localY, inRiver: false, onBridge: true, onMechanism: true };
+            }
+          }
+        }
+      }
       for (const br of chunk.bridges) {
         const dx = x - br.x;
         const dz = z - br.z;
@@ -1553,11 +1856,43 @@ export class PopupWorldManager {
     return { y: getGroundY(x, z) + 0.005, inRiver: false, onBridge: false, onIce: false };
   }
 
-  // Rise of ground per unit distance between two points (used to stop walking up cliff faces)
+  // Rise of ground per unit distance between two points (used to stop walking up cliff faces,
+  // while permitting smooth ascent up unfolded 3D accordion staircases & flip bridges!)
   groundRise(x0, z0, x1, z1) {
     const d = Math.hypot(x1 - x0, z1 - z0);
     if (d < 1e-4) return 0;
+    const s1 = this.sampleSurface(x1, z1);
+    if (s1.onMechanism) return 0;
+    const s0 = this.sampleSurface(x0, z0);
+    if (s0.onMechanism) return 0;
     return (getTerrainHeight(x1, z1) - getTerrainHeight(x0, z0)) / d;
+  }
+
+  findNearestStoryInteract(x, z, maxDist = 2.9) {
+    let best = null;
+    let bestD2 = maxDist * maxDist;
+    for (const chunk of this.chunks.values()) {
+      for (const ch of chunk.chests || []) {
+        if (ch.group.userData.isOpened()) continue;
+        const d2 = (ch.x - x) ** 2 + (ch.z - z) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; best = { kind: 'chest', target: ch }; }
+      }
+      for (const m of chunk.mechanisms || []) {
+        if (m.group.userData.isActivated()) continue;
+        const d2 = (m.x - x) ** 2 + (m.z - z) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; best = { kind: 'mechanism', target: m }; }
+      }
+      for (const pl of chunk.plinths || []) {
+        if (this.isChapterRestored(pl.chapterIdx)) continue;
+        const d2 = (pl.x - x) ** 2 + (pl.z - z) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; best = { kind: 'plinth', target: pl }; }
+      }
+      for (const npc of chunk.npcs || []) {
+        const d2 = (npc.x - x) ** 2 + (npc.z - z) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; best = { kind: 'npc', target: npc }; }
+      }
+    }
+    return best;
   }
 
   findNearestCourier(x, z, maxDist = 2.8) {
@@ -1613,6 +1948,50 @@ export class PopupWorldManager {
     let bestDist = Infinity;
 
     for (const chunk of this.chunks.values()) {
+      for (const npc of chunk.npcs || []) {
+        sph.set(new THREE.Vector3(npc.x, getGroundY(npc.x, npc.z) + 0.75, npc.z), 1.35);
+        if (ray.intersectSphere(sph, hitPt)) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { kind: 'npc', target: npc, walkX: npc.x + 0.6, walkZ: npc.z + 0.9 };
+          }
+        }
+      }
+      for (const pl of chunk.plinths || []) {
+        if (this.isChapterRestored(pl.chapterIdx)) continue;
+        sph.set(new THREE.Vector3(pl.x, getGroundY(pl.x, pl.z) + 0.6, pl.z), 1.35);
+        if (ray.intersectSphere(sph, hitPt)) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { kind: 'plinth', target: pl, walkX: pl.x + 0.35, walkZ: pl.z + 0.9 };
+          }
+        }
+      }
+      for (const m of chunk.mechanisms || []) {
+        if (m.group.userData.isActivated()) continue;
+        const r = m.kind === 'volvelle_turntable' ? 2.4 : 1.55;
+        sph.set(new THREE.Vector3(m.x, m.originY + 0.5, m.z), r);
+        if (ray.intersectSphere(sph, hitPt)) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { kind: 'mechanism', target: m, walkX: m.x, walkZ: m.z + 0.85 };
+          }
+        }
+      }
+      for (const ch of chunk.chests || []) {
+        if (ch.group.userData.isOpened()) continue;
+        sph.set(new THREE.Vector3(ch.x, ch.y + 0.5, ch.z), 1.25);
+        if (ray.intersectSphere(sph, hitPt)) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { kind: 'chest', target: ch, walkX: ch.x, walkZ: ch.z + 0.55 };
+          }
+        }
+      }
       for (const pt of chunk.pullTabs) {
         if (pt.group.userData.pulled) continue;
         sph.set(new THREE.Vector3(pt.x, 0.35, pt.z), 1.35);
@@ -1815,6 +2194,10 @@ export class PopupWorldManager {
         }
 
         target *= this.pageTurnFold;
+        // Unrestored chapter centerpieces sit charmingly half-folded until player restores them with Origami Stars!
+        if (p.restorableChapter != null && !p.draftRestored) {
+          target = Math.min(target, 0.44);
+        }
 
         const prev = p.progress;
         const foldSpeed = this.pageTurnFold < 0.99 ? 14.5 : 6.8;
@@ -1892,6 +2275,30 @@ export class PopupWorldManager {
         pt.group.userData.update(dt, time);
       }
 
+      for (const m of chunk.mechanisms || []) {
+        m.group.userData.update(dt, time);
+      }
+
+      for (const pl of chunk.plinths || []) {
+        pl.group.userData.update(time);
+      }
+
+      for (const ch of chunk.chests || []) {
+        if (ch.stairs && ch.stairs.userData.getDeckTopY) {
+          const curY = ch.baseY + ch.stairs.userData.getDeckTopY();
+          ch.group.position.y = curY;
+          ch.y = curY;
+        }
+        ch.group.userData.update(dt, time);
+      }
+
+      for (const rc of chunk.ringCourses || []) {
+        const ev = rc.group.userData.update(time, playerPos);
+        if (ev && this.callbacks.onRingEvent) {
+          this.callbacks.onRingEvent(rc, ev);
+        }
+      }
+
       for (const up of chunk.updrafts) {
         up.spiral.userData.animate(time, up.active);
       }
@@ -1899,7 +2306,7 @@ export class PopupWorldManager {
       for (const l of chunk.lanterns) {
         if (!l.group.userData.isLit) {
           const d2 = (l.x - playerPos.x) ** 2 + (l.z - playerPos.z) ** 2;
-          if (d2 < 6.5) {
+          if (d2 < this.lanternRadiusSq) {
             if (l.group.userData.ignite()) {
               this.litLanterns++;
               this.audio.playLanternIgnite(this.litLanterns);
