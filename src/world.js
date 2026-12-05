@@ -189,6 +189,7 @@ export class PopupWorldManager {
     this.waveOriginZ = 0;
     this.winterBlend = 0;
     this.summerBlend = 0;
+    this.pageTurnFold = 1.0;
   }
 
   triggerPageFoldWave(originZ) {
@@ -1259,8 +1260,11 @@ export class PopupWorldManager {
           }
         }
 
+        target *= this.pageTurnFold;
+
         const prev = p.progress;
-        p.progress += (target - p.progress) * Math.min(1, dt * 6.8);
+        const foldSpeed = this.pageTurnFold < 0.99 ? 14.5 : 6.8;
+        p.progress += (target - p.progress) * Math.min(1, dt * foldSpeed);
 
         if (prev < 0.35 && p.progress >= 0.35 && Math.abs(relZ) < 23) {
           this.audio.playPaperFold(1.0 + (Math.abs(p.worldX) % 5) * 0.08, 0.04);

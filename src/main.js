@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createPaperTextures, createPaperMaterialLibrary } from './textures.js';
 import { PaperSoundEngine } from './audio.js';
+import { PaperSymphonyEngine } from './soundtrack.js';
 import { createLightingAndPostFX } from './lighting.js';
 import { createGrandAtlasBook, BOOK_WIDTH } from './bookBase.js';
 import { createPapercraftTraveler } from './models.js';
@@ -27,6 +28,8 @@ const I18N = {
     wanderOn: '自动漫游 · 开',
     audioOn: '纸音 · 开',
     audioOff: '纸音 · 关',
+    musicOn: '配乐 · 开 [M]',
+    musicOff: '配乐 · 关 [M]',
     ledgerBtn: '奇观印章 [J]',
     lightBtn: '晴光 [L]',
     waveBtn: '翻折波 [G]',
@@ -60,6 +63,8 @@ const I18N = {
     wanderOn: 'Auto-Wander · ON',
     audioOn: 'Paper Sound · ON',
     audioOff: 'Paper Sound · OFF',
+    musicOn: 'Music · ON [M]',
+    musicOff: 'Music · OFF [M]',
     ledgerBtn: 'Wonders [J]',
     lightBtn: 'Daylight [L]',
     waveBtn: 'Fold Wave [G]',
@@ -111,6 +116,7 @@ const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerH
 const maps = createPaperTextures();
 const mats = createPaperMaterialLibrary(maps);
 const audio = new PaperSoundEngine();
+const symphony = new PaperSymphonyEngine(audio);
 const lighting = createLightingAndPostFX(renderer, scene, camera);
 const atlasBook = createGrandAtlasBook(maps, mats);
 scene.add(atlasBook.root);
@@ -302,6 +308,7 @@ const elPostcardImg = document.getElementById('postcard-img');
 
 const btnWander = document.getElementById('btn-wander');
 const btnAudio = document.getElementById('btn-audio');
+const btnMusic = document.getElementById('btn-music');
 const btnLight = document.getElementById('btn-light');
 const btnWave = document.getElementById('btn-wave');
 const btnLedger = document.getElementById('btn-ledger');
@@ -320,6 +327,11 @@ function refreshUIText() {
 
   btnAudio.textContent = audio.enabled ? t.audioOn : t.audioOff;
   btnAudio.classList.toggle('active', audio.enabled);
+
+  if (btnMusic) {
+    btnMusic.textContent = symphony.enabled ? t.musicOn : t.musicOff;
+    btnMusic.classList.toggle('active', symphony.enabled && audio.enabled);
+  }
 
   const preset = lighting.getCurrentPreset();
   btnLight.textContent = `${t.lightBtn} · ${lang === 'zh' ? preset.nameZh : preset.nameEn}`;
@@ -412,7 +424,9 @@ function renderLedgerGrid() {
   director.renderLedger(document.getElementById('alcove-ledger'));
 }
 
-function jumpToChapter(chapterIdx) {
+let activeChapterIdx = 0;
+
+function applyChapterTeleport(chapterIdx) {
   const targetChunk = -(chapterIdx * 3);
   const targetZ = targetChunk * CHUNK_LEN;
   const targetX = getRoadCenterX(targetZ);
@@ -420,12 +434,34 @@ function jumpToChapter(chapterIdx) {
   walkTarget = null;
   traversalMode = 'walk';
   verticalVel = 0;
+  playerVel.set(0, 0, 0);
   if (!seasons.current) lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
   world.update(0.016, 0, traveler.root.position, targetZ - 3.6, { immediate: true });
-  world.triggerPageFoldWave(targetZ);
+  camera.position.set(
+    targetX * 0.38 + Math.sin(cameraOrbitYaw) * (21.8 * cameraZoom),
+    15.4 * cameraZoom,
+    (targetZ - 3.6) + Math.cos(cameraOrbitYaw) * (21.8 * cameraZoom)
+  );
+  activeChapterIdx = chapterIdx;
   refreshUIText();
   document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
     b.classList.toggle('active', idx === chapterIdx);
+  });
+}
+
+function jumpToChapter(chapterIdx, { instant = false } = {}) {
+  if (instant) {
+    applyChapterTeleport(chapterIdx);
+    world.triggerPageFoldWave(traveler.root.position.z);
+    return;
+  }
+  const dir = chapterIdx >= activeChapterIdx ? 1 : -1;
+  audio.playPageTurnSweep();
+  document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
+    b.classList.toggle('active', idx === chapterIdx);
+  });
+  atlasBook.triggerPageTurn(dir, () => {
+    applyChapterTeleport(chapterIdx);
   });
 }
 
@@ -453,6 +489,12 @@ btnWander.addEventListener('click', () => {
 
 btnAudio.addEventListener('click', () => {
   audio.toggle();
+  refreshUIText();
+});
+
+btnMusic.addEventListener('click', () => {
+  audio.ensureContext();
+  symphony.toggle();
   refreshUIText();
 });
 
@@ -623,6 +665,11 @@ window.addEventListener('keydown', (e) => {
     quest.cycleOutfit();
     return;
   }
+  if (code === 'KeyM') {
+    symphony.toggle();
+    refreshUIText();
+    return;
+  }
   if (code === 'KeyL') {
     lighting.setPreset(lighting.getPresetIndex() + 1);
     refreshUIText();
@@ -753,7 +800,7 @@ world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4, { i
 refreshUIText();
 
 // QA / sharing helpers: ?play=<alcove_type> opens that pastime directly
-window.__atlas = { director, world, traveler, seasons, quest, fleet, cranes, jumpToChapter };
+window.__atlas = { director, world, traveler, seasons, quest, symphony, atlasBook, fleet, cranes, jumpToChapter };
 {
   const playType = new URLSearchParams(location.search).get('play');
   if (playType) {
@@ -786,7 +833,7 @@ window.__atlas = { director, world, traveler, seasons, quest, fleet, cranes, jum
     const spec = QA[qaType];
     if (spec) {
       setTimeout(() => {
-        if (spec.ch > 0) jumpToChapter(spec.ch);
+        if (spec.ch > 0) jumpToChapter(spec.ch, { instant: true });
         setTimeout(() => {
           const rec = [...director.records.values()].find((r) => r.type === qaType);
           if (!rec) return;
@@ -922,6 +969,7 @@ function animate(now) {
   traveler.update(dt, time, horizSpeed, traversalMode, lighting.activeState.lanternPower);
 
   const bookAnchorZ = pos.z - 3.6;
+  world.pageTurnFold = atlasBook.updatePageTurn(dt);
   const telemetry = world.update(dt, time, pos, bookAnchorZ);
   atlasBook.update(time, bookAnchorZ);
 
@@ -977,11 +1025,19 @@ function animate(now) {
   lighting.update(dt, new THREE.Vector3(0, 0, bookAnchorZ), mats);
 
   const ch = telemetry.activeChapter;
+  activeChapterIdx = ch.id;
   breezeParticles.update(dt, time, new THREE.Vector3(0, 0, bookAnchorZ), seasons.particleIndex(ch.id));
   seasons.update(dt);
   cranes.update(dt, time);
   fleet.update(dt, time, bookAnchorZ);
   director.update(dt, time);
+  symphony.update(dt, {
+    mode: traversalMode,
+    seasonId: seasons.current,
+    chapterId: ch.id,
+    ducked: director.isOpen || letterOpen,
+    speed: horizSpeed
+  });
   elChapterBadge.textContent = lang === 'zh' ? ch.titleZh : ch.titleEn;
   document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
     b.classList.toggle('active', idx === ch.id);
