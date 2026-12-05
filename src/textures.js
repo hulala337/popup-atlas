@@ -303,8 +303,8 @@ export function createPaperMaterialLibrary(maps) {
       map: maps.paperFiberMap,
       bumpMap: maps.paperBumpMap,
       bumpScale: opts.bumpScale ?? 0.015,
-      roughness: opts.roughness ?? 0.88,
-      metalness: opts.metalness ?? 0.01,
+      roughness: opts.roughness ?? 0.96, // Dead-matte cardstock (papercraft law 2: zero plastic sheen)
+      metalness: opts.metalness ?? 0.0,
       side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide
     });
     // Every cardstock joins the four-season palette system (rivers & special papers opt out)
@@ -312,16 +312,17 @@ export function createPaperMaterialLibrary(maps) {
     return m;
   };
 
-  // Crisp pure milk-white paper core cut edge!
+  // Warm parchment paper-core edge (subtle, never glowing white sticker halo)
   const cutEdgeRim = new THREE.MeshStandardMaterial({
-    color: 0xfffdf8,
-    roughness: 0.84,
+    color: 0xe6dac4,
+    roughness: 0.94,
     metalness: 0.0
   });
 
+  // Dark-umber kraft cut edge for dark trees, mountains & timber (papercraft law 5!)
   const laserScorchedRim = new THREE.MeshStandardMaterial({
-    color: 0x8c6b4f,
-    roughness: 0.9,
+    color: 0x563924,
+    roughness: 0.96,
     metalness: 0.0
   });
 

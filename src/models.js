@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getPrintedFoliageTexture, getMountainPrintTexture } from './paperPrint.js';
 
 export const MINI_SCALE = 0.54; // Global miniature scale factor for delicate, jewel-like papercraft!
 
@@ -34,6 +35,25 @@ function getCachedCardMat(mats, hex, bumpScale = 0.016) {
     bucket.set(key, mats.makeCard(hex, { bumpScale }));
   }
   return bucket.get(key);
+}
+
+function getPrintedCardMat(mats, key, tex, tintHex = 0xffffff, rx = 1, ry = 1) {
+  let bucket = MTN_MAT_CACHE.get(mats);
+  if (!bucket) {
+    bucket = new Map();
+    MTN_MAT_CACHE.set(mats, bucket);
+  }
+  const fullKey = `print:${key}:${tintHex}`;
+  if (!bucket.has(fullKey)) {
+    const tClone = tex.clone();
+    tClone.repeat.set(rx, ry);
+    tClone.needsUpdate = true;
+    const m = mats.makeCard(tintHex, { roughness: 0.96, metalness: 0.0, bumpScale: 0.012 });
+    m.map = tClone;
+    m.needsUpdate = true;
+    bucket.set(fullKey, m);
+  }
+  return bucket.get(fullKey);
 }
 
 // Helper: Extruded die-cut cardstock with crisp white paper-core cut edges
@@ -677,9 +697,16 @@ export function createLayeredMountainRange(mats, opts = {}) {
     const hw = layerW * 0.5;
 
     const palIdx = Math.floor(hash(i * 7 + 4) * palette.length) % palette.length;
-    const faceMat = getCachedCardMat(mats, palette[palIdx], 0.016);
+    const mtnTex = getMountainPrintTexture(style);
+    // Subtle per-layer value variation on top of regional mineral-strata print (papercraft law 4 & 5!)
+    const tint = style === 'karst_peaks'
+      ? [0xffffff, 0xf7e7d8, 0xedd6c4, 0xfaf0e2][palIdx % 4]
+      : style === 'alpine_spires'
+        ? [0xffffff, 0xe8f0f6, 0xd8e4ee][palIdx % 3]
+        : [0xffffff, 0xeef5e8, 0xe2ecd8, 0xf4f0dc][palIdx % 4];
+    const faceMat = getPrintedCardMat(mats, `mtn_${style}`, mtnTex, tint, 0.52, 1.0);
     const protoIdx = (i + (r1 > 0.45 ? 1 : 0)) % styleProtos.length;
-    const card = new THREE.Mesh(styleProtos[protoIdx], [faceMat, mats.cutEdgeRim]);
+    const card = new THREE.Mesh(styleProtos[protoIdx], [faceMat, mats.laserScorchedRim]);
     card.scale.set(hw * flip, layerH, 1);
     card.position.set(xShift, 0, zOff);
     card.rotation.x = (i % 2 === 0 ? -0.04 : 0.035);
@@ -1845,16 +1872,14 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0)
     return group;
   }
 
-  // Variant B: Tall slender pastoral Cypress / Golden Poplar (Chapter II signature!)
+  // Variant B: Tall slender Cypress / Golden Poplar (Chengdu Plain & Jiangnan!)
   if (variant === 'cypress' || variant === 'poplar_gold') {
-    const cypMat = variant === 'poplar_gold'
-      ? mats.ginkgoGold
-      : getCachedCardMat(mats, 0x5c8c5e, 0.016);
-    const cardA = new THREE.Mesh(P.cypressGeo, [cypMat, mats.cutEdgeRim]);
+    const cypMat = getPrintedCardMat(mats, variant, getPrintedFoliageTexture(variant), 0xffffff, 0.85, 0.56);
+    const cardA = new THREE.Mesh(P.cypressGeo, [cypMat, mats.laserScorchedRim]);
     cardA.position.z = -0.014 * s;
     cardA.castShadow = true;
     cardA.receiveShadow = true;
-    const cardB = new THREE.Mesh(P.cypressGeo, [cypMat, mats.cutEdgeRim]);
+    const cardB = new THREE.Mesh(P.cypressGeo, [cypMat, mats.laserScorchedRim]);
     cardB.rotation.y = Math.PI / 2;
     cardB.position.x = -0.014 * s;
     cardB.castShadow = true;
@@ -1863,16 +1888,15 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0)
     return group;
   }
 
-  // Variant C: Cantilevered Cloud-Canopy Peach / Crimson Maple Bonsai Tree (Chapter III signature!)
-  if (variant === 'peach_cloud' || variant === 'maple_cloud') {
-    const padMat = variant === 'peach_cloud' ? mats.sakuraPink : mats.mapleRust;
-    const padAccent = variant === 'peach_cloud'
-      ? getCachedCardMat(mats, 0xf7cbd2, 0.014)
-      : getCachedCardMat(mats, 0xe88a58, 0.014);
+  // Variant C: Cantilevered Cloud-Canopy Peach / Crimson Maple / Desert Huyang Tree!
+  if (variant === 'peach_cloud' || variant === 'maple_cloud' || variant === 'huyang') {
+    const padTex = getPrintedFoliageTexture(variant);
+    const padMat = getPrintedCardMat(mats, variant, padTex, 0xffffff, 1.05, 1.15);
+    const padAccent = getPrintedCardMat(mats, `${variant}_hi`, padTex, 0xfff5e8, 1.05, 1.15);
 
     const trunk = new THREE.Mesh(P.roundTrunkGeo, mats.kraftDark);
     trunk.position.y = 0.56 * s;
-    trunk.rotation.z = 0.14;
+    trunk.rotation.z = variant === 'huyang' ? 0.22 : 0.14;
     trunk.castShadow = true;
     inner.add(trunk);
 
@@ -1888,13 +1912,13 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0)
       bough.rotation.z = -tr.lean;
       inner.add(bough);
 
-      const padA = new THREE.Mesh(P.cloudPadGeo, [tr.mat, mats.cutEdgeRim]);
+      const padA = new THREE.Mesh(P.cloudPadGeo, [tr.mat, mats.laserScorchedRim]);
       padA.scale.setScalar(tr.sc);
       padA.position.set(tr.x, tr.y, tr.z);
       padA.rotation.y = idx * 1.1 + r1;
       padA.castShadow = true;
       padA.receiveShadow = true;
-      const padB = new THREE.Mesh(P.cloudPadGeo, [tr.mat, mats.cutEdgeRim]);
+      const padB = new THREE.Mesh(P.cloudPadGeo, [tr.mat, mats.laserScorchedRim]);
       padB.scale.setScalar(tr.sc * 0.88);
       padB.position.set(tr.x, tr.y - 0.02 * s, tr.z);
       padB.rotation.y = idx * 1.1 + r1 + Math.PI * 0.5;
@@ -1904,14 +1928,14 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0)
     return group;
   }
 
-  // Variant D: Snow-Laden Alpine Crystal Cedar (Chapter IV signature!)
+  // Variant D: Snow-Laden Tibetan Plateau Crystal Cedar (Chapter IV signature!)
   if (variant === 'crystal_cedar') {
-    const cedarMat = getCachedCardMat(mats, 0x56828f, 0.016);
-    const cardA = new THREE.Mesh(P.crystalCedarGeo, [cedarMat, mats.cutEdgeRim]);
+    const cedarMat = getPrintedCardMat(mats, 'crystal_cedar', getPrintedFoliageTexture('crystal_cedar'), 0xffffff, 0.82, 0.56);
+    const cardA = new THREE.Mesh(P.crystalCedarGeo, [cedarMat, mats.laserScorchedRim]);
     cardA.position.z = -0.015 * s;
     cardA.castShadow = true;
     cardA.receiveShadow = true;
-    const cardB = new THREE.Mesh(P.crystalCedarGeo, [cedarMat, mats.cutEdgeRim]);
+    const cardB = new THREE.Mesh(P.crystalCedarGeo, [cedarMat, mats.laserScorchedRim]);
     cardB.rotation.y = Math.PI / 2;
     cardB.position.x = -0.015 * s;
     cardB.castShadow = true;
@@ -1931,18 +1955,18 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0)
   }
 
   if (variant === 'ginkgo' || variant === 'sakura') {
-    const foliageMat = variant === 'sakura' ? mats.sakuraPink : mats.ginkgoGold;
+    const foliageMat = getPrintedCardMat(mats, variant, getPrintedFoliageTexture(variant), 0xffffff, 1.12, 1.12);
     const trunk = new THREE.Mesh(P.roundTrunkGeo, mats.kraftDark);
     trunk.position.y = 0.58 * s;
     trunk.castShadow = true;
     inner.add(trunk);
 
-    const cardA = new THREE.Mesh(P.roundCrownGeo, [foliageMat, mats.cutEdgeRim]);
+    const cardA = new THREE.Mesh(P.roundCrownGeo, [foliageMat, mats.laserScorchedRim]);
     cardA.position.z = -0.015 * s;
     cardA.castShadow = true;
     cardA.receiveShadow = true;
 
-    const cardB = new THREE.Mesh(P.roundCrownGeo, [foliageMat, mats.cutEdgeRim]);
+    const cardB = new THREE.Mesh(P.roundCrownGeo, [foliageMat, mats.laserScorchedRim]);
     cardB.rotation.y = Math.PI / 2;
     cardB.position.x = -0.015 * s;
     cardB.castShadow = true;
@@ -1952,17 +1976,15 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0)
     return group;
   }
 
-  let foliageMat = mats.pineDeep;
-  if (variant === 'moss') foliageMat = mats.pineMoss;
-  else if (variant === 'maple') foliageMat = mats.mapleRust;
-  else if (variant === 'frost') foliageMat = mats.frostSpruce;
+  const conKey = (variant === 'moss' || variant === 'maple' || variant === 'frost') ? variant : 'pine';
+  const foliageMat = getPrintedCardMat(mats, conKey, getPrintedFoliageTexture(conKey), 0xffffff, 0.78, 0.58);
 
-  const cardA = new THREE.Mesh(P.coniferGeo, [foliageMat, mats.cutEdgeRim]);
+  const cardA = new THREE.Mesh(P.coniferGeo, [foliageMat, mats.laserScorchedRim]);
   cardA.position.z = -0.015 * s;
   cardA.castShadow = true;
   cardA.receiveShadow = true;
 
-  const cardB = new THREE.Mesh(P.coniferGeo, [foliageMat, mats.cutEdgeRim]);
+  const cardB = new THREE.Mesh(P.coniferGeo, [foliageMat, mats.laserScorchedRim]);
   cardB.rotation.y = Math.PI / 2;
   cardB.position.x = -0.015 * s;
   cardB.castShadow = true;

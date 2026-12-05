@@ -86,6 +86,16 @@ import {
   createOrigamiChest,
   createRingCourse
 } from './popupMechanisms.js';
+import {
+  createJiangnanDyeRack,
+  createGiantPandaCluster,
+  createChengduTeahouseStand,
+  createSichuanOperaBanner,
+  createSilkRoadCamelCaravan,
+  createSilkRoadYurtCamp,
+  createTibetanStupaAndFlags,
+  createPlateauYakFlock
+} from './regionalFolk.js';
 
 export {
   CHUNK_LEN,
@@ -114,7 +124,7 @@ function vignetteToWorld(px, pz, rotY, lx, ly, lz, baseY = 0.06) {
 export const CHAPTERS = [
   {
     id: 0,
-    titleEn: 'Chapter I · Jiangnan Ink-Wash Valley',
+    titleEn: 'Chapter I · Jiangnan Water-Town',
     titleZh: '第一章 · 烟雨江南水乡',
     landform: 'valley',
     lightingPreset: 0,
@@ -126,32 +136,32 @@ export const CHAPTERS = [
   },
   {
     id: 1,
-    titleEn: 'Chapter II · Golden Rice Plains',
-    titleZh: '第二章 · 稻香风帆平川',
+    titleEn: 'Chapter II · Southwest Chengdu Plain',
+    titleZh: '第二章 · 西南成都平原',
     landform: 'plains',
     lightingPreset: 1,
     mountainStyle: 'pastoral_bluffs',
     mountainPalette: [0xd9ad52, 0x7eb072, 0xd49257, 0x9ab878, 0xcda76f, 0x61997d],
     snowCapped: false,
-    trees: ['cypress', 'ginkgo', 'poplar_gold'],
-    forest: ['cypress', 'ginkgo', 'poplar_gold']
+    trees: ['bamboo', 'ginkgo', 'cypress', 'poplar_gold'],
+    forest: ['bamboo', 'ginkgo', 'cypress', 'poplar_gold']
   },
   {
     id: 2,
-    titleEn: 'Chapter III · Danxia Rainbow Gorge',
-    titleZh: '第三章 · 丹霞飞虹古峡',
+    titleEn: 'Chapter III · Northwest Danxia Landform',
+    titleZh: '第三章 · 西北七彩丹霞',
     landform: 'canyon',
     lightingPreset: 2,
     mountainStyle: 'karst_peaks',
     mountainPalette: [0xc26e4b, 0xd49268, 0xa85842, 0xdcb080, 0x944d3c, 0xc9825c],
     snowCapped: false,
-    trees: ['maple_cloud', 'pine', 'maple', 'peach_cloud'],
-    forest: ['pine', 'maple', 'maple_cloud']
+    trees: ['huyang', 'ginkgo', 'huyang', 'maple_cloud'],
+    forest: ['ginkgo', 'huyang', 'huyang', 'maple_cloud']
   },
   {
     id: 3,
-    titleEn: 'Chapter IV · Kunlun Snowpeak Palace',
-    titleZh: '第四章 · 昆仑晴雪琼阁',
+    titleEn: 'Chapter IV · Snow-Plateau High Mountains',
+    titleZh: '第四章 · 雪域高原雪山',
     landform: 'alpine',
     lightingPreset: 3,
     mountainStyle: 'alpine_spires',
@@ -163,14 +173,14 @@ export const CHAPTERS = [
 ];
 
 export const WONDERS_CATALOG = [
-  { id: 'watermill', chapter: 0, nameEn: 'Jiangnan Watermill Workshop', nameZh: '江南黛瓦水车坊', sealZh: '水车印', sealEn: 'Mill' },
-  { id: 'archbridge', chapter: 0, nameEn: 'Twin-Rib Timber Arch Bridge', nameZh: '双肋叠木古虹桥', sealZh: '叠桥印', sealEn: 'Bridge' },
-  { id: 'windmill', chapter: 1, nameEn: 'Song Wind-Sail Pavilion Tower', nameZh: '宋韵八角风帆楼', sealZh: '风帆印', sealEn: 'Wind' },
-  { id: 'skyglider', chapter: 1, nameEn: 'Swallow-Kite Updraft Terrace', nameZh: '纸鸢御风高台', sealZh: '纸鸢印', sealEn: 'Kite' },
+  { id: 'watermill', chapter: 0, nameEn: 'Jiangnan Horse-Head Watermill', nameZh: '江南黛瓦水车坊', sealZh: '水车印', sealEn: 'Mill' },
+  { id: 'archbridge', chapter: 0, nameEn: 'Jiangnan Timber Arch Bridge', nameZh: '水乡叠木古虹桥', sealZh: '叠桥印', sealEn: 'Bridge' },
+  { id: 'windmill', chapter: 1, nameEn: 'Sichuan Bamboo Wind-Sail Tower', nameZh: '蜀韵八角风帆楼', sealZh: '风帆印', sealEn: 'Wind' },
+  { id: 'skyglider', chapter: 1, nameEn: 'Chengdu Swallow-Kite Terrace', nameZh: '天府纸鸢御风台', sealZh: '纸鸢印', sealEn: 'Kite' },
   { id: 'viaduct', chapter: 2, nameEn: 'Danxia Three-Arch Rainbow Bridge', nameZh: '丹霞三孔石虹桥', sealZh: '长虹印', sealEn: 'Arch' },
-  { id: 'pagoda', chapter: 2, nameEn: 'Five-Tier Eave Pagoda', nameZh: '五重飞檐晴霞塔', sealZh: '飞檐印', sealEn: 'Pagoda' },
-  { id: 'astrolabe', chapter: 3, nameEn: 'Imperial Armillary Observatory', nameZh: '浑天星象观星台', sealZh: '观星印', sealEn: 'Star' },
-  { id: 'citadel', chapter: 3, nameEn: 'Kunlun Cloud-Crown Palace', nameZh: '昆仑云巅紫禁阁', sealZh: '琼阁印', sealEn: 'Palace' }
+  { id: 'pagoda', chapter: 2, nameEn: 'Silk-Road Five-Tier Eave Pagoda', nameZh: '丝路五重晴霞塔', sealZh: '飞檐印', sealEn: 'Pagoda' },
+  { id: 'astrolabe', chapter: 3, nameEn: 'Plateau Armillary Observatory', nameZh: '雪域浑天观星台', sealZh: '观星印', sealEn: 'Star' },
+  { id: 'citadel', chapter: 3, nameEn: 'Snow-Plateau Golden-Roof Palace', nameZh: '雪域云巅紫禁阁', sealZh: '琼阁印', sealEn: 'Palace' }
 ];
 
 export function getChapterIndexForChunk(chunkIdx) {
@@ -727,6 +737,11 @@ export class PopupWorldManager {
       const teaRack = createTeaDryingRack(this.mats, chunkIdx + 2);
       addPopup(teaRack, millX - 1.75, millZ + 1.35, { rotY: 0.38 });
 
+      // CH I SIGNATURE FOLK: Jiangnan Indigo Batik Cloth Drying Rack across the canal!
+      const dyeX = getRiverCenterX(millZ) + getRiverHalfWidth(millZ) + 2.35;
+      const dyeRack = createJiangnanDyeRack(this.mats, chunkIdx + 1);
+      addPopup(dyeRack, dyeX, millZ - 0.6, { rotY: -0.25, noBake: true });
+
       const brZ = zMid - 2.5;
       const brX = getRiverCenterX(brZ);
       const brSpan = (getRiverHalfWidth(brZ) + 0.85) * 2;
@@ -863,6 +878,16 @@ export class PopupWorldManager {
       const bales = createHayBaleCluster(this.mats, chunkIdx + 5);
       addPopup(bales, wmX - 1.7, zMid + 1.8, { rotY: 0.42 });
 
+      // CH II CHENGDU PLAIN SIGNATURE FOLK: Giant Panda Bamboo Grove + Chengdu Gaiwan Teahouse + Sichuan Opera Banner!
+      const pandaX = getRiverCenterX(zMid + 1.4) + getRiverHalfWidth(zMid + 1.4) + 2.35;
+      const pandas = createGiantPandaCluster(this.mats, chunkIdx + 3);
+      addPopup(pandas, pandaX, zMid + 1.4, { rotY: -0.22, noBake: true });
+      const cdTeaX = getRiverCenterX(zMid - 2.3) + getRiverHalfWidth(zMid - 2.3) + 2.65;
+      const cdTea = createChengduTeahouseStand(this.mats, chunkIdx + 4);
+      addPopup(cdTea, cdTeaX, zMid - 2.3, { rotY: -0.35, noBake: true });
+      const operaBanner = createSichuanOperaBanner(this.mats, chunkIdx + 5);
+      addPopup(operaBanner, wmX + 1.9, zMid - 2.4, { rotY: 0.12, noBake: true });
+
       const updraftX = wmX + 1.95;
       const updraftZ = zMid + 1.6;
       const spiral = createUpdraftSpiral(this.mats);
@@ -967,14 +992,25 @@ export class PopupWorldManager {
 
       const houseZ = zMid - 3.2;
       const houseX = getRiverCenterX(houseZ) - getRiverHalfWidth(houseZ) - 2.95;
-      const jHouse = createJiangnanWatersideHouse(this.mats, chunkIdx + 6);
-      addPopup(jHouse, houseX, houseZ, {
-        rotY: 0.45,
-        nameEn: 'Horse-Head Gable Waterside Hall',
-        nameZh: '粉墙黛瓦临水水榭',
-        occluderRadius: 2.0
+      const silkRelay = createSilkRoadYurtCamp(this.mats, chunkIdx + 6);
+      addPopup(silkRelay, houseX, houseZ, {
+        rotY: 0.25,
+        nameEn: 'Silk-Road Yurt Relay Camp',
+        nameZh: '丝路丹霞毡房驿站',
+        occluderRadius: 1.8,
+        noBake: true
       });
-      obstacles.push({ x: houseX, z: houseZ, r: 1.28 });
+      obstacles.push({ x: houseX, z: houseZ, r: 1.15 });
+
+      // CH III NORTHWEST DANXIA SIGNATURE FOLK: Silk-Road Bactrian Camel Caravan & Crimson-Gold Yurt Camp!
+      const camZ = zMid + 2.65;
+      const camX = getRiverCenterX(camZ) + getRiverHalfWidth(camZ) + 2.45;
+      const camels = createSilkRoadCamelCaravan(this.mats, chunkIdx + 6);
+      addPopup(camels, camX, camZ, { rotY: -0.18, noBake: true });
+      const yurtZ = zMid - 2.45;
+      const yurtX = getRiverCenterX(yurtZ) + getRiverHalfWidth(yurtZ) + 2.85;
+      const yurt = createSilkRoadYurtCamp(this.mats, chunkIdx + 7);
+      addPopup(yurt, yurtX, yurtZ, { rotY: -0.32, noBake: true });
 
       // ACT III STORY: Canyon Courier Azure-Plume NPC + Red-Rock Accordion Escalator onto the Mesa!
       const npc3Z = zMid + 3.25;
@@ -1074,12 +1110,14 @@ export class PopupWorldManager {
         lanterns.push({ group: lamp, x: lx, z: lz });
       }
 
-      // Waterside Horse-Head Pavilion across the wide lotus canal!
+      // Silk-Road Camel Caravan & Yurt Camp across the Danxia oasis stream!
       const rhZ = zMid - 1.1;
-      const rhX = getRiverCenterX(rhZ) + getRiverHalfWidth(rhZ) + 2.15;
-      const rightHouse = createJiangnanWatersideHouse(this.mats, chunkIdx * 3 + 1);
-      addPopup(rightHouse, rhX, rhZ, { rotY: -Math.PI * 0.52, occluderRadius: 2.0 });
-      obstacles.push({ x: rhX, z: rhZ, r: 1.28 });
+      const rhX = getRiverCenterX(rhZ) + getRiverHalfWidth(rhZ) + 2.35;
+      const rightCaravan = createSilkRoadCamelCaravan(this.mats, chunkIdx * 3 + 1);
+      addPopup(rightCaravan, rhX, rhZ, { rotY: -0.22, noBake: true });
+      const rhYurt = createSilkRoadYurtCamp(this.mats, chunkIdx * 3 + 5);
+      addPopup(rhYurt, rhX + 2.1, rhZ - 1.8, { rotY: -0.18, noBake: true });
+      obstacles.push({ x: rhX, z: rhZ, r: 1.05 });
     } else if (localIdx === 8) {
       // CH III-C: Walkable Covered Timber Corridor Bridge (风雨廊桥) + Bluestone Quay! (Replaces duplicate viaduct!)
       const cbZ = zMid + 0.8;
@@ -1096,9 +1134,9 @@ export class PopupWorldManager {
 
       const lhZ = zMid - 2.6;
       const lhX = getRiverCenterX(lhZ) - getRiverHalfWidth(lhZ) - 3.05;
-      const leftHouse = createJiangnanWatersideHouse(this.mats, chunkIdx * 5 + 2);
-      addPopup(leftHouse, lhX, lhZ, { rotY: 0.32, occluderRadius: 2.0 });
-      obstacles.push({ x: lhX, z: lhZ, r: 1.28 });
+      const leftCamp = createSilkRoadYurtCamp(this.mats, chunkIdx * 5 + 2);
+      addPopup(leftCamp, lhX, lhZ, { rotY: 0.24, noBake: true });
+      obstacles.push({ x: lhX, z: lhZ, r: 1.1 });
     } else if (localIdx === 9) {
       // CH IV-A: Celestial Armillary Observatory + Road-Spanning Starlight Arch Gate + Ice Cairns!
       const obsX = riverMidX - riverHalfW - 3.05;
@@ -1155,6 +1193,16 @@ export class PopupWorldManager {
       sg.add(spiral);
       chunkGroup.add(sg);
       updrafts.push({ x: obsX + 2.25, z: zMid + 1.2, radius: 1.8, active: true, spiral });
+
+      // CH IV SNOW-PLATEAU SIGNATURE FOLK: Tibetan White Stupa + 5-Color Prayer Flags + Plateau Yak Flock!
+      const stpZ = zMid + 1.65;
+      const stpX = getRiverCenterX(stpZ) + getRiverHalfWidth(stpZ) + 2.55;
+      const stupa = createTibetanStupaAndFlags(this.mats, chunkIdx + 9);
+      addPopup(stupa, stpX, stpZ, { rotY: -0.18, noBake: true });
+      const yakZ = zMid - 2.15;
+      const yakX = getRiverCenterX(yakZ) + getRiverHalfWidth(yakZ) + 2.45;
+      const yaks = createPlateauYakFlock(this.mats, chunkIdx + 10);
+      addPopup(yaks, yakX, yakZ, { rotY: -0.22, noBake: true });
     } else if (localIdx === 10) {
       // CH IV-B: Celestial Star-Bell Sanctum + Pull-Tab Royal Bridge + Prayer Cairns! (Replaces duplicate citadel!)
       const bellZ = zMid - 0.8;
@@ -1235,8 +1283,10 @@ export class PopupWorldManager {
       addPopup(royalBridge, brX, brZ, { rotY: Math.PI / 2 });
       bridges.push({ x: brX, z: brZ, spanX: brSpan * 0.5, halfZ: 0.78, archH: 0.78 });
 
-      const cairn = createAlpineCairnAndFlags(this.mats, chunkIdx + 11);
-      addPopup(cairn, brX + brSpan * 0.5 + 1.9, brZ - 1.6, { rotY: -0.45 });
+      const cairn = createTibetanStupaAndFlags(this.mats, chunkIdx + 11);
+      addPopup(cairn, brX + brSpan * 0.5 + 2.35, brZ - 1.35, { rotY: -0.28, noBake: true });
+      const palaceYaks = createPlateauYakFlock(this.mats, chunkIdx + 12);
+      addPopup(palaceYaks, brX + brSpan * 0.5 + 2.25, brZ + 2.15, { rotY: -0.35, noBake: true });
     }
     yield;
 
@@ -1608,23 +1658,52 @@ export class PopupWorldManager {
         const ax = -halfW + 2.4 + rng() * (halfW * 2 - 4.8);
         if (!isSpotClear(ax, az, 1.75, 0.38)) continue;
         let accentProp = null;
+        let isFolkCard = false;
         const roll = rng();
         if (chapterIdx === 0) {
-          accentProp = roll > 0.45
-            ? createMossyBoulderCluster(this.mats, chunkIdx * 6.1 + ac + SEED_PHASE)
-            : createTeaDryingRack(this.mats, chunkIdx * 4.7 + ac + SEED_PHASE);
+          if (roll < 0.34) {
+            accentProp = createJiangnanDyeRack(this.mats, chunkIdx * 4.7 + ac + SEED_PHASE);
+            isFolkCard = true;
+          } else {
+            accentProp = roll > 0.66
+              ? createMossyBoulderCluster(this.mats, chunkIdx * 6.1 + ac + SEED_PHASE)
+              : createTeaDryingRack(this.mats, chunkIdx * 4.7 + ac + SEED_PHASE);
+          }
         } else if (chapterIdx === 1) {
-          accentProp = roll > 0.5
-            ? createHayBaleCluster(this.mats, chunkIdx * 5.9 + ac + SEED_PHASE)
-            : createOrigamiSheepFlock(this.mats, chunkIdx * 7.3 + ac + SEED_PHASE);
+          if (roll < 0.36) {
+            accentProp = createGiantPandaCluster(this.mats, chunkIdx * 7.3 + ac + SEED_PHASE);
+            isFolkCard = true;
+          } else if (roll < 0.68) {
+            accentProp = createChengduTeahouseStand(this.mats, chunkIdx * 5.9 + ac + SEED_PHASE);
+            isFolkCard = true;
+          } else {
+            accentProp = createSichuanOperaBanner(this.mats, chunkIdx * 8.1 + ac + SEED_PHASE);
+            isFolkCard = true;
+          }
         } else if (chapterIdx === 2) {
-          accentProp = roll > 0.4
-            ? createMossyBoulderCluster(this.mats, chunkIdx * 8.1 + ac + SEED_PHASE)
-            : createFenceAndFlowers(this.mats, chunkIdx * 3 + ac);
+          if (roll < 0.45) {
+            accentProp = createSilkRoadCamelCaravan(this.mats, chunkIdx * 8.1 + ac + SEED_PHASE);
+            isFolkCard = true;
+          } else if (roll < 0.78) {
+            accentProp = createSilkRoadYurtCamp(this.mats, chunkIdx * 3.7 + ac + SEED_PHASE);
+            isFolkCard = true;
+          } else {
+            accentProp = createMossyBoulderCluster(this.mats, chunkIdx * 6.3 + ac + SEED_PHASE);
+          }
         } else {
-          accentProp = createAlpineCairnAndFlags(this.mats, chunkIdx * 5.2 + ac + SEED_PHASE);
+          if (roll < 0.48) {
+            accentProp = createTibetanStupaAndFlags(this.mats, chunkIdx * 5.2 + ac + SEED_PHASE);
+            isFolkCard = true;
+          } else if (roll < 0.82) {
+            accentProp = createPlateauYakFlock(this.mats, chunkIdx * 6.9 + ac + SEED_PHASE);
+            isFolkCard = true;
+          } else {
+            accentProp = createAlpineCairnAndFlags(this.mats, chunkIdx * 5.2 + ac + SEED_PHASE);
+          }
         }
-        addPopup(accentProp, ax, az, { rotY: rng() * Math.PI * 2, footprint: 0.6 });
+        // Keep printed cutout folk cards gently facing the camera within ±25° (papercraft law 5: never edge-on!)
+        const rotY = isFolkCard ? (rng() - 0.5) * 0.72 : rng() * Math.PI * 2;
+        addPopup(accentProp, ax, az, { rotY, footprint: 0.6, noBake: isFolkCard });
         occupiedSpots.push({ x: ax, z: az, r: 1.6 });
         yield;
         break;

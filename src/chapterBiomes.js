@@ -179,16 +179,16 @@ export function createChapterGroundFeature(mats, chapterIdx, seed = 0, clipPlane
   }
 
   if (chapterIdx === 1) {
-    // Chapter II: Iconic Parallel Furrowed Flower & Grain Field (Lavender / Wheat / Poppy)!
+    // Chapter II: 西南成都平原 — 天府油菜花海与翠绿稻田茶畦 (Rapeseed Gold & Emerald Rice/Tea Rows)
     const scheme = Math.floor(hash(seed, 3) * 3);
     const baseMat = getClippedMat(mats.ivoryCard, clipPlanes);
     const rowPrimary = scheme === 0
-      ? getClippedMat(pal.lavenderRow, clipPlanes)
+      ? getClippedMat(pal.teaJade, clipPlanes)
       : scheme === 1
         ? getClippedMat(pal.wheatGold, clipPlanes)
-        : getClippedMat(pal.poppyCoral, clipPlanes);
+        : getClippedMat(pal.bambooGreen, clipPlanes);
     const rowSecondary = scheme === 0
-      ? getClippedMat(pal.lavenderLight, clipPlanes)
+      ? getClippedMat(pal.bambooPale, clipPlanes)
       : scheme === 1
         ? getClippedMat(pal.wheatAmber, clipPlanes)
         : getClippedMat(pal.wheatGold, clipPlanes);
@@ -226,15 +226,17 @@ export function createChapterGroundFeature(mats, chapterIdx, seed = 0, clipPlane
   }
 
   if (chapterIdx === 2) {
-    // Chapter III: Jiangnan Stepped Bluestone Courtyard Slabs + Fallen Peach-Petal Drift!
-    const slabMat = getClippedMat(pal.bluestoneSlab, clipPlanes);
-    const ivoryMat = getClippedMat(mats.ivoryCard, clipPlanes);
-    const petalMat = getClippedMat(mats.sakuraPink, clipPlanes);
+    // Chapter III: 西北七彩丹霞 — 层状赤砂岩板与胡杨落叶石砾 (Danxia Terraced Mineral Slabs & Golden Huyang Leaf Drifts)
+    const slabMat = getClippedMat(pal.terracottaRoof, clipPlanes);
+    const sandMat = getClippedMat(pal.sandstoneWall, clipPlanes);
+    const ochreMat = getClippedMat(pal.teaOchre, clipPlanes);
+    const leafMat = getClippedMat(pal.wheatGold, clipPlanes);
     const count = 4 + Math.floor(hash(seed, 6) * 3);
     for (let i = 0; i < count; i++) {
       const ox = (hash(seed, i * 3 + 1) - 0.5) * 2.6;
       const oz = (hash(seed, i * 3 + 2) - 0.5) * 2.2;
-      const slab = new THREE.Mesh(P.stripGeo, i % 3 === 0 ? ivoryMat : slabMat);
+      const matPick = i % 3 === 0 ? slabMat : (i % 3 === 1 ? sandMat : ochreMat);
+      const slab = new THREE.Mesh(P.stripGeo, matPick);
       slab.scale.set(0.88 + hash(seed, i + 11) * 0.65, 0.85, 0.72 + hash(seed, i + 17) * 0.55);
       slab.position.set(ox, 0.012 + (i % 2) * 0.004, oz);
       slab.rotation.y = (hash(seed, i + 23) - 0.5) * 0.16;
@@ -242,7 +244,7 @@ export function createChapterGroundFeature(mats, chapterIdx, seed = 0, clipPlane
       group.add(slab);
     }
     for (let p = 0; p < 7; p++) {
-      const dot = new THREE.Mesh(P.petalDotGeo, petalMat);
+      const dot = new THREE.Mesh(P.petalDotGeo, leafMat);
       const sc = 0.65 + hash(seed, p + 30) * 0.9;
       dot.scale.setScalar(sc);
       dot.position.set(

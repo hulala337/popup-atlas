@@ -61,9 +61,9 @@ function smooth(e0, e1, v) {
 // ----------------------------------------------------------------------------
 export const LANDFORMS = [
   { id: 'valley', zh: '江南水乡', river: 1.46, floorL: 3.3, floorR: 2.9, frozen: false },
-  { id: 'plains', zh: '稻香平川', river: 0.84, floorL: 3.1, floorR: 2.7, frozen: false },
-  { id: 'canyon', zh: '丹霞红峡', river: 1.72, floorL: 5.0, floorR: 4.5, frozen: false },
-  { id: 'alpine', zh: '昆仑雪境', river: 1.06, floorL: 5.2, floorR: 3.8, frozen: true }
+  { id: 'plains', zh: '成都平原', river: 0.84, floorL: 3.1, floorR: 2.7, frozen: false },
+  { id: 'canyon', zh: '西北丹霞', river: 1.72, floorL: 5.0, floorR: 4.5, frozen: false },
+  { id: 'alpine', zh: '雪域高原', river: 1.06, floorL: 5.2, floorR: 3.8, frozen: true }
 ];
 
 const _blend = { i0: 0, i1: 1, t: 0 };
@@ -305,14 +305,15 @@ export function getFootprintGroundY(x, z, r = 0) {
 // ----------------------------------------------------------------------------
 const C = (hex) => new THREE.Color(hex);
 const PAL = {
-  // Song Qinglv Shan-Shui Mineral Pigments (千里江山青绿 / 稻香金川 / 丹霞赭红 / 昆仑黛雪)
-  valley: { floor: C(0xc2d3a8), low: C(0xa3c295), high: C(0x6b9e7e), light: C(0xd2d9ad), dark: C(0x52826c), earth: C(0xb8a37c) },
-  plains: { floor: C(0xd4d49e), base: C(0xc6ce90), gold: C(0xe2cc86), deep: C(0x9cb57c), earth: C(0xc4b082) },
+  // Papercraft Rule 9: muted, slightly paler regional paper floors so printed folk cutouts & landmarks POP!
+  valley: { floor: C(0xd0dcc0), low: C(0xb4cca2), high: C(0x7aa688), light: C(0xdce2c4), dark: C(0x638e78), earth: C(0xc2b08d) },
+  plains: { floor: C(0xdfe0bc), base: C(0xd4d9ad), gold: C(0xe9d899), deep: C(0xb2c493), earth: C(0xcfbe95) },
   canyon: {
-    floor: C(0xe2cfa9), top: C(0x98a878), topAlt: C(0x83966b), rim: C(0xebd2a4),
-    bands: [C(0xcf7c54), C(0xb25f42), C(0xdc9a70), C(0xc06d4a)]
+    // Northwest Zhangye Seven-Color Danxia (pale sunlit Gobi sand floor + vivid diagonal mineral rock strata!)
+    floor: C(0xe8d9bc), top: C(0xc4b089), topAlt: C(0xb4a27d), rim: C(0xf0dbb0),
+    bands: [C(0xd46a44), C(0xe5aa50), C(0x9e5446), C(0xc7563a), C(0x6e828f), C(0xdf8856)]
   },
-  alpine: { floor: C(0xcad5d4), meadow: C(0xafc3be), rock: C(0x798d99), rockDark: C(0x5d7280), snow: C(0xebeae4) }
+  alpine: { floor: C(0xe2e8ee), meadow: C(0xcad6dc), rock: C(0x8899a8), rockDark: C(0x687b8d), snow: C(0xf4f6f8) }
 };
 
 const _ca = new THREE.Color();
@@ -339,12 +340,13 @@ function landformColor(id, x, z, h, slope, out) {
     case 2: {
       const P = PAL.canyon;
       if (h < 0.03) return out.copy(P.floor).lerp(P.rim, smooth(0.6, 0.85, n) * 0.22);
-      const band = P.bands[Math.abs(Math.floor(h / 0.45 + n * 0.35)) % P.bands.length];
+      // Tilt Zhangye Danxia mineral strata gently along X/Z for authentic geological folding!
+      const strataCoord = h / 0.38 + (x * 0.08 + z * 0.05) + n * 0.4;
+      const band = P.bands[Math.abs(Math.floor(strataCoord)) % P.bands.length];
       const flat = 1 - smooth(0.22, 0.62, slope);
       _ca.copy(P.top).lerp(P.topAlt, smooth(0.42, 0.72, n));
-      // Warm sandstone rim accent where plateau meets the cliff drop
       const rimHint = smooth(0.18, 0.45, slope) * (1 - smooth(0.45, 0.78, slope)) * smooth(0.5, 1.2, h);
-      out.copy(band).lerp(_ca, flat).lerp(P.rim, rimHint * 0.55);
+      out.copy(band).lerp(_ca, flat).lerp(P.rim, rimHint * 0.48);
       out.lerp(P.floor, 1 - smooth(0.02, 0.26, h));
       return out;
     }
