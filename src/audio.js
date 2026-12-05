@@ -102,11 +102,11 @@ export class PaperSoundEngine {
     });
   }
 
-  // Footstep tap on thick paper / gentle water ripple
+  // Footstep tap on thick paper / gentle water ripple / winter ice-skate shimmer
   playStep(mode = 'walk') {
     if (!this.ensureContext()) return;
     const now = this.ctx.currentTime;
-    const minGap = mode === 'boat' ? 0.32 : 0.24;
+    const minGap = mode === 'boat' ? 0.32 : mode === 'skate' ? 0.30 : 0.24;
     if (now - this.lastStepTime < minGap) return;
     this.lastStepTime = now;
 
@@ -115,19 +115,52 @@ export class PaperSoundEngine {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
-    filter.type = mode === 'boat' ? 'lowpass' : 'bandpass';
-    filter.frequency.value = mode === 'boat' ? 680 + Math.random() * 240 : 1650 + Math.random() * 400;
-    filter.Q.value = 2.6;
+    filter.type = mode === 'boat' ? 'lowpass' : mode === 'skate' ? 'highpass' : 'bandpass';
+    filter.frequency.value =
+      mode === 'boat' ? 680 + Math.random() * 240 :
+      mode === 'skate' ? 3100 + Math.random() * 650 :
+      1650 + Math.random() * 400;
+    filter.Q.value = mode === 'skate' ? 1.8 : 2.6;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(mode === 'boat' ? 0.045 : 0.032, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    gain.gain.linearRampToValueAtTime(mode === 'boat' ? 0.045 : mode === 'skate' ? 0.026 : 0.032, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + (mode === 'skate' ? 0.13 : 0.075));
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.ctx.destination);
-    src.start(now, Math.random() * 0.8, 0.09);
+    src.start(now, Math.random() * 0.8, mode === 'skate' ? 0.15 : 0.09);
+  }
+
+  // Heavy 300gsm folio page-turn whoosh + gentle celesta sparkle
+  playPageTurnSweep() {
+    if (!this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.playbackRate.value = 0.82;
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(2100, now + 0.42);
+    bp.frequency.exponentialRampToValueAtTime(680, now + 0.88);
+    bp.Q.value = 1.3;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.90);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now, 0.05, 0.92);
+
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      this.playChimeNote(f, now + 0.34 + idx * 0.07, 0.045, 0.75);
+    });
   }
 
   playChimeNote(freq, startTime, peakGain = 0.08, duration = 0.65) {

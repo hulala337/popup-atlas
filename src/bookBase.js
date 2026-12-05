@@ -265,6 +265,135 @@ export function createGrandAtlasBook(maps, mats) {
 
   root.add(skyMobile);
 
+  // 5. True 3D Curved 180° Page-Turn Spine Rig (deforming heavy 300gsm folio leaf)
+  const leafCols = 28;
+  const leafRows = 14;
+  const leafHalfW = BOOK_WIDTH * 0.5 - 1.35;
+  const leafDepth = BOOK_DEPTH - 2.6;
+  const leafGeo = new THREE.BufferGeometry();
+  const leafVertCount = (leafCols + 1) * (leafRows + 1);
+  const leafPositions = new Float32Array(leafVertCount * 3);
+  const leafUvs = new Float32Array(leafVertCount * 2);
+  const leafIndices = [];
+
+  for (let r = 0; r <= leafRows; r++) {
+    const v = r / leafRows;
+    for (let c = 0; c <= leafCols; c++) {
+      const u = c / leafCols;
+      const idx = r * (leafCols + 1) + c;
+      leafPositions[idx * 3] = u * leafHalfW;
+      leafPositions[idx * 3 + 1] = 0.09;
+      leafPositions[idx * 3 + 2] = (v - 0.5) * leafDepth;
+      leafUvs[idx * 2] = u * 0.5 + 0.5;
+      leafUvs[idx * 2 + 1] = 1 - v;
+    }
+  }
+  for (let r = 0; r < leafRows; r++) {
+    for (let c = 0; c < leafCols; c++) {
+      const a = r * (leafCols + 1) + c;
+      const b = a + 1;
+      const d = (r + 1) * (leafCols + 1) + c;
+      const e = d + 1;
+      leafIndices.push(a, d, b, b, d, e);
+    }
+  }
+  leafGeo.setAttribute('position', new THREE.BufferAttribute(leafPositions, 3));
+  leafGeo.setAttribute('uv', new THREE.BufferAttribute(leafUvs, 2));
+  leafGeo.setIndex(leafIndices);
+  leafGeo.computeVertexNormals();
+
+  const turningLeafMat = new THREE.MeshStandardMaterial({
+    color: 0xfffcf5,
+    map: maps.bookPageMap,
+    bumpMap: maps.paperBumpMap,
+    bumpScale: 0.015,
+    roughness: 0.85,
+    metalness: 0.01,
+    side: THREE.DoubleSide
+  });
+  const turningLeaf = new THREE.Mesh(leafGeo, turningLeafMat);
+  turningLeaf.castShadow = true;
+  turningLeaf.receiveShadow = true;
+  turningLeaf.visible = false;
+  turningLeaf.frustumCulled = false;
+  root.add(turningLeaf);
+
+  let pageTurn = null; // { t, dur, dir, swapped, onMidpoint }
+
+  function triggerPageTurn(dir = 1, onMidpoint = null) {
+    pageTurn = {
+      t: 0,
+      dur: 0.94,
+      dir: dir >= 0 ? 1 : -1,
+      swapped: false,
+      onMidpoint
+    };
+    turningLeaf.visible = true;
+  }
+
+  function updatePageTurn(dt) {
+    if (!pageTurn) return 1.0;
+    pageTurn.t = Math.min(1, pageTurn.t + Math.max(0, dt) / pageTurn.dur);
+    const p = pageTurn.t;
+
+    if (!pageTurn.swapped && p >= 0.46) {
+      pageTurn.swapped = true;
+      if (pageTurn.onMidpoint) pageTurn.onMidpoint();
+    }
+
+    // Smooth cubic S-curve for 180° spine rotation (0 -> PI for forward turn, PI -> 0 for reverse)
+    const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    const startAng = pageTurn.dir > 0 ? 0 : Math.PI;
+    const endAng = pageTurn.dir > 0 ? Math.PI : 0;
+    const spineTheta = startAng + (endAng - startAng) * ease;
+    const flexBell = Math.sin(p * Math.PI);
+    const lagDir = pageTurn.dir > 0 ? -1 : 1;
+
+    const posAttr = leafGeo.attributes.position;
+    const arr = posAttr.array;
+    for (let r = 0; r <= leafRows; r++) {
+      const v = r / leafRows;
+      const z = (v - 0.5) * leafDepth;
+      const zArch = (1 - Math.pow((v - 0.5) * 2, 2)) * flexBell * 0.34;
+
+      for (let c = 0; c <= leafCols; c++) {
+        const u = c / leafCols;
+        const radius = u * leafHalfW;
+        // Outer edge lags gracefully with organic cardstock stiffness, then snaps crisp & flat
+        const theta = THREE.MathUtils.clamp(
+          spineTheta + lagDir * flexBell * Math.pow(u, 1.38) * 0.52,
+          0.01,
+          Math.PI - 0.01
+        );
+        const x = Math.cos(theta) * radius;
+        const y = 0.095 + Math.sin(theta) * radius * 0.88 + zArch * u;
+        const idx = (r * (leafCols + 1) + c) * 3;
+        arr[idx] = x;
+        arr[idx + 1] = y;
+        arr[idx + 2] = z;
+      }
+    }
+    posAttr.needsUpdate = true;
+    leafGeo.computeVertexNormals();
+
+    // Global pop-up fold envelope: old page folds flat (0..0.42), new page pops upright (0.52..1.0)
+    let foldEnvelope = 1.0;
+    if (p < 0.42) {
+      foldEnvelope = Math.max(0, 1 - p / 0.42);
+    } else if (p < 0.54) {
+      foldEnvelope = 0.0;
+    } else {
+      foldEnvelope = Math.min(1, (p - 0.54) / 0.46);
+    }
+
+    if (p >= 1) {
+      turningLeaf.visible = false;
+      pageTurn = null;
+      return 1.0;
+    }
+    return foldEnvelope;
+  }
+
   function update(time, anchorZ) {
     root.position.z = anchorZ;
     sunDiscGroup.rotation.y = Math.sin(time * 0.45) * 0.35;
@@ -291,5 +420,11 @@ export function createGrandAtlasBook(maps, mats) {
     });
   }
 
-  return { root, update };
+  return {
+    root,
+    update,
+    triggerPageTurn,
+    updatePageTurn,
+    isTurningPage: () => !!pageTurn
+  };
 }
