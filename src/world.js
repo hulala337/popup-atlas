@@ -212,6 +212,7 @@ export class PopupWorldManager {
     this.terrainMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
+      flatShading: true,
       map: maps.paperFiberMap,
       bumpMap: maps.paperBumpMap,
       bumpScale: 0.012,
@@ -637,7 +638,7 @@ export class PopupWorldManager {
       });
       addPopup(mtn, mx, mz, {
         rotY: side < 0 ? 0.06 + seeded(chunkIdx, 328 + salt) * 0.24 : -0.06 - seeded(chunkIdx, 328 + salt) * 0.24,
-        occluderRadius: 3.0,
+        occluderRadius: 3.8,
         footprint: 2.2
       });
       obstacles.push({ x: mx, z: mz, r: 1.8 });
@@ -955,7 +956,8 @@ export class PopupWorldManager {
       addPopup(viaduct, riverMidX, zMid, {
         rotY: 0,
         nameEn: 'Three-Arch Canyon Viaduct',
-        nameZh: '赤岩三孔高架桥'
+        nameZh: '赤岩三孔高架桥',
+        occluderRadius: 4.6
       });
       wonders.push({ id: 'viaduct', x: riverMidX, z: zMid, radius: 5.5 });
       const vScale = MINI_SCALE * 1.04;
@@ -2206,12 +2208,14 @@ export class PopupWorldManager {
         const relZ = p.worldZ - anchorZ;
 
         let target = 1.0;
+        const rearFoldStart = p.occluderRadius >= 2.0 ? 11.4 : 14.6;
+        const rearFoldSpan = p.occluderRadius >= 2.0 ? 3.8 : 4.2;
         if (!p.unlocked) {
           target = 0.0;
         } else if (relZ < -18.5) {
           target = Math.max(0, 1 - (-18.5 - relZ) / 4.8);
-        } else if (relZ > 17.5) {
-          target = Math.max(0, 1 - (relZ - 17.5) / 4.8);
+        } else if (relZ > rearFoldStart) {
+          target = Math.max(0, 1 - (relZ - rearFoldStart) / rearFoldSpan);
         }
 
         if (this.waveTime >= 0 && p.unlocked) {
@@ -2222,20 +2226,22 @@ export class PopupWorldManager {
           }
         }
 
-        // Smart Camera-to-Traveler Occlusion Ducking: if a tall mountain or tower stands directly
-        // between the macro camera and the miniature traveler, gently bow it down so traveler stays visible!
+        // Smart Camera-to-Traveler Occlusion Ducking: covers the FULL foreground cone right up to the lens!
         if (p.occluderRadius > 0 && opts.cameraPos) {
           const camPos = opts.cameraPos;
           const dzTotal = camPos.z - playerPos.z;
           const dzPopup = p.worldZ - playerPos.z;
-          if (dzTotal > 2.0 && dzPopup > 0.35 && dzPopup < 9.5) {
-            const u = dzPopup / dzTotal;
+          if (dzTotal > 2.0 && dzPopup > 0.35 && dzPopup < dzTotal + 1.2) {
+            const u = Math.min(1, dzPopup / dzTotal);
             const rayX = playerPos.x + (camPos.x - playerPos.x) * u;
             const latDist = Math.abs(p.worldX - rayX);
-            if (latDist < p.occluderRadius * 1.35) {
-              // Continuous (no popping) bow-down curve
-              const t = Math.min(1, latDist / (p.occluderRadius * 1.35));
-              const clearFactor = 0.22 + 0.78 * t * t * (3 - 2 * t);
+            // Widen ducking slightly when very close to the camera lens to stop edge blur smears
+            const lensBonus = u > 0.65 ? (u - 0.65) * 4.5 : 0;
+            const effRad = p.occluderRadius * 1.45 + lensBonus;
+            if (latDist < effRad) {
+              const t = Math.min(1, latDist / effRad);
+              const minFactor = u > 0.72 ? 0.06 : 0.22;
+              const clearFactor = minFactor + (1 - minFactor) * t * t * (3 - 2 * t);
               target = Math.min(target, clearFactor);
             }
           }

@@ -21,7 +21,8 @@ import {
   ATLAS_SEED_STR,
   getRoadCenterX,
   getRiverCenterX,
-  getRiverHalfWidth
+  getRiverHalfWidth,
+  getTerrainHeight
 } from './world.js';
 
 const I18N = {
@@ -1323,7 +1324,7 @@ wrap.addEventListener('pointerdown', (e) => {
         if (cp) {
           picked = { kind: 'courier', target: cp, walkX: cp.x - 0.55, walkZ: cp.z + 0.85 };
         } else {
-          const alc = director.findNearby(hit, 2.1);
+          const alc = director.findNearby(hit, 1.45);
           if (alc) {
             picked = {
               kind: 'alcove',
@@ -1552,6 +1553,16 @@ function animate(now) {
   if (moveX !== 0 || moveZ !== 0) {
     const raw = new THREE.Vector3(moveX, 0, moveZ).normalize();
     raw.applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraOrbitYaw);
+    // Gentle River-Flow Lane Assist for keyboard boating & glacier skating!
+    // When holding forward/back without lateral keys, smoothly hug river bends so you don't accidentally beach!
+    if ((traversalMode === 'boat' || traversalMode === 'skate') && moveX === 0 && moveZ !== 0) {
+      const aheadZ = pos.z + Math.sign(raw.z) * 2.2;
+      const rCx = getRiverCenterX(aheadZ);
+      const laneErr = rCx - pos.x;
+      const steerX = Math.max(-0.58, Math.min(0.58, laneErr * 0.42));
+      raw.x = raw.x * 0.32 + steerX;
+      raw.normalize();
+    }
     desiredDir.copy(raw);
   } else if (autoWander) {
     const aheadZ = pos.z - 3.8;
@@ -1599,9 +1610,11 @@ function animate(now) {
   }
 
   const targetVel = desiredDir.multiplyScalar(maxSpeed);
+  // Gentle Citadel Finale Cushion: soften glacier skate inertia near Ch.IV Citadel so you don't overshoot into Ch.I wrap!
+  const nearCitadelFinale = activeChapterIdx === 3 && pos.z < -128 && pos.z > -139 && !hasMoveInput;
   const accelRate =
     traversalMode === 'glide' ? 5.6 :
-    traversalMode === 'skate' ? (hasMoveInput ? 4.4 : 1.9) : 15.5;
+    traversalMode === 'skate' ? (hasMoveInput ? 4.8 : (nearCitadelFinale ? 5.2 : 2.75)) : 15.5;
   playerVel.lerp(targetVel, Math.min(1, dt * accelRate));
 
   const prevX = pos.x;
@@ -1780,14 +1793,16 @@ function animate(now) {
     elPromptBanner.classList.remove('visible');
   }
 
-  // Crisp Macro Camera framing the miniature diorama + open hardcover book edges
+  // Crisp Macro Camera framing the miniature diorama + automatic canyon-cliff foreground clearance!
   const camDist = 21.8 * cameraZoom;
-  const camHeight = (15.4 * cameraPitchScale + Math.max(0, pos.y) * 0.55) * cameraZoom;
-  const desiredCamPos = new THREE.Vector3(
-    pos.x * 0.38 + Math.sin(cameraOrbitYaw) * camDist,
-    camHeight,
-    bookAnchorZ + Math.cos(cameraOrbitYaw) * camDist
+  const camXTarget = pos.x * 0.38 + Math.sin(cameraOrbitYaw) * camDist;
+  const camZTarget = bookAnchorZ + Math.cos(cameraOrbitYaw) * camDist;
+  const cliffUnderCam = Math.max(
+    getTerrainHeight(camXTarget, camZTarget),
+    getTerrainHeight(camXTarget, camZTarget - 4.0)
   );
+  const camHeight = (15.4 * cameraPitchScale + Math.max(0, pos.y) * 0.55 + Math.max(0, cliffUnderCam - 0.5) * 1.15) * cameraZoom;
+  const desiredCamPos = new THREE.Vector3(camXTarget, camHeight, camZTarget);
   camera.position.lerp(desiredCamPos, Math.min(1, dt * 5.5));
 
   const lookTarget = new THREE.Vector3(

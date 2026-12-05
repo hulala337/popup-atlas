@@ -62,7 +62,7 @@ function smooth(e0, e1, v) {
 export const LANDFORMS = [
   { id: 'valley', zh: '溪谷丘陵', river: 1.46, floorL: 3.3, floorR: 2.9, frozen: false },
   { id: 'plains', zh: '平原草野', river: 0.84, floorL: 3.1, floorR: 2.7, frozen: false },
-  { id: 'canyon', zh: '赤岩峡谷', river: 1.72, floorL: 4.9, floorR: 3.9, frozen: false },
+  { id: 'canyon', zh: '赤岩峡谷', river: 1.72, floorL: 5.0, floorR: 4.5, frozen: false },
   { id: 'alpine', zh: '雪山冰川', river: 1.06, floorL: 5.2, floorR: 3.8, frozen: true }
 ];
 
@@ -239,15 +239,15 @@ function landformHeight(id, x, z, d, left) {
       const r = smooth(F, F + 2.5, d);
       return r * (0.02 + 0.08 * fbm(x * 0.11, z * 0.11));
     }
-    case 2: { // Canyon: steep stratified cliffs -> mesa plateau -> upper mesa tier
-      const cliff = smooth(F, F + 1.15, d);
-      const plateau = 1.75 + 0.45 * fbm(x * 0.1, z * 0.1);
-      const raw = cliff * plateau + smooth(F + 6.0, F + 7.3, d) * (0.85 + 0.3 * fbm(x * 0.2 + 4.0, z * 0.2));
-      const step = 0.4;
+    case 2: { // Canyon: crisp stepped red-sandstone cliffs -> sunlit olive-ochre mesa plateau -> upper tier
+      const cliff = smooth(F, F + 1.95, d);
+      const plateau = 1.54 + 0.34 * fbm(x * 0.1, z * 0.1);
+      const raw = cliff * plateau + smooth(F + 5.8, F + 7.5, d) * (0.74 + 0.24 * fbm(x * 0.2 + 4.0, z * 0.2));
+      const step = 0.72;
       const q = raw / step;
       const fl = Math.floor(q);
-      const tq = (fl + smooth(0.55, 0.95, q - fl)) * step;
-      return raw + (tq - raw) * 0.85;
+      const tq = (fl + smooth(0.5, 0.92, q - fl)) * step;
+      return raw + (tq - raw) * 0.78;
     }
     default: { // Alpine: snowy massifs with ridged crests
       const r = smooth(F, F + 4.0, d);
@@ -308,8 +308,8 @@ const PAL = {
   valley: { floor: C(0xbcd0a0), low: C(0xafc996), high: C(0x94b67f), light: C(0xcbd6a2), dark: C(0x89ab78), earth: C(0xb9a884) },
   plains: { floor: C(0xc6d698), base: C(0xbfd38e), gold: C(0xd8d39a), deep: C(0xa7c486), earth: C(0xc9b98e) },
   canyon: {
-    floor: C(0xdac7a2), top: C(0xc5b98a), topAlt: C(0xb9b07f),
-    bands: [C(0xd9ac7f), C(0xc48d66), C(0xe0c094), C(0xbb8462), C(0xd6b287)]
+    floor: C(0xdfd0ae), top: C(0xaab382), topAlt: C(0x98a474), rim: C(0xe6cca0),
+    bands: [C(0xd48e66), C(0xbd7350), C(0xdfa87e), C(0xc87f5a)]
   },
   alpine: { floor: C(0xc6d3cc), meadow: C(0xb6c8bc), rock: C(0x9ba8ae), rockDark: C(0x86939b), snow: C(0xdfe6e9) }
 };
@@ -337,12 +337,14 @@ function landformColor(id, x, z, h, slope, out) {
     }
     case 2: {
       const P = PAL.canyon;
-      if (h < 0.03) return out.copy(P.floor).lerp(P.topAlt, smooth(0.65, 0.85, n) * 0.25);
-      const band = P.bands[Math.abs(Math.floor(h / 0.2 + n * 0.6)) % P.bands.length];
-      const flat = 1 - smooth(0.25, 0.7, slope);
-      _ca.copy(P.top).lerp(P.topAlt, smooth(0.45, 0.7, n));
-      out.copy(band).lerp(_ca, flat);
-      out.lerp(P.floor, 1 - smooth(0.02, 0.22, h));
+      if (h < 0.03) return out.copy(P.floor).lerp(P.rim, smooth(0.6, 0.85, n) * 0.22);
+      const band = P.bands[Math.abs(Math.floor(h / 0.45 + n * 0.35)) % P.bands.length];
+      const flat = 1 - smooth(0.22, 0.62, slope);
+      _ca.copy(P.top).lerp(P.topAlt, smooth(0.42, 0.72, n));
+      // Warm sandstone rim accent where plateau meets the cliff drop
+      const rimHint = smooth(0.18, 0.45, slope) * (1 - smooth(0.45, 0.78, slope)) * smooth(0.5, 1.2, h);
+      out.copy(band).lerp(_ca, flat).lerp(P.rim, rimHint * 0.55);
+      out.lerp(P.floor, 1 - smooth(0.02, 0.26, h));
       return out;
     }
     default: {

@@ -96,7 +96,7 @@ export class InstancedPopupBatch {
       const relZ = d[o + 2] - anchorZ;
       let target = 1;
       if (relZ < -18.5) target = Math.max(0, 1 - (-18.5 - relZ) / 4.8);
-      else if (relZ > 17.5) target = Math.max(0, 1 - (relZ - 17.5) / 4.8);
+      else if (relZ > 13.4) target = Math.max(0, 1 - (relZ - 13.4) / 3.8);
       if (waveTime >= 0) {
         const wf = Math.abs(d[o + 2] - waveOriginZ) - waveTime * 18;
         if (Math.abs(wf) < 3.5) target *= Math.max(0.12, 1 - Math.cos((wf / 3.5) * Math.PI * 0.5) * 0.85);
