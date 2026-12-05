@@ -105,14 +105,20 @@ export const WONDERS_CATALOG = [
   { id: 'citadel', chapter: 3, nameEn: 'Cloud-Crown Paper Citadel', nameZh: '云冠立体中心圣殿', sealZh: '圣殿印' }
 ];
 
+const RAW_SEED = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('seed') : null;
+export const ATLAS_SEED_STR = RAW_SEED || '';
+const SEED_PHASE = ATLAS_SEED_STR
+  ? [...ATLAS_SEED_STR].reduce((acc, ch, idx) => acc + ch.charCodeAt(0) * (idx + 17), 0) * 0.137
+  : 0;
+
 function seeded(n) {
-  const x = Math.sin(n * 91.3458 + 17.23) * 47453.5453;
+  const x = Math.sin((n + SEED_PHASE) * 91.3458 + 17.23) * 47453.5453;
   return x - Math.floor(x);
 }
 
 // Graceful miniature meandering river centerline inside BOOK_WIDTH = 38
 export function getRiverCenterX(z) {
-  return Math.sin(z * 0.085) * 3.1 + Math.cos(z * 0.042 + 0.7) * 1.6 + 1.9;
+  return Math.sin(z * 0.085 + SEED_PHASE * 0.4) * 3.1 + Math.cos(z * 0.042 + 0.7 + SEED_PHASE * 0.25) * 1.6 + 1.9;
 }
 
 export function getRiverHalfWidth(z) {

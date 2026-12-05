@@ -7,14 +7,17 @@ import { createGrandAtlasBook, BOOK_WIDTH } from './bookBase.js';
 import { createPapercraftTraveler } from './models.js';
 import { PaperBreezeParticleSystem } from './atmosphere.js';
 import { SeasonSystem, SEASONS } from './seasons.js';
-import { AlcoveDirector } from './alcoveDirector.js';
+import { AlcoveDirector, ALCOVE_GAMES } from './alcoveDirector.js';
 import { WishBoatFleet, CraneFlock } from './alcoveRewards.js';
 import { SeasonalQuestManager } from './seasonalQuest.js';
+import { DioramaWorkshop, PostcardStudio, WORKSHOP_PROPS } from './workshop.js';
+import { TouchControls } from './touchControls.js';
 import {
   PopupWorldManager,
   CHAPTERS,
   WONDERS_CATALOG,
   CHUNK_LEN,
+  ATLAS_SEED_STR,
   getRoadCenterX,
   getRiverCenterX,
   getRiverHalfWidth
@@ -33,6 +36,7 @@ const I18N = {
     ledgerBtn: '奇观印章 [J]',
     lightBtn: '晴光 [L]',
     waveBtn: '翻折波 [G]',
+    workshopBtn: '工坊 [B]',
     photoBtn: '明信片 [R]',
     langBtn: 'EN',
     hint: 'WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 / 秘境雅事 · 右键拖拽/滚轮调微距视角',
@@ -47,9 +51,11 @@ const I18N = {
     ledgerSub: '漫步四章晴风山河、抽拉书签机关或乘风滑翔，寻访奇观即可加盖朱砂藏书章',
     undiscovered: '尚未寻访 · 继续前行翻开新书页',
     stampToastPrefix: '已加盖奇观藏书章 · ',
-    postcardTitle: '微距折纸明信片 · 实时渲染定格',
-    postcardHint: '按 [R] 或点击空白处返回漫游 · 点击右侧按钮保存高清 PNG',
+    postcardTitle: '微距折纸明信片 · 点击画幅任意处加盖朱砂印',
+    postcardHint: '点选上方印章后点击明信片盖印 · 按 [R] 或点击空白处返回漫游',
     downloadSnap: '保存明信片 PNG',
+    clearStampsBtn: '重盖印章',
+    shareSeedBtn: '复制山河种子链接',
     alcovesLabel: '雅趣',
     seasonNatural: '时令 · 随章',
     seasonPrefix: '时令 · ',
@@ -68,6 +74,7 @@ const I18N = {
     ledgerBtn: 'Wonders [J]',
     lightBtn: 'Daylight [L]',
     waveBtn: 'Fold Wave [G]',
+    workshopBtn: 'Workshop [B]',
     photoBtn: 'Postcard [R]',
     langBtn: '中文',
     hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab / Alcove Pastime · Right-Drag / Scroll',
@@ -82,9 +89,11 @@ const I18N = {
     ledgerSub: 'Explore four sunlit chapters, slide crimson pull-tabs, and ride wind updrafts to collect seals',
     undiscovered: 'Uncharted · Journey deeper across the folio',
     stampToastPrefix: 'Wonder Seal Stamped · ',
-    postcardTitle: 'Macro Papercraft Postcard · Live WebGL Capture',
-    postcardHint: 'Press [R] or Click Outside to Resume · Save Snapshot Right',
+    postcardTitle: 'Macro Washi Postcard · Click Anywhere to Stamp Seal',
+    postcardHint: 'Pick a cinnabar seal above and click the postcard · Press [R] to resume',
     downloadSnap: 'Save Postcard PNG',
+    clearStampsBtn: 'Clear Stamps',
+    shareSeedBtn: 'Copy Share URL',
     alcovesLabel: 'Pastimes',
     seasonNatural: 'Season · Natural',
     seasonPrefix: 'Season · ',
@@ -180,9 +189,13 @@ const director = new AlcoveDirector({
   onReward: (type, result, record) => applyAlcoveReward(type, result, record)
 });
 
-// Restore a previously chosen season instantly (materials created later adopt it automatically)
-if (director.state.season) {
-  seasons.setSeason(director.state.season, { instant: true });
+// Restore a previously chosen season or shared ?season= URL param instantly
+{
+  const urlSeason = new URLSearchParams(location.search).get('season');
+  const initialSeason = urlSeason || director.state.season;
+  if (initialSeason) {
+    seasons.setSeason(initialSeason, { instant: true });
+  }
 }
 
 const quest = new SeasonalQuestManager({
@@ -304,17 +317,67 @@ const elStampToast = document.getElementById('stamp-toast');
 const elLedgerModal = document.getElementById('ledger-overlay');
 const elLedgerGrid = document.getElementById('ledger-grid');
 const elPostcardModal = document.getElementById('postcard-overlay');
-const elPostcardImg = document.getElementById('postcard-img');
+const elPostcardCanvas = document.getElementById('postcard-canvas');
+const elPostcardSeals = document.getElementById('postcard-seals');
+const elPostcardNote = document.getElementById('postcard-note');
+const elWorkshopDock = document.getElementById('workshop-dock');
+const elWorkshopProps = document.getElementById('workshop-props');
 
 const btnWander = document.getElementById('btn-wander');
 const btnAudio = document.getElementById('btn-audio');
 const btnMusic = document.getElementById('btn-music');
 const btnLight = document.getElementById('btn-light');
 const btnWave = document.getElementById('btn-wave');
+const btnWorkshop = document.getElementById('btn-workshop');
 const btnLedger = document.getElementById('btn-ledger');
 const btnPhoto = document.getElementById('btn-photo');
 const btnLang = document.getElementById('btn-lang');
 const btnSavePostcard = document.getElementById('btn-save-postcard');
+const btnClearStamps = document.getElementById('btn-clear-stamps');
+const btnShareSeed = document.getElementById('btn-share-seed');
+
+const postcardStudio = new PostcardStudio({
+  canvas: elPostcardCanvas,
+  getLang: () => lang,
+  audio
+});
+
+const workshop = new DioramaWorkshop({
+  scene,
+  mats,
+  audio,
+  getLang: () => lang,
+  sampleSurface: (x, z) => world.sampleSurface(x, z),
+  onToast: (m) => showCustomToast(m),
+  onChange: () => renderWorkshopDock()
+});
+
+function renderWorkshopDock() {
+  if (!elWorkshopDock) return;
+  const zh = lang === 'zh';
+  elWorkshopDock.classList.toggle('open', workshop.active);
+  if (btnWorkshop) btnWorkshop.classList.toggle('active', workshop.active);
+  elWorkshopProps.innerHTML = WORKSHOP_PROPS.map((p) => `
+    <button class="ws-prop-btn ${workshop.selectedType === p.id ? 'active' : ''}" data-prop="${p.id}" type="button">
+      <i>${p.icon}</i><span>${zh ? p.zh : p.en}</span>
+    </button>
+  `).join('');
+  elWorkshopProps.querySelectorAll('.ws-prop-btn').forEach((b) => {
+    b.addEventListener('click', () => workshop.selectProp(b.dataset.prop));
+  });
+  document.getElementById('ws-rotate').textContent = zh
+    ? `旋转 ${workshop.rotationStep * 45}°`
+    : `Rot ${workshop.rotationStep * 45}°`;
+  document.getElementById('ws-undo').textContent = zh
+    ? `撤销 (${workshop.items.length})`
+    : `Undo (${workshop.items.length})`;
+  document.getElementById('ws-clear').textContent = zh ? '清空' : 'Clear';
+  document.getElementById('ws-done').textContent = zh ? '收起 [B]' : 'Done [B]';
+}
+document.getElementById('ws-rotate').addEventListener('click', () => workshop.rotateNext());
+document.getElementById('ws-undo').addEventListener('click', () => workshop.undoLast());
+document.getElementById('ws-clear').addEventListener('click', () => workshop.clearAll());
+document.getElementById('ws-done').addEventListener('click', () => workshop.toggle(false));
 
 function refreshUIText() {
   const t = I18N[lang];
@@ -336,6 +399,7 @@ function refreshUIText() {
   const preset = lighting.getCurrentPreset();
   btnLight.textContent = `${t.lightBtn} · ${lang === 'zh' ? preset.nameZh : preset.nameEn}`;
   btnWave.textContent = t.waveBtn;
+  if (btnWorkshop) btnWorkshop.textContent = t.workshopBtn;
   btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
   btnPhoto.textContent = t.photoBtn;
   btnLang.textContent = t.langBtn;
@@ -345,7 +409,10 @@ function refreshUIText() {
   document.getElementById('postcard-caption').textContent = t.postcardTitle;
   document.getElementById('postcard-hint').textContent = t.postcardHint;
   btnSavePostcard.textContent = t.downloadSnap;
+  if (btnClearStamps) btnClearStamps.textContent = t.clearStampsBtn;
+  if (btnShareSeed) btnShareSeed.textContent = t.shareSeedBtn;
 
+  renderWorkshopDock();
   updateCountersUI();
   renderLedgerGrid();
 }
@@ -465,11 +532,49 @@ function jumpToChapter(chapterIdx, { instant = false } = {}) {
   });
 }
 
+function collectUnlockedSeals() {
+  const seals = ['漫游', '奇境'];
+  const sInfo = seasons.getInfo();
+  if (sInfo) seals.push(sInfo.seal);
+  WONDERS_CATALOG.forEach((w) => {
+    if (world.discoveredWonders.has(w.id)) seals.push(w.sealZh);
+  });
+  Object.entries(ALCOVE_GAMES).forEach(([type, def]) => {
+    if ((director.state.best[type] || 0) > 0) seals.push(def.seal);
+  });
+  return [...new Set(seals)];
+}
+
+function renderPostcardSeals() {
+  if (!elPostcardSeals) return;
+  const seals = collectUnlockedSeals();
+  if (!seals.includes(postcardStudio.selectedSeal)) {
+    postcardStudio.selectedSeal = seals[0];
+  }
+  elPostcardSeals.innerHTML = seals.map((s) => `
+    <button class="seal-chip ${postcardStudio.selectedSeal === s ? 'active' : ''}" data-seal="${s}" type="button">${s}</button>
+  `).join('');
+  elPostcardSeals.querySelectorAll('.seal-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      postcardStudio.selectedSeal = btn.dataset.seal;
+      renderPostcardSeals();
+    });
+  });
+}
+
 function togglePostcard() {
   postcardOpen = !postcardOpen;
   if (postcardOpen) {
+    if (workshop.active) workshop.toggle(false);
     lighting.composer.render();
-    elPostcardImg.src = renderer.domElement.toDataURL('image/png');
+    const ch = CHAPTERS[activeChapterIdx] || CHAPTERS[0];
+    const sInfo = seasons.getInfo();
+    renderPostcardSeals();
+    postcardStudio.captureFromRenderer(renderer.domElement, {
+      chapterTitle: lang === 'zh' ? ch.titleZh : ch.titleEn,
+      seasonLabel: sInfo ? (lang === 'zh' ? sInfo.zh : sInfo.en) : ''
+    });
+    elPostcardNote.value = postcardStudio.inscription;
   }
   elPostcardModal.classList.toggle('open', postcardOpen);
 }
@@ -510,6 +615,11 @@ btnWave.addEventListener('click', () => {
   world.triggerPageFoldWave(traveler.root.position.z);
 });
 
+btnWorkshop.addEventListener('click', () => {
+  audio.ensureContext();
+  workshop.toggle();
+});
+
 btnLedger.addEventListener('click', () => {
   audio.ensureContext();
   toggleLedger();
@@ -528,9 +638,41 @@ btnLang.addEventListener('click', () => {
 btnSavePostcard.addEventListener('click', (e) => {
   e.stopPropagation();
   const a = document.createElement('a');
-  a.href = elPostcardImg.src;
-  a.download = `popup-atlas-${Date.now()}.png`;
+  a.href = postcardStudio.toDataURL();
+  a.download = `popup-atlas-postcard-${Date.now()}.png`;
   a.click();
+});
+
+btnClearStamps.addEventListener('click', (e) => {
+  e.stopPropagation();
+  postcardStudio.clearStamps();
+});
+
+elPostcardNote.addEventListener('input', () => {
+  postcardStudio.setInscription(elPostcardNote.value);
+});
+
+btnShareSeed.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const seedVal = ATLAS_SEED_STR || `atlas-${Math.floor(1000 + Math.random() * 9000)}`;
+  const url = new URL(location.href);
+  url.searchParams.delete('play');
+  url.searchParams.delete('qa');
+  url.searchParams.delete('reset');
+  url.searchParams.set('seed', seedVal);
+  url.searchParams.set('ch', String(activeChapterIdx));
+  if (seasons.current) url.searchParams.set('season', seasons.current);
+  else url.searchParams.delete('season');
+  const shareText = url.toString();
+  try {
+    await navigator.clipboard.writeText(shareText);
+  } catch (_) {
+    /* fallback if clipboard blocked */
+  }
+  history.replaceState(null, '', shareText);
+  showCustomToast(lang === 'zh'
+    ? `已生成并复制当前书页种子链接（seed=${seedVal}）`
+    : `Copied Atlas Share URL (seed=${seedVal})`);
 });
 
 elLedgerModal.addEventListener('click', (e) => {
@@ -631,8 +773,42 @@ function startGliderJump() {
   }
 }
 
+function triggerContextInteract() {
+  if (letterOpen) {
+    closeCourierLetter();
+    return;
+  }
+  const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
+  const nearCourier = !nearTab ? world.findNearestCourier(traveler.root.position.x, traveler.root.position.z, 2.9) : null;
+  if (nearTab) {
+    world.activatePullTab(nearTab);
+  } else if (nearCourier) {
+    openCourierLetter(nearCourier);
+  } else {
+    const rec = director.findNearby(traveler.root.position);
+    if (rec) director.open(rec);
+  }
+}
+
+const touchControls = new TouchControls({
+  wrap,
+  onGlider: () => startGliderJump(),
+  onInteract: () => triggerContextInteract(),
+  onZoomDelta: (dz) => {
+    cameraZoom = Math.max(0.72, Math.min(1.38, cameraZoom + dz));
+    lighting.tiltShiftPass.uniforms.uFocusBand.value = 0.28 + (cameraZoom - 0.72) * 0.14;
+  },
+  onOrbitDelta: (dyaw) => {
+    cameraOrbitYaw = Math.max(-0.85, Math.min(0.85, cameraOrbitYaw - dyaw));
+  }
+});
+
 window.addEventListener('keydown', (e) => {
   audio.ensureContext();
+  if (document.activeElement === elPostcardNote) {
+    if (e.code === 'Escape') elPostcardNote.blur();
+    return;
+  }
   if (director.isOpen) {
     director.handleKeyDown(e);
     return;
@@ -645,20 +821,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (code === 'KeyE') {
-    if (letterOpen) {
-      closeCourierLetter();
-      return;
-    }
-    const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
-    const nearCourier = !nearTab ? world.findNearestCourier(traveler.root.position.x, traveler.root.position.z, 2.9) : null;
-    if (nearTab) {
-      world.activatePullTab(nearTab);
-    } else if (nearCourier) {
-      openCourierLetter(nearCourier);
-    } else {
-      const rec = director.findNearby(traveler.root.position);
-      if (rec) director.open(rec);
-    }
+    triggerContextInteract();
+    return;
+  }
+  if (code === 'KeyB') {
+    workshop.toggle();
     return;
   }
   if (code === 'KeyC') {
@@ -726,6 +893,13 @@ wrap.addEventListener('pointerdown', (e) => {
 
   const hit = new THREE.Vector3();
   if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+    if (workshop.active) {
+      const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
+      hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
+      workshop.placeAt(hit.x, hit.z);
+      return;
+    }
+
     const clickedTab = world.findNearestPullTab(hit.x, hit.z, 1.8);
     if (clickedTab) {
       const distPlayer = Math.hypot(
@@ -769,6 +943,17 @@ wrap.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  if (workshop.active && !isRightDragging) {
+    pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNDC, camera);
+    const hit = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+      const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
+      hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
+      workshop.updatePreview(hit.x, hit.z);
+    }
+  }
   if (!isRightDragging) return;
   const dx = e.clientX - dragPrevX;
   dragPrevX = e.clientX;
@@ -800,7 +985,16 @@ world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4, { i
 refreshUIText();
 
 // QA / sharing helpers: ?play=<alcove_type> opens that pastime directly
-window.__atlas = { director, world, traveler, seasons, quest, symphony, atlasBook, fleet, cranes, jumpToChapter };
+// Restore ?ch= shared chapter on startup if present
+{
+  const urlCh = new URLSearchParams(location.search).get('ch');
+  if (urlCh !== null && !new URLSearchParams(location.search).get('qa')) {
+    const chNum = Math.max(0, Math.min(3, Number(urlCh) || 0));
+    if (chNum > 0) jumpToChapter(chNum, { instant: true });
+  }
+}
+
+window.__atlas = { director, world, traveler, seasons, quest, symphony, atlasBook, workshop, postcardStudio, fleet, cranes, jumpToChapter };
 {
   const playType = new URLSearchParams(location.search).get('play');
   if (playType) {
@@ -865,8 +1059,8 @@ function animate(now) {
 
   const pos = traveler.root.position;
 
-  let moveX = 0;
-  let moveZ = 0;
+  let moveX = touchControls.moveX;
+  let moveZ = touchControls.moveZ;
   if (keys.has('KeyW') || keys.has('ArrowUp')) moveZ -= 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) moveZ += 1;
   if (keys.has('KeyA') || keys.has('ArrowLeft')) moveX -= 1;
@@ -971,6 +1165,7 @@ function animate(now) {
   const bookAnchorZ = pos.z - 3.6;
   world.pageTurnFold = atlasBook.updatePageTurn(dt);
   const telemetry = world.update(dt, time, pos, bookAnchorZ);
+  workshop.update(dt, time, bookAnchorZ, world.pageTurnFold);
   atlasBook.update(time, bookAnchorZ);
 
   const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.2);
