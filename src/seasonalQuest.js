@@ -15,10 +15,11 @@ export const TRAVELER_OUTFITS = [
     nameEn: 'Sunlit Coral Cloak',
     unlockZh: '初始旅装',
     unlockEn: 'Default Attire',
-    coatHex: 0xdf825f,
-    capeHex: 0xfcf7ed,
-    wingHex: 0xffffff,
-    trimHex: 0xeac164,
+    coatHex: 0xc83e32,
+    capeHex: 0x283e52,
+    scarfHex: 0xe24938,
+    wingHex: 0xfae6de,
+    trimHex: 0xc83e32,
     lanternHex: 0xffb85c
   },
   {
@@ -27,10 +28,11 @@ export const TRAVELER_OUTFITS = [
     nameEn: 'Celadon Brook Cloak',
     unlockZh: '茶亭点茶唤起任意时令解锁',
     unlockEn: 'Unlocked by whisking seasonal tea',
-    coatHex: 0x4b8f82,
-    capeHex: 0xf7e3e6,
-    wingHex: 0xfff5f7,
-    trimHex: 0xdba658,
+    coatHex: 0x1e6b5e,
+    capeHex: 0xd98a2b,
+    scarfHex: 0xe6952e,
+    wingHex: 0xe2f4ed,
+    trimHex: 0xd98a2b,
     lanternHex: 0xffe29a
   },
   {
@@ -39,10 +41,11 @@ export const TRAVELER_OUTFITS = [
     nameEn: 'Rosy Brocade Cloak',
     unlockZh: '跨章委托：第三章河埠收信解锁',
     unlockEn: 'Unlocked via Ch.III Wish-Boat Reply',
-    coatHex: 0xc84b44,
-    capeHex: 0xfff2d9,
-    wingHex: 0xffebe3,
-    trimHex: 0xf0c259,
+    coatHex: 0x9e2847,
+    capeHex: 0x24314a,
+    scarfHex: 0xd94452,
+    wingHex: 0xf9e2e8,
+    trimHex: 0xe5ab3c,
     lanternHex: 0xff9e6d
   },
   {
@@ -51,10 +54,11 @@ export const TRAVELER_OUTFITS = [
     nameEn: 'Astral Frost Cloak',
     unlockZh: '冬日踏冰寻访河心冰莲晶亭解锁',
     unlockEn: 'Unlocked at Winter Frost-Lotus Isle',
-    coatHex: 0x48688c,
-    capeHex: 0xeaf4fc,
-    wingHex: 0xf2f8ff,
-    trimHex: 0xeac164,
+    coatHex: 0x224178,
+    capeHex: 0xc84335,
+    scarfHex: 0xe5b342,
+    wingHex: 0xe2eefc,
+    trimHex: 0xe5b342,
     lanternHex: 0x9ed8ff
   }
 ];

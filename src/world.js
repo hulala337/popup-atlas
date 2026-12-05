@@ -155,14 +155,39 @@ export class PopupWorldManager {
     ];
 
     this.pageTopMat = new THREE.MeshStandardMaterial({
-      color: 0xfffdf8,
+      color: 0xede4d0,
       map: maps.bookPageMap,
       bumpMap: maps.paperBumpMap,
-      bumpScale: 0.014,
-      roughness: 0.88,
-      metalness: 0.01,
+      bumpScale: 0.016,
+      roughness: 0.93,
+      metalness: 0.0,
       clippingPlanes: this.clipPlanes,
       clipShadows: true
+    });
+
+    // Pooled organic die-cut watercolor meadow turf pads (soothing green/seasonal ground patches on the folio!)
+    const turfShapeA = new THREE.Shape();
+    for (let i = 0; i < 12; i++) {
+      const a1 = (i / 12) * Math.PI * 2;
+      const a2 = ((i + 1) / 12) * Math.PI * 2;
+      const am = (a1 + a2) * 0.5;
+      const r = 1.0 + (i % 3 === 0 ? 0.18 : -0.08);
+      if (i === 0) turfShapeA.moveTo(Math.cos(a1), Math.sin(a1) * 0.72);
+      turfShapeA.quadraticCurveTo(Math.cos(am) * r * 1.14, Math.sin(am) * r * 0.82, Math.cos(a2), Math.sin(a2) * 0.72);
+    }
+    turfShapeA.closePath();
+    this.sharedTurfGeo = poolGeo(new THREE.ExtrudeGeometry(turfShapeA, {
+      depth: 0.012,
+      bevelEnabled: false,
+      curveSegments: 6
+    }));
+    this.sharedTurfGeo.rotateX(-Math.PI / 2);
+
+    this.clippedTurfMats = [0xb9cfa8, 0xc4d5ae, 0xaec6a2].map((hex) => {
+      const m = mats.makeCard(hex, { roughness: 0.94, bumpScale: 0.014 });
+      m.clippingPlanes = this.clipPlanes;
+      m.clipShadows = true;
+      return m;
     });
 
     this.clippedCutRim = mats.cutEdgeRim.clone();
@@ -287,8 +312,28 @@ export class PopupWorldManager {
     ];
     strataSpecs.forEach((st) => buildSteppedBankPair(st.y, st.h, st.widen, st.mat));
 
-    // Topmost Milk-Ivory Atlas Page Slabs (yTop = 0.06)
+    // Topmost Warm Oatmeal Atlas Page Slabs (yTop = 0.06)
     buildSteppedBankPair(0.06, 0.075, 0.52, this.pageTopMat);
+
+    // Soft Layered Watercolor Meadow Turf Pads on Left & Right Folio Wings (cuts white glare & adds lush depth!)
+    for (let p = 0; p < 4; p++) {
+      const pz = zMax - (p + 0.5) * (CHUNK_LEN / 4);
+      const isLeft = p % 2 === 0;
+      const rCx = getRiverCenterX(pz);
+      const rHw = getRiverHalfWidth(pz);
+      const roadX = getRoadCenterX(pz);
+      const px = isLeft
+        ? Math.max(-halfW + 4.2, roadX - 3.6 - seeded(chunkIdx * 11 + p) * 3.8)
+        : Math.min(halfW - 4.2, rCx + rHw + 3.2 + seeded(chunkIdx * 17 + p) * 3.6);
+      const turf = new THREE.Mesh(this.sharedTurfGeo, this.clippedTurfMats[(Math.abs(chunkIdx) + p) % 3]);
+      const sx = 3.2 + seeded(chunkIdx * 7 + p) * 2.1;
+      const sz = 2.6 + seeded(chunkIdx * 5 + p * 3) * 1.6;
+      turf.scale.set(sx, 1, sz);
+      turf.position.set(px, 0.061, pz);
+      turf.rotation.y = seeded(chunkIdx + p * 2.3) * Math.PI;
+      turf.receiveShadow = true;
+      chunkGroup.add(turf);
+    }
 
     // Winter River Frost-Ice Sheet (smoothly crystallizes when season === 'winter')
     const iceSheet = buildChunkIceSheet(

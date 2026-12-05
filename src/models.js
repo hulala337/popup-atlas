@@ -77,19 +77,56 @@ export function addContactShadow(parent, mats, rx = 1.2, rz = 1.2, y = 0.012, op
 export function createPapercraftTraveler(maps, mats) {
   const outer = new THREE.Group();
   const root = new THREE.Group();
-  root.scale.setScalar(MINI_SCALE);
+  // Slightly larger heroic miniature presence (1.28x) so traveler reads immediately across the folio!
+  root.scale.setScalar(MINI_SCALE * 1.28);
   outer.add(root);
 
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const groundShadow = addContactShadow(root, mats, 0.85, 0.85, 0.02, 0.48);
+  const groundShadow = addContactShadow(root, mats, 0.98, 0.98, 0.02, 0.65);
 
-  // Articulated Boots + Winter Origami Skate Blades
-  const legGeo = new THREE.BoxGeometry(0.17, 0.46, 0.22);
+  // Crisp Halo-Free Cartographic Compass Foot-Ring (printed vermilion & brass ink locator on the page!)
+  const locatorGroup = new THREE.Group();
+  locatorGroup.position.y = 0.028;
+  const outerLocGeo = new THREE.RingGeometry(0.60, 0.71, 28);
+  outerLocGeo.rotateX(-Math.PI / 2);
+  const outerLocMat = new THREE.MeshBasicMaterial({
+    color: 0xc83e32,
+    transparent: true,
+    opacity: 0.86,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const outerLocRing = new THREE.Mesh(outerLocGeo, outerLocMat);
+
+  const innerLocGeo = new THREE.RingGeometry(0.43, 0.48, 24);
+  innerLocGeo.rotateX(-Math.PI / 2);
+  const innerLocMat = new THREE.MeshBasicMaterial({
+    color: 0x2c3e4f,
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const innerLocRing = new THREE.Mesh(innerLocGeo, innerLocMat);
+
+  // Forward heading pointer chevron at +Z
+  const pointerGeo = new THREE.CircleGeometry(0.15, 3);
+  pointerGeo.rotateZ(Math.PI / 2);
+  pointerGeo.rotateX(-Math.PI / 2);
+  const pointerMesh = new THREE.Mesh(pointerGeo, outerLocMat);
+  pointerMesh.position.set(0, 0.002, 0.80);
+
+  locatorGroup.add(outerLocRing, innerLocRing, pointerMesh);
+  root.add(locatorGroup);
+
+  // Articulated Dark Espresso Boots + Winter Origami Skate Blades
+  const bootMat = mats.makeCard(0x382821, { bumpScale: 0.018, noSeason: true });
+  const legGeo = new THREE.BoxGeometry(0.18, 0.46, 0.23);
   const skateBladeGeo = new THREE.BoxGeometry(0.035, 0.055, 0.44);
   const skateBladeMat = mats.makeCard(0xeaf6ff, { noSeason: true });
-  const leftLeg = new THREE.Mesh(legGeo, mats.kraftDark);
+  const leftLeg = new THREE.Mesh(legGeo, bootMat);
   leftLeg.position.set(-0.13, 0.23, 0);
   leftLeg.castShadow = true;
   const leftBlade = new THREE.Mesh(skateBladeGeo, skateBladeMat);
@@ -97,7 +134,7 @@ export function createPapercraftTraveler(maps, mats) {
   leftBlade.visible = false;
   leftLeg.add(leftBlade);
 
-  const rightLeg = new THREE.Mesh(legGeo, mats.kraftDark);
+  const rightLeg = new THREE.Mesh(legGeo, bootMat);
   rightLeg.position.set(0.13, 0.23, 0);
   rightLeg.castShadow = true;
   const rightBlade = new THREE.Mesh(skateBladeGeo, skateBladeMat);
@@ -106,14 +143,15 @@ export function createPapercraftTraveler(maps, mats) {
   rightLeg.add(rightBlade);
   bodyPivot.add(leftLeg, rightLeg);
 
-  // Fresh Coral-Ochre & Birch-Ivory Origami Traveler Coat (dyeable via Wardrobe!)
+  // High-Contrast Jewel-Tone Cinnabar & Deep Indigo Origami Traveler Coat (dyeable via Wardrobe!)
   const coatGroup = new THREE.Group();
   coatGroup.position.y = 0.42;
 
-  const coatMat = mats.makeCard(0xdf825f, { doubleSide: true, bumpScale: 0.018, noSeason: true });
-  const capeFaceMat = mats.makeCard(0xfcf7ed, { bumpScale: 0.014, noSeason: true });
+  const coatMat = mats.makeCard(0xc83e32, { doubleSide: true, bumpScale: 0.018, noSeason: true });
+  const capeFaceMat = mats.makeCard(0x2c4257, { bumpScale: 0.016, noSeason: true });
+  const scarfMat = mats.makeCard(0xe04838, { doubleSide: true, bumpScale: 0.014, noSeason: true });
 
-  const mainCoatGeo = new THREE.ConeGeometry(0.52, 1.06, 6, 1, true);
+  const mainCoatGeo = new THREE.ConeGeometry(0.54, 1.08, 6, 1, true);
   const mainCoat = new THREE.Mesh(mainCoatGeo, coatMat);
   mainCoat.position.y = 0.52;
   mainCoat.castShadow = true;
@@ -121,31 +159,51 @@ export function createPapercraftTraveler(maps, mats) {
   coatGroup.add(mainCoat);
 
   const hem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.53, 0.545, 0.06, 6, 1, true),
-    mats.cutEdgeRim
+    new THREE.CylinderGeometry(0.545, 0.56, 0.07, 6, 1, true),
+    mats.goldFoil
   );
   hem.position.y = 0.02;
   coatGroup.add(hem);
 
-  // Pleated Ivory Shoulder Capelet
+  // Deep Contrasting Shoulder Capelet (reads crisply from 38° top-down camera!)
   const cape = new THREE.Mesh(
-    new THREE.ConeGeometry(0.45, 0.42, 6),
-    [capeFaceMat, mats.cutEdgeRim]
+    new THREE.ConeGeometry(0.47, 0.44, 6),
+    [capeFaceMat, mats.goldFoil]
   );
   cape.position.y = 0.88;
   cape.castShadow = true;
   coatGroup.add(cape);
 
-  // Miniature Folded Rucksack + Rolled Map Scroll
+  // Animated Twin-Tail Fluttering Origami Scarf (catches the eye immediately in motion!)
+  const scarfPivot = new THREE.Group();
+  scarfPivot.position.set(0, 1.02, -0.16);
+  const scarfTailGeo = new THREE.BoxGeometry(0.13, 0.03, 0.68);
+  scarfTailGeo.translate(0, 0, -0.34);
+  const scarfLeft = new THREE.Mesh(scarfTailGeo, scarfMat);
+  scarfLeft.position.set(-0.10, 0, 0);
+  scarfLeft.rotation.set(-0.28, -0.16, 0);
+  scarfLeft.castShadow = true;
+  const scarfRight = new THREE.Mesh(scarfTailGeo, scarfMat);
+  scarfRight.scale.set(0.88, 1, 0.82);
+  scarfRight.position.set(0.11, -0.02, 0);
+  scarfRight.rotation.set(-0.34, 0.18, 0);
+  scarfRight.castShadow = true;
+  scarfPivot.add(scarfLeft, scarfRight);
+  coatGroup.add(scarfPivot);
+
+  // Miniature Folded Rucksack + Rich Leather-Walnut Map Scroll
   const packGroup = new THREE.Group();
-  packGroup.position.set(0, 0.66, -0.32);
-  const packBox = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.44, 0.22), mats.kraftMid);
+  packGroup.position.set(0, 0.64, -0.32);
+  const packBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.40, 0.44, 0.22),
+    mats.makeCard(0x6e4932, { noSeason: true })
+  );
   packBox.castShadow = true;
-  const packFlap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.24), mats.ivoryCard);
+  const packFlap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.24), mats.goldFoil);
   packFlap.position.y = 0.16;
   const mapRoll = new THREE.Mesh(
     new THREE.CylinderGeometry(0.06, 0.06, 0.52, 10),
-    mats.parchmentWarm
+    scarfMat
   );
   mapRoll.rotation.z = Math.PI / 2;
   mapRoll.position.set(0, 0.28, 0);
@@ -154,7 +212,7 @@ export function createPapercraftTraveler(maps, mats) {
 
   bodyPivot.add(coatGroup);
 
-  // Origami Head + Sunlit Straw/Birch Traveler Hat
+  // Origami Head + Deep Indigo-Slate Traveler Hat + Vermilion Band & Gold Feather Plume!
   const headGroup = new THREE.Group();
   headGroup.position.y = 1.54;
   const headMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.23, 1), mats.ivoryCard);
@@ -162,22 +220,30 @@ export function createPapercraftTraveler(maps, mats) {
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  const brim = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.13, 6), mats.kraftLight);
+  const hatBrimMat = mats.makeCard(0x283a4b, { bumpScale: 0.018, noSeason: true });
+  const hatCrownMat = mats.makeCard(0x1f2e3d, { bumpScale: 0.018, noSeason: true });
+  const brim = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.14, 6), hatBrimMat);
   brim.position.set(0, 0.12, -0.02);
   brim.rotation.x = -0.12;
   brim.castShadow = true;
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 5), mats.kraftMid);
-  crown.position.set(0, 0.27, -0.04);
+  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.065, 6), scarfMat);
+  hatBand.position.set(0, 0.17, -0.03);
+  hatBand.rotation.x = -0.14;
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.32, 6), hatCrownMat);
+  crown.position.set(0, 0.28, -0.04);
   crown.rotation.x = -0.16;
   crown.castShadow = true;
-  headGroup.add(brim, crown);
+  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.28, 4), mats.goldFoil);
+  plume.position.set(0.16, 0.36, -0.08);
+  plume.rotation.set(-0.35, 0, -0.42);
+  headGroup.add(brim, hatBand, crown, plume);
   bodyPivot.add(headGroup);
 
   // Right Arm + Slender Lantern Staff + Crisp Vellum Lantern (NO oversized halo!)
   const armGroup = new THREE.Group();
   armGroup.position.set(0.31, 1.24, 0.08);
 
-  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), mats.ivoryCard);
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), capeFaceMat);
   sleeve.position.set(0.04, -0.14, 0.14);
   sleeve.rotation.x = -0.85;
   sleeve.castShadow = true;
@@ -224,7 +290,7 @@ export function createPapercraftTraveler(maps, mats) {
   armGroup.add(lanternPivot);
   bodyPivot.add(armGroup);
 
-  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), mats.ivoryCard);
+  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.40, 0.15), capeFaceMat);
   leftArm.position.set(-0.32, 1.12, 0);
   leftArm.castShadow = true;
   bodyPivot.add(leftArm);
@@ -282,8 +348,8 @@ export function createPapercraftTraveler(maps, mats) {
   hullMesh.position.y = 0.29;
   boatGroup.add(hullMesh);
 
-  const peakMesh = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.54, 4), mats.ivoryCard);
-  peakMesh.position.set(0, 0.45, -0.25);
+  const peakMesh = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.58, 4), coatMat);
+  peakMesh.position.set(0, 0.46, -0.25);
   peakMesh.castShadow = true;
   boatGroup.add(peakMesh);
 
@@ -307,8 +373,12 @@ export function createPapercraftTraveler(maps, mats) {
 
   function setOutfit(spec) {
     if (!spec) return;
-    if (spec.coatHex != null) coatMat.color.setHex(spec.coatHex);
+    if (spec.coatHex != null) {
+      coatMat.color.setHex(spec.coatHex);
+      outerLocMat.color.setHex(spec.coatHex);
+    }
     if (spec.capeHex != null) capeFaceMat.color.setHex(spec.capeHex);
+    if (spec.scarfHex != null) scarfMat.color.setHex(spec.scarfHex);
     if (spec.wingHex != null) wingFaceMat.color.setHex(spec.wingHex);
     if (spec.trimHex != null) wingTrimMat.color.setHex(spec.trimHex);
     if (spec.lanternHex != null) lanternLight.color.setHex(spec.lanternHex);
@@ -323,6 +393,20 @@ export function createPapercraftTraveler(maps, mats) {
     const isSkate = mode === 'skate';
     leftBlade.visible = isSkate;
     rightBlade.visible = isSkate;
+
+    locatorGroup.visible = mode !== 'glide';
+    if (locatorGroup.visible) {
+      const locScale = mode === 'boat' ? 1.16 : 1.0 + Math.sin(time * 3.0) * 0.03;
+      locatorGroup.scale.set(locScale, 1, locScale);
+    }
+
+    // Dynamic twin-tail scarf flutter
+    const flutterAmp = 0.12 + Math.min(1, speed / 5.0) * 0.34;
+    const flutterFreq = 5.5 + speed * 1.6;
+    scarfLeft.rotation.x = -0.22 + Math.sin(time * flutterFreq) * flutterAmp;
+    scarfLeft.rotation.y = -0.16 + Math.cos(time * flutterFreq * 0.8) * 0.14;
+    scarfRight.rotation.x = -0.28 + Math.sin(time * flutterFreq + 1.4) * flutterAmp;
+    scarfRight.rotation.y = 0.18 + Math.sin(time * flutterFreq * 0.7) * 0.14;
 
     const targetGlide = mode === 'glide' ? 1 : 0;
     const targetBoat = mode === 'boat' ? 1 : 0;

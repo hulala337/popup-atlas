@@ -5,83 +5,83 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-// Fresh, bright, natural watercolor-daylight presets (zero murky darkness, minimal bloom!)
+// Eye-soothing, warm matte artbook daylight presets (zero harsh white glare, rich soft shadows!)
 export const LIGHTING_PRESETS = [
   {
     id: 'morning',
     nameEn: 'Crisp Morning Breeze',
     nameZh: '晴风翠谷晨光',
-    bgHex: 0xdbe7ec,
-    fogHex: 0xe3ecef,
-    sunHex: 0xfff5e4,
-    sunIntensity: 2.65,
-    sunOffset: new THREE.Vector3(-20, 29, 22),
-    hemiSky: 0xf0f8ff,
-    hemiGround: 0xd6cbb8,
-    hemiIntensity: 1.25,
-    rimHex: 0xfff2da,
-    rimIntensity: 0.45,
-    lanternPower: 0.55,
-    windowGlow: 0.58,
-    bloomStrength: 0.04,
-    exposure: 1.06
+    bgHex: 0xc8d8d6,
+    fogHex: 0xd3dfdc,
+    sunHex: 0xffefd6,
+    sunIntensity: 1.78,
+    sunOffset: new THREE.Vector3(-20, 28, 22),
+    hemiSky: 0xe4eff2,
+    hemiGround: 0xb9b09c,
+    hemiIntensity: 0.88,
+    rimHex: 0xffeacc,
+    rimIntensity: 0.25,
+    lanternPower: 0.58,
+    windowGlow: 0.56,
+    bloomStrength: 0.02,
+    exposure: 0.94
   },
   {
     id: 'meadow',
     nameEn: 'Sunlit Meadow Noon',
     nameZh: '暖阳花野晴昼',
-    bgHex: 0xe6dfd2,
-    fogHex: 0xede7dc,
-    sunHex: 0xfff8eb,
-    sunIntensity: 2.8,
-    sunOffset: new THREE.Vector3(-16, 33, 24),
-    hemiSky: 0xf5faff,
-    hemiGround: 0xdfd2be,
-    hemiIntensity: 1.32,
-    rimHex: 0xffeed2,
-    rimIntensity: 0.42,
-    lanternPower: 0.45,
-    windowGlow: 0.5,
-    bloomStrength: 0.03,
-    exposure: 1.08
+    bgHex: 0xd5cdbd,
+    fogHex: 0xded7c8,
+    sunHex: 0xfff2dc,
+    sunIntensity: 1.85,
+    sunOffset: new THREE.Vector3(-16, 31, 24),
+    hemiSky: 0xeaf0f2,
+    hemiGround: 0xc2b59e,
+    hemiIntensity: 0.90,
+    rimHex: 0xffe6c4,
+    rimIntensity: 0.24,
+    lanternPower: 0.48,
+    windowGlow: 0.50,
+    bloomStrength: 0.02,
+    exposure: 0.95
   },
   {
     id: 'sunset',
     nameEn: 'Rosy Apricot Afterglow',
     nameZh: '桃霞虹桥晚晴',
-    bgHex: 0xdfd0cb,
-    fogHex: 0xe8d9d2,
-    sunHex: 0xffcfb0,
-    sunIntensity: 2.35,
-    sunOffset: new THREE.Vector3(-25, 21, 20),
-    hemiSky: 0xdce6f7,
-    hemiGround: 0xc8b2a6,
-    hemiIntensity: 1.08,
-    rimHex: 0xffd7ba,
-    rimIntensity: 0.48,
-    lanternPower: 0.95,
-    windowGlow: 0.92,
-    bloomStrength: 0.07,
-    exposure: 1.05
+    bgHex: 0xcfBEB7,
+    fogHex: 0xd9c9c1,
+    sunHex: 0xffc69e,
+    sunIntensity: 1.68,
+    sunOffset: new THREE.Vector3(-25, 20, 20),
+    hemiSky: 0xd2dce8,
+    hemiGround: 0xb29c8e,
+    hemiIntensity: 0.82,
+    rimHex: 0xffcfa8,
+    rimIntensity: 0.28,
+    lanternPower: 0.92,
+    windowGlow: 0.86,
+    bloomStrength: 0.04,
+    exposure: 0.94
   },
   {
     id: 'alpine',
     nameEn: 'Clear Alpine Sky',
     nameZh: '晴雪云冠朗空',
-    bgHex: 0xd2e3ee,
-    fogHex: 0xdceaf3,
-    sunHex: 0xf7fbff,
-    sunIntensity: 2.55,
-    sunOffset: new THREE.Vector3(20, 28, 22),
-    hemiSky: 0xeaf5ff,
-    hemiGround: 0xc8d6de,
-    hemiIntensity: 1.28,
-    rimHex: 0xffe8c8,
-    rimIntensity: 0.4,
+    bgHex: 0xc0d2de,
+    fogHex: 0xcbdbe5,
+    sunHex: 0xf2f7fc,
+    sunIntensity: 1.72,
+    sunOffset: new THREE.Vector3(20, 27, 22),
+    hemiSky: 0xdceaf4,
+    hemiGround: 0xb2c0c8,
+    hemiIntensity: 0.86,
+    rimHex: 0xffe2be,
+    rimIntensity: 0.24,
     lanternPower: 0.72,
-    windowGlow: 0.75,
-    bloomStrength: 0.05,
-    exposure: 1.06
+    windowGlow: 0.72,
+    bloomStrength: 0.025,
+    exposure: 0.93
   }
 ];
 
@@ -135,10 +135,10 @@ const CleanTiltShiftShader = {
 
       vec3 col = sum.rgb / totalW;
 
-      // Very subtle optical corner falloff (keeps corners bright and clean)
+      // Gentle warm artbook corner vignette (frames the folio & reduces edge glare)
       vec2 centered = vUv - 0.5;
-      float vig = 1.0 - dot(centered, centered) * uVignette;
-      col *= clamp(vig, 0.92, 1.0);
+      float vig = 1.0 - dot(centered, centered) * 0.22;
+      col *= clamp(vig, 0.86, 1.0);
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -174,12 +174,12 @@ export function createLightingAndPostFX(renderer, scene, camera) {
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // Strictly restrained bloom (high threshold 0.96, tiny strength 0.04 — zero glow abuse!)
+  // Strictly restrained bloom (ultra-high threshold 0.98, tiny strength 0.02 — zero paper glare!)
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.04,
-    0.24,
-    0.96
+    0.02,
+    0.20,
+    0.98
   );
   composer.addPass(bloomPass);
 

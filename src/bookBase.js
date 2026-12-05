@@ -101,7 +101,7 @@ export function createGrandAtlasBook(maps, mats) {
     const inset = (1 - t) * 0.85;
     const w = BOOK_WIDTH + inset * 1.3;
     const d = BOOK_DEPTH + inset * 0.75;
-    const shade = new THREE.Color().setHSL(0.105, 0.32, 0.86 + (i % 2 === 0 ? 0.03 : -0.015) + t * 0.06);
+    const shade = new THREE.Color().setHSL(0.102, 0.30, 0.79 + (i % 2 === 0 ? 0.025 : -0.015) + t * 0.05);
     const layerMat = new THREE.MeshStandardMaterial({
       color: shade,
       roughness: 0.88

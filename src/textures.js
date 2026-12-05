@@ -41,131 +41,156 @@ export function createPaperTextures() {
   paperBumpMap.wrapS = paperBumpMap.wrapT = THREE.RepeatWrapping;
   paperBumpMap.repeat.set(10, 10);
 
-  // 2. Crisp Sunlit Ivory Atlas Page Texture (delicate botanical-cartographic lines, zero muddy brown stains)
+  // 2. Eye-Soothing Unbleached Mulberry-Oatmeal Washi Page Texture (warm matte cream + soft watercolor sage washes)
   const pageW = 1024, pageH = 1024;
   const pageCanvas = document.createElement('canvas');
   pageCanvas.width = pageW;
   pageCanvas.height = pageH;
   const pctx = pageCanvas.getContext('2d');
 
-  pctx.fillStyle = '#fcf8ef';
-  pctx.fillRect(0, 0, pageW, pageH);
+  const renderPageBase = (overlayImg = null) => {
+    // Warm unbleached oat-parchment ground (#e9dfca — comfortable matte mid-light, zero blinding white!)
+    pctx.fillStyle = '#e9dfca';
+    pctx.fillRect(0, 0, pageW, pageH);
 
-  pctx.globalAlpha = 0.18;
-  for (let gx = 0; gx < pageW; gx += 256) {
-    for (let gy = 0; gy < pageH; gy += 256) {
-      pctx.drawImage(fiberCanvas, gx, gy, 256, 256);
+    // Soft organic watercolor landscape washes (gentle sage-tea & warm sand clouds across the folio)
+    const washes = [
+      { x: 240, y: 280, r: 340, col: 'rgba(154, 184, 152, 0.20)' },
+      { x: 780, y: 320, r: 360, col: 'rgba(158, 188, 162, 0.18)' },
+      { x: 290, y: 760, r: 330, col: 'rgba(198, 178, 140, 0.18)' },
+      { x: 740, y: 740, r: 350, col: 'rgba(148, 179, 156, 0.19)' },
+      { x: 512, y: 512, r: 420, col: 'rgba(214, 198, 166, 0.15)' }
+    ];
+    washes.forEach((w) => {
+      const wg = pctx.createRadialGradient(w.x, w.y, 18, w.x, w.y, w.r);
+      wg.addColorStop(0, w.col);
+      wg.addColorStop(1, 'rgba(233, 223, 202, 0)');
+      pctx.fillStyle = wg;
+      pctx.fillRect(0, 0, pageW, pageH);
+    });
+
+    if (overlayImg) {
+      pctx.save();
+      pctx.globalCompositeOperation = 'multiply';
+      pctx.globalAlpha = 0.62;
+      pctx.drawImage(overlayImg, 0, 0, pageW, pageH);
+      pctx.restore();
     }
-  }
-  pctx.globalAlpha = 1.0;
 
-  // Very gentle, clean book-gutter fold shading (no dark sepia muddiness)
-  const spineGrad = pctx.createLinearGradient(0, 0, pageW, 0);
-  spineGrad.addColorStop(0.0, 'rgba(165, 148, 124, 0.12)');
-  spineGrad.addColorStop(0.04, 'rgba(165, 148, 124, 0.0)');
-  spineGrad.addColorStop(0.47, 'rgba(255, 255, 255, 0.0)');
-  spineGrad.addColorStop(0.50, 'rgba(140, 126, 108, 0.16)');
-  spineGrad.addColorStop(0.53, 'rgba(255, 255, 255, 0.0)');
-  spineGrad.addColorStop(0.96, 'rgba(165, 148, 124, 0.0)');
-  spineGrad.addColorStop(1.0, 'rgba(165, 148, 124, 0.12)');
-  pctx.fillStyle = spineGrad;
-  pctx.fillRect(0, 0, pageW, pageH);
+    pctx.globalAlpha = 0.24;
+    for (let gx = 0; gx < pageW; gx += 256) {
+      for (let gy = 0; gy < pageH; gy += 256) {
+        pctx.drawImage(fiberCanvas, gx, gy, 256, 256);
+      }
+    }
+    pctx.globalAlpha = 1.0;
 
-  // Delicate sage-grey & warm-sand folio ruled border
-  pctx.strokeStyle = 'rgba(122, 142, 132, 0.30)';
-  const drawFolioBorder = (ox, ow) => {
-    pctx.lineWidth = 1.5;
-    pctx.strokeRect(ox + 26, 28, ow - 52, pageH - 56);
-    pctx.lineWidth = 0.8;
-    pctx.strokeRect(ox + 32, 34, ow - 64, pageH - 68);
-    for (let t = 56; t < pageH - 56; t += 44) {
+    // Gentle book-gutter & outer folio margin shading so edges feel tactile and restful
+    const spineGrad = pctx.createLinearGradient(0, 0, pageW, 0);
+    spineGrad.addColorStop(0.0, 'rgba(138, 118, 92, 0.22)');
+    spineGrad.addColorStop(0.06, 'rgba(138, 118, 92, 0.0)');
+    spineGrad.addColorStop(0.46, 'rgba(255, 255, 255, 0.0)');
+    spineGrad.addColorStop(0.50, 'rgba(120, 104, 82, 0.24)');
+    spineGrad.addColorStop(0.54, 'rgba(255, 255, 255, 0.0)');
+    spineGrad.addColorStop(0.94, 'rgba(138, 118, 92, 0.0)');
+    spineGrad.addColorStop(1.0, 'rgba(138, 118, 92, 0.22)');
+    pctx.fillStyle = spineGrad;
+    pctx.fillRect(0, 0, pageW, pageH);
+
+    // Delicate sage-grey & warm-bronze folio ruled border
+    pctx.strokeStyle = 'rgba(96, 118, 106, 0.36)';
+    const drawFolioBorder = (ox, ow) => {
+      pctx.lineWidth = 1.6;
+      pctx.strokeRect(ox + 26, 28, ow - 52, pageH - 56);
+      pctx.lineWidth = 0.9;
+      pctx.strokeRect(ox + 32, 34, ow - 64, pageH - 68);
+      for (let t = 56; t < pageH - 56; t += 44) {
+        pctx.beginPath();
+        pctx.moveTo(ox + 26, t);
+        pctx.lineTo(ox + 32, t);
+        pctx.moveTo(ox + ow - 32, t);
+        pctx.lineTo(ox + ow - 26, t);
+        pctx.stroke();
+      }
+    };
+    drawFolioBorder(0, pageW * 0.5);
+    drawFolioBorder(pageW * 0.5, pageW * 0.5);
+
+    // Fine cartographic graticule & contour rings
+    pctx.strokeStyle = 'rgba(102, 124, 112, 0.14)';
+    pctx.lineWidth = 0.9;
+    for (let gx = 64; gx < pageW; gx += 88) {
       pctx.beginPath();
-      pctx.moveTo(ox + 26, t);
-      pctx.lineTo(ox + 32, t);
-      pctx.moveTo(ox + ow - 32, t);
-      pctx.lineTo(ox + ow - 26, t);
+      pctx.moveTo(gx, 36);
+      pctx.lineTo(gx, pageH - 36);
       pctx.stroke();
+    }
+    for (let gy = 64; gy < pageH; gy += 88) {
+      pctx.beginPath();
+      pctx.moveTo(36, gy);
+      pctx.lineTo(pageW - 36, gy);
+      pctx.stroke();
+    }
+
+    const drawCompass = (cx, cy, r) => {
+      pctx.save();
+      pctx.translate(cx, cy);
+      pctx.strokeStyle = 'rgba(94, 116, 104, 0.34)';
+      pctx.lineWidth = 1.1;
+      pctx.beginPath();
+      pctx.arc(0, 0, r, 0, Math.PI * 2);
+      pctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+      pctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        const len = k % 2 === 0 ? r * 1.25 : r * 0.85;
+        pctx.beginPath();
+        pctx.moveTo(0, 0);
+        pctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+        pctx.stroke();
+      }
+      pctx.restore();
+    };
+    drawCompass(108, 110, 32);
+    drawCompass(pageW - 108, pageH - 110, 30);
+
+    pctx.strokeStyle = 'rgba(108, 128, 112, 0.16)';
+    for (let c = 0; c < 11; c++) {
+      const cx = 120 + hash2(c, 9.1) * (pageW - 240);
+      const cy = 120 + hash2(c, 4.7) * (pageH - 240);
+      for (let ring = 1; ring <= 4; ring++) {
+        pctx.beginPath();
+        pctx.ellipse(cx, cy, ring * 22, ring * 14, hash2(c, 2.2) * Math.PI, 0, Math.PI * 2);
+        pctx.stroke();
+      }
     }
   };
-  drawFolioBorder(0, pageW * 0.5);
-  drawFolioBorder(pageW * 0.5, pageW * 0.5);
-
-  // Fine cartographic graticule & contour rings
-  pctx.strokeStyle = 'rgba(130, 152, 142, 0.11)';
-  pctx.lineWidth = 0.9;
-  for (let gx = 64; gx < pageW; gx += 88) {
-    pctx.beginPath();
-    pctx.moveTo(gx, 36);
-    pctx.lineTo(gx, pageH - 36);
-    pctx.stroke();
-  }
-  for (let gy = 64; gy < pageH; gy += 88) {
-    pctx.beginPath();
-    pctx.moveTo(36, gy);
-    pctx.lineTo(pageW - 36, gy);
-    pctx.stroke();
-  }
-
-  // Crisp compass roses
-  const drawCompass = (cx, cy, r) => {
-    pctx.save();
-    pctx.translate(cx, cy);
-    pctx.strokeStyle = 'rgba(118, 138, 128, 0.28)';
-    pctx.lineWidth = 1.0;
-    pctx.beginPath();
-    pctx.arc(0, 0, r, 0, Math.PI * 2);
-    pctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
-    pctx.stroke();
-    for (let k = 0; k < 8; k++) {
-      const a = (k * Math.PI) / 4;
-      const len = k % 2 === 0 ? r * 1.25 : r * 0.85;
-      pctx.beginPath();
-      pctx.moveTo(0, 0);
-      pctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
-      pctx.stroke();
-    }
-    pctx.restore();
-  };
-  drawCompass(108, 110, 32);
-  drawCompass(pageW - 108, pageH - 110, 30);
-
-  pctx.strokeStyle = 'rgba(138, 154, 140, 0.13)';
-  for (let c = 0; c < 11; c++) {
-    const cx = 120 + hash2(c, 9.1) * (pageW - 240);
-    const cy = 120 + hash2(c, 4.7) * (pageH - 240);
-    for (let ring = 1; ring <= 4; ring++) {
-      pctx.beginPath();
-      pctx.ellipse(cx, cy, ring * 22, ring * 14, hash2(c, 2.2) * Math.PI, 0, Math.PI * 2);
-      pctx.stroke();
-    }
-  }
+  renderPageBase(null);
 
   const bookPageMap = new THREE.CanvasTexture(pageCanvas);
   bookPageMap.colorSpace = THREE.SRGBColorSpace;
   bookPageMap.anisotropy = 8;
 
-  // Upgrade book page texture asynchronously with bespoke hand-illustrated Japanese kozo/washi botanical atlas art!
+  // Blend bespoke kozo/washi botanical art via multiply so warm oatmeal paper tone stays restful!
   const washiSrc = (typeof window !== 'undefined' && window.__WASHI_PAGE_URI__) || './assets/washi_atlas_page.jpg';
   const washiImg = new Image();
   washiImg.crossOrigin = 'anonymous';
   washiImg.onload = () => {
-    pctx.globalAlpha = 0.92;
-    pctx.drawImage(washiImg, 0, 0, pageW, pageH);
-    pctx.globalAlpha = 1.0;
+    renderPageBase(washiImg);
     bookPageMap.needsUpdate = true;
   };
   washiImg.src = washiSrc;
 
-  // 3. Delicate Miniature Cobblestone Path Texture (clean warm travertine-biscuit stones so they read crisply on ivory paper!)
+  // 3. Warm Sandstone-Travertine Cobblestone Path Texture (distinct warm biscuit-tan against oatmeal page!)
   const cobCanvas = document.createElement('canvas');
   cobCanvas.width = 256;
   cobCanvas.height = 256;
   const cctx = cobCanvas.getContext('2d');
-  cctx.fillStyle = '#e8dfd0';
+  cctx.fillStyle = '#d4c3aa';
   cctx.fillRect(0, 0, 256, 256);
 
   // Subtle left & right curbstones
-  cctx.fillStyle = '#d6c9b4';
+  cctx.fillStyle = '#baa588';
   cctx.fillRect(0, 0, 10, 256);
   cctx.fillRect(246, 0, 10, 256);
 
@@ -183,9 +208,9 @@ export function createPaperTextures() {
       const ry = y + pad;
       const rw = w - pad * 2;
       const rh = h - pad;
-      const tone = Math.floor(196 + hash2(x * 1.7, r * 3.1) * 24);
-      cctx.fillStyle = `rgb(${tone + 6}, ${tone - 1}, ${tone - 12})`;
-      cctx.strokeStyle = 'rgba(116, 98, 76, 0.58)';
+      const tone = Math.floor(172 + hash2(x * 1.7, r * 3.1) * 24);
+      cctx.fillStyle = `rgb(${tone + 10}, ${tone}, ${tone - 16})`;
+      cctx.strokeStyle = 'rgba(98, 80, 58, 0.62)';
       cctx.lineWidth = 1.3;
       cctx.beginPath();
       cctx.roundRect(rx, ry, rw, rh, 4);
@@ -352,12 +377,12 @@ export function createPaperMaterialLibrary(maps) {
       makeCard(0x3fa3a6, { bumpScale: 0.014, noSeason: true })  // 5. Refreshing crystal teal riverbed
     ],
     cobblePath: new THREE.MeshStandardMaterial({
-      color: 0xfbf6ec,
+      color: 0xe6d8c3,
       map: maps.cobbleMap,
       bumpMap: maps.cobbleMap,
       bumpScale: 0.022,
-      roughness: 0.87,
-      metalness: 0.01
+      roughness: 0.90,
+      metalness: 0.0
     }),
     contactShadow: new THREE.MeshBasicMaterial({
       map: maps.softShadowMap,
