@@ -217,7 +217,7 @@ export function createPapercraftTraveler(maps, mats) {
 
   bodyPivot.add(coatGroup);
 
-  // Origami Head + Deep Indigo-Slate Traveler Hat + Vermilion Band & Gold Feather Plume!
+  // Origami Head + Classical Chinese Bamboo Conical Hat (江湖斗笠) + Jade Finial & Crimson Silk Tassel!
   const headGroup = new THREE.Group();
   headGroup.position.y = 1.54;
   const headMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.23, 1), mats.ivoryCard);
@@ -225,26 +225,27 @@ export function createPapercraftTraveler(maps, mats) {
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  const hatBrimMat = mats.makeCard(0x283a4b, { bumpScale: 0.018, noSeason: true });
-  const hatCrownMat = mats.makeCard(0x1f2e3d, { bumpScale: 0.018, noSeason: true });
-  const brim = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.14, 6), hatBrimMat);
-  brim.position.set(0, 0.12, -0.02);
-  brim.rotation.x = -0.12;
-  brim.castShadow = true;
-  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.065, 6), scarfMat);
-  hatBand.position.set(0, 0.17, -0.03);
-  hatBand.rotation.x = -0.14;
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.32, 6), hatCrownMat);
-  crown.position.set(0, 0.28, -0.04);
-  crown.rotation.x = -0.16;
-  crown.castShadow = true;
-  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.28, 4), mats.goldFoil);
-  plume.position.set(0.16, 0.36, -0.08);
-  plume.rotation.set(-0.35, 0, -0.42);
-  headGroup.add(brim, hatBand, crown, plume);
+  const bambooHatMat = mats.makeCard(0xc9a56b, { bumpScale: 0.022, noSeason: true });
+  const bambooRimMat = mats.makeCard(0x523b26, { bumpScale: 0.018, noSeason: true });
+  const jadeKnotMat = mats.makeCard(0x3a7a6c, { bumpScale: 0.012, noSeason: true });
+  const douli = new THREE.Mesh(new THREE.ConeGeometry(0.68, 0.25, 8), bambooHatMat);
+  douli.position.set(0, 0.20, -0.02);
+  douli.rotation.x = -0.08;
+  douli.castShadow = true;
+  const douliRim = new THREE.Mesh(new THREE.TorusGeometry(0.67, 0.025, 6, 16), bambooRimMat);
+  douliRim.rotation.x = Math.PI / 2 - 0.08;
+  douliRim.position.set(0, 0.08, -0.01);
+  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.06, 8), scarfMat);
+  hatBand.position.set(0, 0.22, -0.02);
+  const jadeTop = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), jadeKnotMat);
+  jadeTop.position.set(0, 0.34, -0.03);
+  const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.28, 5), scarfMat);
+  tassel.position.set(0.22, 0.14, -0.22);
+  tassel.rotation.set(0.45, 0, -0.32);
+  headGroup.add(douli, douliRim, hatBand, jadeTop, tassel);
   bodyPivot.add(headGroup);
 
-  // Right Arm + Slender Lantern Staff + Crisp Vellum Lantern (NO oversized halo!)
+  // Right Arm + Slender Bamboo Staff + Classical Hexagonal Palace Lantern (六角红纱宫灯)
   const armGroup = new THREE.Group();
   armGroup.position.set(0.31, 1.24, 0.08);
 
@@ -270,28 +271,31 @@ export function createPapercraftTraveler(maps, mats) {
   const lanternPivot = new THREE.Group();
   lanternPivot.position.set(0.07, -0.04, 0.90);
 
-  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.09, 6), mats.kraftDark);
-  lanternCap.position.y = -0.08;
-  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.085, 0.045, 6), mats.kraftDark);
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.09, 6), mats.crimsonTab);
+  lanternCap.position.y = -0.07;
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.045, 6), mats.crimsonTab);
   lanternBase.position.y = -0.32;
+  const lanternTassel = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.14, 5), mats.crimsonTab);
+  lanternTassel.position.y = -0.40;
+  lanternTassel.rotation.x = Math.PI;
   const lanternCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.095, 0.085, 0.20, 6),
+    new THREE.CylinderGeometry(0.10, 0.088, 0.21, 6),
     mats.glowingVellum
   );
   lanternCore.position.y = -0.20;
 
   for (let r = 0; r < 6; r++) {
     const a = (r * Math.PI) / 3;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.22, 0.015), mats.kraftDark);
-    rib.position.set(Math.cos(a) * 0.096, -0.20, Math.sin(a) * 0.096);
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.22, 0.016), mats.crimsonTab);
+    rib.position.set(Math.cos(a) * 0.098, -0.20, Math.sin(a) * 0.098);
     lanternPivot.add(rib);
   }
 
-  // Subtle short-range warm lantern light (no giant sprite blob!)
-  const lanternLight = new THREE.PointLight(0xffb85c, 0.65, 5.2, 1.6);
+  // Subtle short-range warm palace lantern light
+  const lanternLight = new THREE.PointLight(0xffb85c, 0.70, 5.5, 1.6);
   lanternLight.position.set(0, -0.20, 0.04);
 
-  lanternPivot.add(lanternCap, lanternBase, lanternCore, lanternLight);
+  lanternPivot.add(lanternCap, lanternBase, lanternTassel, lanternCore, lanternLight);
   armGroup.add(lanternPivot);
   bodyPivot.add(armGroup);
 
@@ -300,22 +304,23 @@ export function createPapercraftTraveler(maps, mats) {
   leftArm.castShadow = true;
   bodyPivot.add(leftArm);
 
-  // Origami Glider Wings (tintable per outfit)
+  // Classical Chinese Swallow-Kite Glider Wings (燕尾竹骨纸鸢滑翔翼)
   const gliderGroup = new THREE.Group();
   gliderGroup.position.set(0, 1.36, -0.20);
   gliderGroup.scale.setScalar(0.001);
   gliderGroup.visible = false;
 
-  const wingFaceMat = mats.makeCard(0xffffff, { bumpScale: 0.012, noSeason: true });
-  const wingTrimMat = mats.goldFoil.clone();
+  const wingFaceMat = mats.makeCard(0xfdf5e2, { bumpScale: 0.012, noSeason: true });
+  const wingTrimMat = mats.crimsonTab.clone();
 
   const buildPleatedWing = (side) => {
     const wg = new THREE.Group();
     const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0);
-    wingShape.lineTo(side * 2.25, 0.40);
-    wingShape.lineTo(side * 1.85, -0.32);
-    wingShape.lineTo(side * 0.92, -0.48);
+    wingShape.moveTo(0, 0.10);
+    wingShape.quadraticCurveTo(side * 1.15, 0.52, side * 2.32, 0.34);
+    wingShape.lineTo(side * 1.92, -0.24);
+    wingShape.quadraticCurveTo(side * 1.15, -0.52, side * 0.68, -0.78);
+    wingShape.lineTo(side * 0.26, -0.34);
     wingShape.lineTo(0, -0.26);
     wingShape.closePath();
 
@@ -323,9 +328,9 @@ export function createPapercraftTraveler(maps, mats) {
     wMesh.rotation.x = -Math.PI * 0.36;
     wg.add(wMesh);
 
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.03, 0.04), wingTrimMat);
-    spar.position.set(side * 1.05, 0.11, -0.07);
-    spar.rotation.z = side * 0.18;
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.032, 0.038), mats.goldFoil);
+    spar.position.set(side * 1.05, 0.12, -0.06);
+    spar.rotation.z = side * 0.15;
     wg.add(spar);
     return wg;
   };
@@ -334,29 +339,39 @@ export function createPapercraftTraveler(maps, mats) {
   gliderGroup.add(leftWing, rightWing);
   bodyPivot.add(gliderGroup);
 
-  // Origami Paper Boat
+  // Jiangnan Canopied Origami Boat (江南乌篷画舫轻舟)
   const boatGroup = new THREE.Group();
   boatGroup.scale.setScalar(0.001);
   boatGroup.visible = false;
 
   const hullShape = new THREE.Shape();
-  hullShape.moveTo(0, 1.50);
-  hullShape.lineTo(0.65, 0.36);
-  hullShape.lineTo(0.60, -0.60);
-  hullShape.lineTo(0, -1.44);
-  hullShape.lineTo(-0.60, -0.60);
-  hullShape.lineTo(-0.65, 0.36);
+  hullShape.moveTo(0, 1.58);
+  hullShape.lineTo(0.62, 0.42);
+  hullShape.lineTo(0.58, -0.62);
+  hullShape.lineTo(0, -1.48);
+  hullShape.lineTo(-0.58, -0.62);
+  hullShape.lineTo(-0.62, 0.42);
   hullShape.closePath();
 
-  const hullMesh = makeDieCutMesh(hullShape, 0.25, mats.snowCap, mats.cutEdgeRim, 0.015);
+  const hullMesh = makeDieCutMesh(hullShape, 0.24, mats.parchmentWarm, mats.kraftDark, 0.015);
   hullMesh.rotation.x = Math.PI / 2;
-  hullMesh.position.y = 0.29;
+  hullMesh.position.y = 0.28;
   boatGroup.add(hullMesh);
 
-  const peakMesh = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.58, 4), coatMat);
-  peakMesh.position.set(0, 0.46, -0.25);
-  peakMesh.castShadow = true;
-  boatGroup.add(peakMesh);
+  // Curved Jiangnan Wupeng Canopy (乌篷拱棚) behind the standing traveler
+  const canopyArch = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.50, 0.82, 10, 1, true, 0, Math.PI),
+    mats.roofSlate
+  );
+  canopyArch.rotation.z = Math.PI / 2;
+  canopyArch.rotation.y = Math.PI / 2;
+  canopyArch.position.set(0, 0.44, -0.58);
+  canopyArch.castShadow = true;
+  const canopyTrim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.05, 0.84), mats.crimsonTab);
+  canopyTrim.position.set(0, 0.30, -0.58);
+  const bowLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.16, 6), mats.glowingVellum);
+  bowLantern.position.set(0, 0.46, 1.24);
+  boatGroup.add(canopyArch, canopyTrim, bowLantern);
 
   const wakeGeo = new THREE.RingGeometry(0.72, 0.86, 24);
   wakeGeo.rotateX(-Math.PI / 2);
@@ -715,7 +730,7 @@ export function createWatermillCottage(maps, mats, opts = {}) {
   innerCore.position.y = 0.18 + (wallH - 0.18) * 0.5;
   group.add(innerCore);
 
-  const wallFaceMat = opts.wallMat ?? mats.kraftLight;
+  const wallFaceMat = opts.wallMat ?? mats.snowCap;
 
   const buildGableWall = (hasDoor) => {
     const sh = new THREE.Shape();
@@ -773,10 +788,36 @@ export function createWatermillCottage(maps, mats, opts = {}) {
     group.add(vBar, hBar, sill);
   });
 
-  // Wooden door frame so doorway looks architectural rather than a glowing rectangle
-  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.20, 0.05), mats.kraftMid);
-  doorPanel.position.set(0, 0.78, d * 0.5 - 0.03);
-  group.add(doorPanel);
+  // Crimson Jiangnan lattice doorway + hanging eaves lanterns
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.24, 0.06), mats.crimsonTab);
+  doorPanel.position.set(0, 0.80, d * 0.5 - 0.02);
+  const doorPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.07), mats.roofSlate);
+  doorPlaque.position.set(0, 1.62, d * 0.5 + 0.04);
+  const plaqueRim = new THREE.Mesh(new THREE.BoxGeometry(0.99, 0.28, 0.04), mats.goldFoil);
+  plaqueRim.position.set(0, 1.62, d * 0.5 + 0.02);
+  group.add(doorPanel, plaqueRim, doorPlaque);
+  [-0.55, 0.55].forEach((lx) => {
+    const lBulb = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.20, 6), mats.crimsonTab);
+    lBulb.position.set(lx, 1.72, d * 0.5 + 0.22);
+    group.add(lBulb);
+  });
+
+  // Jiangnan Stepped Horse-Head Fire-Gables (粉墙黛瓦马头墙) flanking both sides!
+  [-1, 1].forEach((side) => {
+    const mh = new THREE.Group();
+    mh.position.set(side * (w * 0.5 + 0.04), 0.18, 0);
+    const tier1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallH + 0.48, d + 0.26), mats.snowCap);
+    tier1.position.y = (wallH + 0.48) * 0.5;
+    tier1.castShadow = true;
+    const cap1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, d + 0.34), mats.roofSlate);
+    cap1.position.y = wallH + 0.52;
+    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, d * 0.62), mats.snowCap);
+    tier2.position.y = wallH + 0.82;
+    const cap2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, d * 0.68), mats.roofSlate);
+    cap2.position.y = wallH + 1.20;
+    mh.add(tier1, cap1, tier2, cap2);
+    group.add(mh);
+  });
 
   const buildSideWall = () => {
     const sh = new THREE.Shape();
@@ -804,9 +845,9 @@ export function createWatermillCottage(maps, mats, opts = {}) {
   rightWall.position.set(w * 0.5 - 0.06, 0.18, 0);
   group.add(leftWall, rightWall);
 
-  const slopeW = Math.hypot(w * 0.5 + 0.34, peakH - wallH + 0.2);
+  const slopeW = Math.hypot(w * 0.5 + 0.42, peakH - wallH + 0.2);
   const slopeAng = Math.atan2(peakH - wallH, w * 0.5);
-  const roofMat = opts.roofMat ?? mats.roofTerracotta;
+  const roofMat = opts.roofMat ?? mats.roofSlate;
 
   [-1, 1].forEach((side) => {
     const roofPivot = new THREE.Group();
@@ -814,7 +855,7 @@ export function createWatermillCottage(maps, mats, opts = {}) {
     roofPivot.rotation.z = -side * slopeAng;
 
     const panel = new THREE.Mesh(
-      new THREE.BoxGeometry(slopeW, 0.075, d + 0.56),
+      new THREE.BoxGeometry(slopeW, 0.08, d + 0.68),
       [roofMat, roofMat, roofMat, mats.cutEdgeRim, mats.cutEdgeRim, mats.cutEdgeRim]
     );
     panel.position.set(side * (slopeW * 0.5 - 0.04), 0, 0);
@@ -822,22 +863,31 @@ export function createWatermillCottage(maps, mats, opts = {}) {
     panel.receiveShadow = true;
     roofPivot.add(panel);
 
+    // Traditional cylindrical tile ribs (青黛瓦楞) + upturned flying eave tip
     for (let s = -5; s <= 5; s++) {
       const slat = new THREE.Mesh(
-        new THREE.BoxGeometry(slopeW - 0.2, 0.04, 0.065),
-        mats.snowCap
+        new THREE.BoxGeometry(slopeW - 0.16, 0.045, 0.065),
+        mats.cutEdgeRim
       );
-      slat.position.set(side * (slopeW * 0.5 - 0.04), 0.055, s * 0.26);
+      slat.position.set(side * (slopeW * 0.5 - 0.04), 0.055, s * 0.27);
       slat.castShadow = true;
       roofPivot.add(slat);
     }
+    const eaveFlip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, d + 0.82), roofMat);
+    eaveFlip.position.set(side * (slopeW - 0.04), 0.08, 0);
+    eaveFlip.rotation.z = side * 0.34;
+    roofPivot.add(eaveFlip);
     group.add(roofPivot);
   });
 
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, d + 0.64), mats.kraftDark);
-  ridge.position.set(0, 0.18 + peakH + 0.06, 0);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, d + 0.76), mats.roofSlate);
+  ridge.position.set(0, 0.18 + peakH + 0.07, 0);
   ridge.castShadow = true;
-  group.add(ridge);
+  const ridgeFinialL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 4), mats.goldFoil);
+  ridgeFinialL.position.set(0, 0.18 + peakH + 0.24, d * 0.5 + 0.34);
+  const ridgeFinialR = ridgeFinialL.clone();
+  ridgeFinialR.position.z = -d * 0.5 - 0.34;
+  group.add(ridge, ridgeFinialL, ridgeFinialR);
 
   const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.25, 0.38), mats.ivoryCard);
   chimney.position.set(-0.82, peakH + 0.12, -0.52);
@@ -1059,7 +1109,7 @@ export function createArchedBridge(maps, mats, worldSpan = 3.8, worldWidth = 1.3
 }
 
 // ============================================================================
-// 5. MINIATURE HIGHLAND LATTICE WINDMILL SPIRE (~4.9 Units Tall — Fits Frame!)
+// 5. SONG-DYNASTY OCTAGONAL WIND-SAIL PAVILION TOWER (宋韵八角风帆亭塔)
 // ============================================================================
 export function createHighlandWindmill(maps, mats) {
   const outer = new THREE.Group();
@@ -1067,76 +1117,90 @@ export function createHighlandWindmill(maps, mats) {
   group.scale.setScalar(MINI_SCALE);
   outer.add(group);
 
-  addContactShadow(group, mats, 2.8, 2.8, 0.02, 0.5);
+  addContactShadow(group, mats, 2.9, 2.9, 0.02, 0.5);
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.38, 1.3, 8), mats.ivoryCard);
-  base.position.y = 0.65;
+  // White-jade carved Sumeru octagonal base (汉白玉须弥台基)
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.50, 1.15, 8), mats.snowCap);
+  base.position.y = 0.575;
   base.castShadow = true;
   base.receiveShadow = true;
   group.add(base);
 
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.95, 5.4, 8), mats.kraftLight);
-  tower.position.y = 1.3 + 2.7;
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.88, 5.2, 8), mats.parchmentWarm);
+  tower.position.y = 1.15 + 2.6;
   tower.castShadow = true;
   tower.receiveShadow = true;
   group.add(tower);
 
+  // 8 Vermilion lacquer timber columns (八面朱红亭柱)
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.07, 5.45, 0.07), mats.cutEdgeRim);
-    rib.position.set(Math.cos(a) * 1.60, 4.0, Math.sin(a) * 1.60);
-    rib.rotation.z = Math.cos(a) * 0.125;
-    rib.rotation.x = -Math.sin(a) * 0.125;
-    group.add(rib);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 5.3, 6), mats.crimsonTab);
+    col.position.set(Math.cos(a) * 1.66, 3.8, Math.sin(a) * 1.66);
+    col.rotation.z = Math.cos(a) * 0.09;
+    col.rotation.x = -Math.sin(a) * 0.09;
+    col.castShadow = true;
+    group.add(col);
   }
 
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.25, 0.12, 8), mats.snowCap);
-  deck.position.y = 2.75;
-  deck.castShadow = true;
-  group.add(deck);
+  // Lower Upturned Chinese Skirt Eave (底层飞檐腰檐)
+  const skirtEave = new THREE.Mesh(new THREE.ConeGeometry(2.62, 0.72, 8), [mats.roofTerracotta, mats.cutEdgeRim]);
+  skirtEave.position.y = 3.25;
+  skirtEave.castShadow = true;
+  const skirtRim = new THREE.Mesh(new THREE.CylinderGeometry(2.60, 2.66, 0.07, 8, 1, true), mats.goldFoil);
+  skirtRim.position.y = 2.90;
+  group.add(skirtEave, skirtRim);
 
   for (let w = 0; w < 4; w++) {
     const wa = (w * Math.PI) / 2;
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.10), mats.glowingVellum);
-    win.position.set(Math.sin(wa) * 1.66, 3.75, Math.cos(wa) * 1.66);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, 0.10), mats.glowingVellum);
+    win.position.set(Math.sin(wa) * 1.64, 4.35, Math.cos(wa) * 1.64);
     win.rotation.y = wa;
     group.add(win);
   }
 
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.46, 1.68, 8), mats.roofTerracotta);
-  cap.position.y = 7.52;
+  // Upper Double-Tiered Upturned Pagoda Cap + Gilded Finial (重檐攒尖鎏金宝顶)
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(2.15, 1.55, 8), [mats.roofTerracotta, mats.cutEdgeRim]);
+  cap.position.y = 7.12;
   cap.castShadow = true;
-  group.add(cap);
+  const capRim = new THREE.Mesh(new THREE.CylinderGeometry(2.12, 2.18, 0.07, 8, 1, true), mats.goldFoil);
+  capRim.position.y = 6.38;
+  const finial = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.15, 6), mats.goldFoil);
+  finial.position.y = 8.42;
+  group.add(cap, capRim, finial);
 
   const sailsPivot = new THREE.Group();
-  sailsPivot.position.set(0, 6.35, 1.46);
+  sailsPivot.position.set(0, 5.45, 1.58);
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.6, 8), mats.kraftDark);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.62, 8), mats.crimsonTab);
   hub.rotation.x = Math.PI / 2;
-  sailsPivot.add(hub);
+  const hubGold = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.68, 8), mats.goldFoil);
+  hubGold.rotation.x = Math.PI / 2;
+  sailsPivot.add(hub, hubGold);
 
+  // Traditional Chinese Bamboo-Battened Sails (竹骨云纹大风帆)
   for (let s = 0; s < 4; s++) {
     const wing = new THREE.Group();
     wing.rotation.z = (s * Math.PI) / 2;
 
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.10, 4.2, 0.10), mats.kraftDark);
-    mast.position.y = 2.1;
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.11, 4.15, 0.10), mats.crimsonTab);
+    mast.position.y = 2.08;
     mast.castShadow = true;
     wing.add(mast);
 
     const sailShape = new THREE.Shape();
-    sailShape.moveTo(0.07, 0.60);
-    sailShape.lineTo(0.92, 0.74);
-    sailShape.lineTo(0.80, 4.05);
-    sailShape.lineTo(0.07, 4.12);
+    sailShape.moveTo(0.08, 0.55);
+    sailShape.lineTo(1.02, 0.78);
+    sailShape.lineTo(0.86, 4.02);
+    sailShape.lineTo(0.08, 4.10);
     sailShape.closePath();
-    const sailMesh = makeDieCutMesh(sailShape, 0.03, mats.snowCap, mats.goldFoil, 0.008);
+    const sailMesh = makeDieCutMesh(sailShape, 0.03, mats.ivoryCard, mats.goldFoil, 0.008);
     sailMesh.position.z = 0.035;
     wing.add(sailMesh);
 
     for (let r = 0; r < 6; r++) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.04, 0.045), mats.kraftMid);
-      bar.position.set(0.46, 0.90 + r * 0.58, 0.07);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.045, 0.05), mats.kraftDark);
+      bar.position.set(0.50, 0.88 + r * 0.58, 0.07);
       wing.add(bar);
     }
     sailsPivot.add(wing);
@@ -1212,18 +1276,42 @@ export function createGrandViaduct(maps, mats) {
   group.add(roadDeck);
 
   [-depth * 0.5 - 0.08, depth * 0.5 + 0.08].forEach((pz) => {
-    const parapet = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.5, 0.46, 0.10), mats.kraftLight);
-    parapet.position.set(0, deckH + 0.44, pz);
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.5, 0.52, 0.12), mats.crimsonTab);
+    parapet.position.set(0, deckH + 0.46, pz);
     parapet.castShadow = true;
-    group.add(parapet);
+    const railGold = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.56, 0.09, 0.16), mats.goldFoil);
+    railGold.position.set(0, deckH + 0.74, pz);
+    group.add(parapet, railGold);
   });
 
-  [-7.5, -2.5, 2.5, 7.5].forEach((lx) => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.95, 0.10), mats.kraftDark);
-    post.position.set(lx, deckH + 0.72, depth * 0.5 + 0.08);
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.24, 6), mats.glowingVellum);
-    lamp.position.set(lx, deckH + 1.28, depth * 0.5 + 0.08);
-    group.add(post, lamp);
+  // Central Chinese Archway Pavilion atop the Three-Arch Rainbow Bridge (桥心飞檐牌楼)
+  [-1.85, 1.85].forEach((cx) => {
+    [-depth * 0.45, depth * 0.45].forEach((cz) => {
+      const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.25, 6), mats.crimsonTab);
+      pCol.position.set(cx, deckH + 1.32, cz);
+      pCol.castShadow = true;
+      group.add(pCol);
+    });
+  });
+  const pavBeam = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.32, depth + 0.3), mats.crimsonTab);
+  pavBeam.position.set(0, deckH + 2.35, 0);
+  const pavRoof = new THREE.Mesh(new THREE.ConeGeometry(3.15, 1.15, 4), [mats.roofSlate, mats.cutEdgeRim]);
+  pavRoof.rotation.y = Math.PI / 4;
+  pavRoof.scale.set(1.22, 1.0, 0.85);
+  pavRoof.position.set(0, deckH + 3.02, 0);
+  pavRoof.castShadow = true;
+  const pavFinial = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.65, 6), mats.goldFoil);
+  pavFinial.position.set(0, deckH + 3.78, 0);
+  group.add(pavBeam, pavRoof, pavFinial);
+
+  [-8.0, -4.2, 4.2, 8.0].forEach((lx) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, 0.12), mats.crimsonTab);
+    post.position.set(lx, deckH + 0.78, depth * 0.5 + 0.08);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.28, 6), mats.glowingVellum);
+    lamp.position.set(lx, deckH + 1.38, depth * 0.5 + 0.08);
+    const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.10, 6), mats.crimsonTab);
+    lampCap.position.set(lx, deckH + 1.56, depth * 0.5 + 0.08);
+    group.add(post, lamp, lampCap);
   });
 
   return outer;
@@ -1382,115 +1470,113 @@ export function createAstrolabeObservatory(maps, mats) {
 }
 
 export function createCloudCrownCitadel(maps, mats) {
+  // Classical Chinese Kunlun Imperial Palace Complex (昆仑云巅重檐紫禁大殿 + 双侧角楼)
   const outer = new THREE.Group();
   const group = new THREE.Group();
-  group.scale.setScalar(MINI_SCALE * 0.84);
+  group.scale.setScalar(MINI_SCALE * 0.86);
   outer.add(group);
 
-  addContactShadow(group, mats, 5.6, 4.6, 0.02, 0.52);
+  addContactShadow(group, mats, 6.0, 4.8, 0.02, 0.54);
 
-  const terrace = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.68, 7.0), mats.parchmentWarm);
-  terrace.position.y = 0.34;
-  terrace.castShadow = true;
-  terrace.receiveShadow = true;
-  group.add(terrace);
+  // Two-Tier White-Jade Sumeru Terrace (汉白玉重台须弥座 + 丹陛御阶)
+  const terrace1 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.58, 7.4), mats.snowCap);
+  terrace1.position.y = 0.29;
+  terrace1.castShadow = true;
+  terrace1.receiveShadow = true;
+  const terrace2 = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.54, 5.8), mats.ivoryCard);
+  terrace2.position.y = 0.85;
+  terrace2.castShadow = true;
+  terrace2.receiveShadow = true;
+  const royalRamp = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 1.45), mats.goldFoil);
+  royalRamp.position.set(0, 0.56, 3.65);
+  royalRamp.rotation.x = 0.36;
+  group.add(terrace1, terrace2, royalRamp);
 
-  const hallW = 4.2, hallH = 4.8, hallD = 4.5;
-  const hallGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(hallW - 0.3, hallH - 0.3, hallD - 0.3),
-    mats.glowingVellum
-  );
-  hallGlow.position.y = 0.68 + hallH * 0.5;
-  group.add(hallGlow);
+  // Main Vermilion Palace Hall (朱漆重檐正殿)
+  const baseY = 1.12;
+  const hallW = 5.2, hallH = 3.25, hallD = 3.8;
+  const hallCore = new THREE.Mesh(new THREE.BoxGeometry(hallW, hallH, hallD), mats.crimsonTab);
+  hallCore.position.y = baseY + hallH * 0.5;
+  hallCore.castShadow = true;
+  hallCore.receiveShadow = true;
+  group.add(hallCore);
 
-  const frontShape = new THREE.Shape();
-  frontShape.moveTo(-hallW * 0.5, 0);
-  frontShape.lineTo(hallW * 0.5, 0);
-  frontShape.lineTo(hallW * 0.5, hallH);
-  frontShape.lineTo(0, hallH + 2.2);
-  frontShape.lineTo(-hallW * 0.5, hallH);
-  frontShape.closePath();
-
-  const rose = new THREE.Path();
-  rose.absarc(0, 3.55, 0.84, 0, Math.PI * 2, true);
-  frontShape.holes.push(rose);
-
-  const portal = new THREE.Path();
-  portal.moveTo(-0.64, 0);
-  portal.lineTo(-0.64, 1.32);
-  portal.absarc(0, 1.32, 0.64, Math.PI, 0, true);
-  portal.lineTo(0.64, 0);
-  portal.closePath();
-  frontShape.holes.push(portal);
-
-  const frontFacade = makeDieCutMesh(frontShape, 0.16, mats.snowCap, mats.cutEdgeRim, 0.015);
-  frontFacade.position.set(0, 0.68, hallD * 0.5 - 0.08);
-  const backFacade = makeDieCutMesh(frontShape, 0.16, mats.snowCap, mats.cutEdgeRim, 0.015);
-  backFacade.position.set(0, 0.68, -hallD * 0.5 - 0.08);
-  group.add(frontFacade, backFacade);
-
-  // Side walls on cathedral nave
-  [-hallW * 0.5, hallW * 0.5].forEach((sx) => {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.14, hallH, hallD), mats.ivoryCard);
-    sw.position.set(sx, 0.68 + hallH * 0.5, 0);
-    sw.castShadow = true;
-    sw.receiveShadow = true;
-    group.add(sw);
+  // Warm glowing carved palace lattice doors & windows across front facade
+  [-1.55, 0, 1.55].forEach((wx, idx) => {
+    const gw = idx === 1 ? 1.18 : 0.82;
+    const gh = idx === 1 ? 1.92 : 1.38;
+    const gy = idx === 1 ? baseY + 0.98 : baseY + 1.45;
+    const glowWin = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, 0.12), mats.glowingVellum);
+    glowWin.position.set(wx, gy, hallD * 0.5 + 0.02);
+    group.add(glowWin);
   });
 
-  // Crisp Golden Rose Window Tracery Spokes (sharp against soft vellum!)
-  for (let r = 0; r < 6; r++) {
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.05, 0.07), mats.goldFoil);
-    spoke.position.set(0, 0.68 + 3.55, hallD * 0.5 + 0.01);
-    spoke.rotation.z = (r * Math.PI) / 6;
-    group.add(spoke);
-  }
-
-  const slopeLen = Math.hypot(hallW * 0.5 + 0.32, 2.35);
-  const slopeAng = Math.atan2(2.2, hallW * 0.5);
-  [-1, 1].forEach((s) => {
-    const rp = new THREE.Group();
-    rp.position.set(0, 0.68 + hallH + 2.2, 0);
-    rp.rotation.z = -s * slopeAng;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.10, hallD + 0.45), mats.roofSlate);
-    mesh.position.x = s * slopeLen * 0.5;
-    mesh.castShadow = true;
-    rp.add(mesh);
-    group.add(rp);
+  // Grand Crimson Colonnade (前廊朱柱)
+  [-2.35, -1.18, 1.18, 2.35].forEach((cx) => {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, hallH + 0.08, 8), mats.crimsonTab);
+    pillar.position.set(cx, baseY + hallH * 0.5, hallD * 0.5 + 0.28);
+    pillar.castShadow = true;
+    group.add(pillar);
   });
 
+  // Lower Upturned Imperial Eave (下层重檐琉璃瓦顶)
+  const lowerRoof = new THREE.Mesh(new THREE.ConeGeometry(4.55, 1.25, 4), [mats.goldFoil, mats.cutEdgeRim]);
+  lowerRoof.rotation.y = Math.PI / 4;
+  lowerRoof.scale.set(1.22, 1.0, 0.92);
+  lowerRoof.position.y = baseY + hallH + 0.45;
+  lowerRoof.castShadow = true;
+  lowerRoof.receiveShadow = true;
+  group.add(lowerRoof);
+
+  // Upper Clerestory & Imperial Double-Eave Roof (上层重檐庑殿顶 + 鎏金脊饰)
+  const upperHall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.35, 2.65), mats.crimsonTab);
+  upperHall.position.y = baseY + hallH + 1.35;
+  upperHall.castShadow = true;
+  const upperPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.42, 0.14), mats.roofSlate);
+  upperPlaque.position.set(0, baseY + hallH + 1.35, 1.38);
+  const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(3.65, 1.75, 4), [mats.goldFoil, mats.cutEdgeRim]);
+  upperRoof.rotation.y = Math.PI / 4;
+  upperRoof.scale.set(1.28, 1.0, 0.90);
+  upperRoof.position.y = baseY + hallH + 2.58;
+  upperRoof.castShadow = true;
+  const mainRidge = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.22, 0.22), mats.goldFoil);
+  mainRidge.position.y = baseY + hallH + 3.48;
+  const centerSpire = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.15, 6), mats.goldFoil);
+  centerSpire.position.y = baseY + hallH + 4.05;
+  group.add(upperHall, upperPlaque, upperRoof, mainRidge, centerSpire);
+
+  // Flanking Classical Chinese Corner Watch-Pavilions (左右重檐角楼 + 朱砂锦幡)
   const pennants = [];
-  [-3.15, 3.15].forEach((tx, idx) => {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 6.6, 8), mats.ivoryCard);
-    tower.position.set(tx, 0.68 + 3.3, 0.45);
-    tower.castShadow = true;
-    tower.receiveShadow = true;
-    group.add(tower);
+  [-3.85, 3.85].forEach((tx, idx) => {
+    const basePav = new THREE.Mesh(new THREE.BoxGeometry(1.75, 3.45, 1.75), mats.snowCap);
+    basePav.position.set(tx, 0.58 + 1.72, 0.55);
+    basePav.castShadow = true;
+    basePav.receiveShadow = true;
+    const pavBody = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.92, 1.65, 8), mats.crimsonTab);
+    pavBody.position.set(tx, 0.58 + 3.45 + 0.82, 0.55);
+    pavBody.castShadow = true;
+    const pavEave1 = new THREE.Mesh(new THREE.ConeGeometry(1.55, 0.72, 8), [mats.roofSlate, mats.cutEdgeRim]);
+    pavEave1.position.set(tx, 0.58 + 3.45 + 1.85, 0.55);
+    pavEave1.castShadow = true;
+    const pavEave2 = new THREE.Mesh(new THREE.ConeGeometry(1.18, 0.92, 8), [mats.goldFoil, mats.cutEdgeRim]);
+    pavEave2.position.set(tx, 0.58 + 3.45 + 2.52, 0.55);
+    pavEave2.castShadow = true;
+    group.add(basePav, pavBody, pavEave1, pavEave2);
 
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.24, 3.0, 8), mats.roofSlate);
-    spire.position.set(tx, 0.68 + 6.6 + 1.5, 0.45);
-    spire.castShadow = true;
-    group.add(spire);
-
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 6), mats.goldFoil);
-    pole.position.set(tx, 0.68 + 9.9, 0.45);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.25, 6), mats.goldFoil);
+    pole.position.set(tx, 0.58 + 3.45 + 3.55, 0.55);
     group.add(pole);
 
     const flagShape = new THREE.Shape();
     flagShape.moveTo(0, 0);
-    flagShape.lineTo(1.05, 0.16);
+    flagShape.lineTo(1.10, 0.14);
     flagShape.lineTo(0, 0.34);
     flagShape.closePath();
     const flag = makeDieCutMesh(flagShape, 0.02, mats.crimsonTab, mats.goldFoil, 0.005);
-    flag.position.set(tx, 0.68 + 10.15, 0.45);
+    flag.position.set(tx, 0.58 + 3.45 + 3.82, 0.55);
     group.add(flag);
     pennants.push({ mesh: flag, phase: idx * 2.1 });
   });
-
-  const centerSpire = new THREE.Mesh(new THREE.ConeGeometry(0.40, 3.1, 6), mats.goldFoil);
-  centerSpire.position.set(0, 0.68 + hallH + 2.2 + 1.4, 0);
-  centerSpire.castShadow = true;
-  group.add(centerSpire);
 
   outer.userData.animate = (time) => {
     pennants.forEach((p) => {

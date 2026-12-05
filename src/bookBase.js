@@ -13,10 +13,11 @@ export function getBookArchY(x) {
 export function createGrandAtlasBook(maps, mats) {
   const root = new THREE.Group();
 
-  // 1. Sunlit Natural Honey-Oak Studio Table
+  // 1. Antique Rosewood & Walnut Scholar's Desk (胡桃紫檀书案)
   const deskGeo = new THREE.PlaneGeometry(220, 220);
   deskGeo.rotateX(-Math.PI / 2);
   const deskMat = new THREE.MeshStandardMaterial({
+    color: 0xc29e7a,
     map: maps.walnutMap,
     bumpMap: maps.walnutMap,
     bumpScale: 0.022,
@@ -41,12 +42,12 @@ export function createGrandAtlasBook(maps, mats) {
   bookDrop.position.y = -1.42;
   root.add(bookDrop);
 
-  // 2. Fresh Celadon-Sage Linen Hardcover Boards + Satin Brass Corners
+  // 2. Song-Dynasty Celadon-Jade Brocade Hardcover Boards + Brass Clasps (天青织锦函套)
   const coverMat = new THREE.MeshStandardMaterial({
-    color: 0x4b7a6e,
+    color: 0x2d5c56,
     bumpMap: maps.paperBumpMap,
     bumpScale: 0.02,
-    roughness: 0.82,
+    roughness: 0.80,
     metalness: 0.04
   });
 
@@ -71,7 +72,7 @@ export function createGrandAtlasBook(maps, mats) {
   spineGeo.rotateZ(Math.PI / 2);
   spineGeo.rotateY(Math.PI / 2);
   const spineMat = new THREE.MeshStandardMaterial({
-    color: 0x3b6359,
+    color: 0x1f4540,
     roughness: 0.76,
     metalness: 0.05
   });

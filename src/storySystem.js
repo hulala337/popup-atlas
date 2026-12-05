@@ -36,7 +36,7 @@ export const STORY_ACTS = [
     introEn: '"Welcome, young cartographer! A great gale shattered the four Spine-Seals and flattened our Watermill into blank draft-paper. Pull the Folding Cliff-Stair tab nearby to climb for a star chest, then bring 3 Origami Stars to the Restoration Plinth—I will gift you my Swift Paper Sail!"',
     doneZh: '「听这水车重新咿呀转动，整卷溪谷都活过来啦！带着【疾风纸帆】顺流穿过河面金环，再去北边的风车平原找牧云姑娘风铃吧！」',
     doneEn: '"Listen to the waterwheel turning again—the whole valley breathes! Take the Swift Paper Sail through the river rings, then journey north to meet Chime on the Windmill Plains!"',
-    palette: { coat: 0x2f6868, hat: 0x3b3026, accent: 0xe2b34c }
+    palette: { coat: 0x265b5a, hat: 0xc29e65, accent: 0xdfb152 }
   },
   {
     chapter: 1,
@@ -61,7 +61,7 @@ export const STORY_ACTS = [
     introEn: '"The sheep are baffled—the giant Volvelle turntable embedded in the meadow is misaligned and the Windmill collapsed! Click or press [E] to spin the disc until the brass arrows lock onto the Windmill, then restore it with 4 Stars to learn my Double-Updraft Glider boost!"',
     doneZh: '「太棒了！现在只要在滑翔途中再按一次 [Space]，就能逆风二次攀升！顺着田野上空的金环飞一圈，然后去第三章赤岩峡谷帮帮信使青羽吧！」',
     doneEn: '"Splendid! Press [Space] anytime mid-glide for an extra wind-flap surge! Soar through the golden sky-rings above the fields, then head to Red-Rock Canyon to aid Courier Azure-Plume!"',
-    palette: { coat: 0xd9863b, hat: 0x5d442e, accent: 0x76b894 }
+    palette: { coat: 0xcf7736, hat: 0xc9a86e, accent: 0x62a384 }
   },
   {
     chapter: 2,
@@ -86,7 +86,7 @@ export const STORY_ACTS = [
     introEn: '"The gale sheared off our canyon steps! Pull the Red-Rock Accordion Escalator tab at the cliff base to unfold a walkable staircase right up onto the high mesa—you can even glide off the summit through the Three-Arch Viaduct! Restore the Pagoda with 5 Stars to awaken our Sky-Lantern Festival!"',
     doneZh: '「满峡谷的孔明灯都升起来了！右上角随时可以切换【夜市】赏灯，你的提灯也能隔远点亮沿途街灯。最后一枚书脊印就在北方的雪峰冰川，星澈在星轨拱门等你！」',
     doneEn: '"Look at the Kongming lanterns rising through the canyon! You can toggle Night Festival anytime in the top bar. Only the final Spine-Seal remains on the Snowpeak Glacier—Archivist Lumina awaits by the Starlight Arch!"',
-    palette: { coat: 0xb83842, hat: 0x26384d, accent: 0xf0be59 }
+    palette: { coat: 0xb33339, hat: 0xc49f68, accent: 0xe5b34f }
   },
   {
     chapter: 3,
@@ -111,7 +111,7 @@ export const STORY_ACTS = [
     introEn: '"At last, Cartographer! Flip the hinged Glacier Page-Bridge ahead to span the frozen chasm, then carve through the 5 Ice Slalom Gates on skates. Bring 6 Origami Stars to the Cloud-Crown Citadel Plinth to reunite all four Spine-Seals and awaken the Grand Finale!"',
     doneZh: '「四印合璧，山河归卷！这本立体书的每一折山川、每一盏星灯都因你的足迹而重新呼吸。愿你怀揣【破冰银刃】与全套旅艺，随时回访这片纸上人间。」',
     doneEn: '"All four Spine-Seals are united and the Atlas breathes anew! With Frost-Edge Skates and every craft mastered, this miniature world is forever yours to roam and reshape."',
-    palette: { coat: 0x2c4b82, hat: 0x1e2c42, accent: 0xf4cf6b }
+    palette: { coat: 0x274575, hat: 0x233347, accent: 0xebc45e }
   }
 ];
 
@@ -122,7 +122,7 @@ function getNpcProtos() {
     body: poolGeo(new THREE.ConeGeometry(0.46, 1.04, 6)),
     cape: poolGeo(new THREE.ConeGeometry(0.42, 0.42, 6)),
     head: poolGeo(new THREE.OctahedronGeometry(0.22, 1)),
-    hatBrim: poolGeo(new THREE.ConeGeometry(0.56, 0.24, 6)),
+    hatBrim: poolGeo(new THREE.ConeGeometry(0.70, 0.24, 8)),
     arm: poolGeo(new THREE.BoxGeometry(0.13, 0.42, 0.13)),
     markerDiamond: poolGeo(new THREE.OctahedronGeometry(0.20, 0)),
     markerRing: poolGeo(new THREE.TorusGeometry(0.32, 0.025, 6, 16)),

@@ -346,38 +346,38 @@ export function createPaperMaterialLibrary(maps) {
     laserScorchedRim,
     glowingVellum,
     unlitVellum,
-    // Fresh sunlit birch & honey-kraft architectural cardstock
-    kraftLight: makeCard(0xe2c199, { bumpScale: 0.018 }),
-    kraftMid: makeCard(0xc89d70, { bumpScale: 0.018 }),
-    kraftDark: makeCard(0x8c6544, { bumpScale: 0.02 }),
-    roofTerracotta: makeCard(0xd96b52, { bumpScale: 0.018 }), // Fresh coral-terracotta roof
-    roofSlate: makeCard(0x5e7d91, { bumpScale: 0.018 }),      // Airy slate-cerulean roof
-    ivoryCard: makeCard(0xfcf7ed, { bumpScale: 0.014 }),
-    parchmentWarm: makeCard(0xf2e7d3, { bumpScale: 0.016 }),
+    // Guofeng Song-Dynasty Mineral Pigment & Xuan-Paper Palette (青绿山水宣纸设色)
+    kraftLight: makeCard(0xd9ba8e, { bumpScale: 0.018 }),
+    kraftMid: makeCard(0xb88b5e, { bumpScale: 0.018 }),
+    kraftDark: makeCard(0x6e4d33, { bumpScale: 0.02 }),
+    roofTerracotta: makeCard(0xc64c3b, { bumpScale: 0.018 }), // 朱砂琉璃瓦
+    roofSlate: makeCard(0x3c4d59, { bumpScale: 0.018 }),      // 江南青黛瓦
+    ivoryCard: makeCard(0xf7f0df, { bumpScale: 0.014 }),      // 仿古熟宣
+    parchmentWarm: makeCard(0xebdcbc, { bumpScale: 0.016 }),  // 淡赭宣纸
     goldFoil: new THREE.MeshStandardMaterial({
-      color: 0xeac164,
-      roughness: 0.38,
-      metalness: 0.52
+      color: 0xdfb152,
+      roughness: 0.36,
+      metalness: 0.56
     }),
-    crimsonTab: makeCard(0xd95348, { bumpScale: 0.016 }),
-    // Fresh Botanical Gouache Foliage Palette!
-    pineDeep: makeCard(0x48805c, { bumpScale: 0.018 }),
-    pineMoss: makeCard(0x6da671, { bumpScale: 0.018 }),
-    ginkgoGold: makeCard(0xf2be4e, { bumpScale: 0.018 }),
-    mapleRust: makeCard(0xe67358, { bumpScale: 0.018 }),
-    sakuraPink: makeCard(0xf4b2bd, { bumpScale: 0.018 }),
-    frostSpruce: makeCard(0x69a2ab, { bumpScale: 0.018 }),
-    snowCap: makeCard(0xffffff, { bumpScale: 0.012 }),
-    // Fresh 5-Layer Crystal Mint -> Aquamarine -> Serene Turquoise River Strata!
+    crimsonTab: makeCard(0xbf372c, { bumpScale: 0.016 }),     // 朱砂官红
+    // Guofeng Botanical Mineral Foliage (青松·墨竹·绯桃·金杏·丹枫·寒松)
+    pineDeep: makeCard(0x2f6853, { bumpScale: 0.018 }),
+    pineMoss: makeCard(0x5b946a, { bumpScale: 0.018 }),
+    ginkgoGold: makeCard(0xe5ad3e, { bumpScale: 0.018 }),
+    mapleRust: makeCard(0xcf563e, { bumpScale: 0.018 }),
+    sakuraPink: makeCard(0xe89ca6, { bumpScale: 0.018 }),
+    frostSpruce: makeCard(0x4e7c8a, { bumpScale: 0.018 }),
+    snowCap: makeCard(0xfdfbf4, { bumpScale: 0.012 }),
+    // Five-Layer Song Mineral Celadon-Jade River Strata (千里江山石绿水波)
     riverStrata: [
-      makeCard(0xd9f0e6, { bumpScale: 0.014, noSeason: true }), // 1. Pastel mint-celadon top lip
-      makeCard(0xb6e3d6, { bumpScale: 0.014, noSeason: true }), // 2. Fresh seafoam paper
-      makeCard(0x8ad2c8, { bumpScale: 0.014, noSeason: true }), // 3. Clear aquamarine cardstock
-      makeCard(0x5fbcb8, { bumpScale: 0.014, noSeason: true }), // 4. Bright robin-turquoise
-      makeCard(0x3fa3a6, { bumpScale: 0.014, noSeason: true })  // 5. Refreshing crystal teal riverbed
+      makeCard(0xd4e6da, { bumpScale: 0.014, noSeason: true }), // 1. 月白青瓷岸缘
+      makeCard(0xa7d1c4, { bumpScale: 0.014, noSeason: true }), // 2. 浅石绿水浅
+      makeCard(0x75b6ad, { bumpScale: 0.014, noSeason: true }), // 3. 二青碧波
+      makeCard(0x4c9693, { bumpScale: 0.014, noSeason: true }), // 4. 石青中流
+      makeCard(0x2f7579, { bumpScale: 0.014, noSeason: true })  // 5. 黛青深潭
     ],
     cobblePath: new THREE.MeshStandardMaterial({
-      color: 0xe6d8c3,
+      color: 0xd4ccb9,
       map: maps.cobbleMap,
       bumpMap: maps.cobbleMap,
       bumpScale: 0.022,

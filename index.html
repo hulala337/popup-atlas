@@ -3,33 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Pop-up Atlas — 立体书漫游奇境</title>
-  <meta name="description" content="一部可自由漫步的 3D 立体折纸书奇境：穿行翠谷丘陵、风车平原、赤岩峡谷与雪峰冰川，拉动立体书机关、修复四方书脊印、点亮孔明灯夜市，并寄出专属朱砂明信片。" />
-  <meta name="theme-color" content="#c8d8d6" />
+  <title>山河折卷 — 国风立体书漫游奇境</title>
+  <meta name="description" content="一部可自由漫步的 3D 青绿山水国风立体书：穿行江南水乡、稻香平川、丹霞红峡与昆仑雪境，展开立体书机关、修复四方书脊印、点亮上元孔明灯夜，并寄出专属朱砂明信片。" />
+  <meta name="theme-color" content="#c2d5d0" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://hulala337.github.io/popup-atlas/" />
-  <meta property="og:title" content="Pop-up Atlas — 立体书漫游奇境" />
-  <meta property="og:description" content="晴风微缩折纸山河 · 前方层峦翻起，身后折归书页。免费网页 3D 立体书漫游与机关修复小品。" />
+  <meta property="og:title" content="山河折卷 — 国风立体书漫游奇境" />
+  <meta property="og:description" content="青绿山水折纸画卷 · 前方层峦翻起，身后折归书页。免费网页 3D 国风立体书漫游与机关修复小品。" />
   <meta property="og:image" content="https://hulala337.github.io/popup-atlas/assets/og_cover.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Pop-up Atlas — 立体书漫游奇境" />
-  <meta name="twitter:description" content="Interactive 3D miniature papercraft pop-up book adventure across 4 sculpted landforms." />
+  <meta name="twitter:title" content="山河折卷 — 国风立体书漫游奇境" />
+  <meta name="twitter:description" content="Interactive 3D Chinese Qinglv Shan-Shui papercraft pop-up book across 4 sculpted landforms." />
   <meta name="twitter:image" content="https://hulala337.github.io/popup-atlas/assets/og_cover.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
   <style>
     :root {
-      --ink-dark: #28332f;
-      --ink-muted: #5b6963;
-      --sage-accent: #3f7568;
-      --seal-coral: #d45145;
-      --vellum-glass: rgba(252, 249, 242, 0.80);
-      --vellum-border: rgba(110, 132, 122, 0.22);
+      --ink-dark: #232b28;
+      --ink-muted: #58635d;
+      --sage-accent: #2d625a;
+      --seal-coral: #bd362c;
+      --gold-rim: rgba(186, 140, 66, 0.34);
+      --vellum-glass: rgba(249, 243, 229, 0.88);
+      --vellum-border: rgba(138, 108, 72, 0.30);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
-      background: #c8d8d6;
-      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;
+      background: #c2d5d0;
+      font-family: "Noto Serif SC", "Songti SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
       color: var(--ink-dark);
     }
     #canvas-wrap {
@@ -48,14 +49,14 @@
     .title-group {
       display: flex; flex-direction: column; gap: 4px;
       padding: 10px 15px;
-      border-radius: 8px;
+      border-radius: 6px;
       background: var(--vellum-glass);
       border: 1px solid var(--vellum-border);
       backdrop-filter: blur(8px);
-      box-shadow: 0 4px 18px rgba(45, 58, 52, 0.06);
+      box-shadow: 0 5px 18px rgba(42, 36, 28, 0.09), inset 0 0 0 1px var(--gold-rim);
     }
     .title-main {
-      font-size: 15px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+      font-size: 16px; font-weight: 700; letter-spacing: 0.16em;
       color: var(--ink-dark);
     }
     .title-sub {
@@ -791,12 +792,12 @@
 
   <header class="hud-top">
     <div class="title-group">
-      <div class="title-main" id="ui-title">POP-UP ATLAS · 立体书漫游奇境</div>
-      <div class="title-sub" id="ui-subtitle">晴风微缩折纸山河 · 前方层峦翻起，身后折归书页</div>
+      <div class="title-main" id="ui-title">山河折卷 · 国风立体书奇境</div>
+      <div class="title-sub" id="ui-subtitle">青绿山水折纸画卷 · 前方层峦翻起，身后折归书页</div>
       <div class="status-strip">
-        <span class="chapter-badge" id="ui-chapter">第一章 · 晴风翠谷水坊</span>
+        <span class="chapter-badge" id="ui-chapter">第一章 · 烟雨江南水乡</span>
         <span class="pill-divider">·</span>
-        <span class="mode-pill" id="ui-mode-pill">提灯漫步</span>
+        <span class="mode-pill" id="ui-mode-pill">提灯行游</span>
         <span class="pill-divider">·</span>
         <span id="stat-stamps">藏书印 0/8</span>
         <span class="pill-divider">·</span>
@@ -856,10 +857,10 @@
         </div>
       </nav>
       <div class="chapter-tabs" aria-label="Chapters">
-        <button class="chapter-tab active" data-ch="0" type="button">I · 晴风翠谷</button>
-        <button class="chapter-tab" data-ch="1" type="button">II · 风车平原</button>
-        <button class="chapter-tab" data-ch="2" type="button">III · 赤岩峡谷</button>
-        <button class="chapter-tab" data-ch="3" type="button">IV · 雪峰冰川</button>
+        <button class="chapter-tab active" data-ch="0" type="button">I · 江南水乡</button>
+        <button class="chapter-tab" data-ch="1" type="button">II · 稻香平川</button>
+        <button class="chapter-tab" data-ch="2" type="button">III · 丹霞红峡</button>
+        <button class="chapter-tab" data-ch="3" type="button">IV · 昆仑雪境</button>
       </div>
     </div>
   </header>
@@ -987,20 +988,20 @@
     </div>
   </div>
 
-  <!-- Release 1.0: Sunlit Book Cover Opening Overlay -->
-  <div id="cover-overlay" role="dialog" aria-modal="true" aria-label="Pop-up Atlas Cover">
+  <!-- Release 1.0: Guofeng Song-Dynasty Book Cover Opening Overlay -->
+  <div id="cover-overlay" role="dialog" aria-modal="true" aria-label="山河折卷封面">
     <div class="cover-card">
-      <img class="cover-emblem" src="./assets/atlas_bookplate_emblem.jpg" alt="Pop-up Atlas Emblem" />
-      <div class="cover-kicker" id="cover-kicker">POP-UP ATLAS · EDITION 1.0</div>
-      <h1 class="cover-title" id="cover-title">立体书漫游奇境</h1>
-      <p class="cover-sub" id="cover-sub">晴风微缩折纸山河 · 前方层峦翻起，身后折归书页。拉动立体书机关、集星修复四方书脊印，点亮满卷孔明灯夜。</p>
+      <img class="cover-emblem" src="./assets/atlas_bookplate_emblem.jpg" alt="山河折卷藏书徽" />
+      <div class="cover-kicker" id="cover-kicker">青绿山水立体画卷 · 宋韵典藏版</div>
+      <h1 class="cover-title" id="cover-title">山河折卷</h1>
+      <p class="cover-sub" id="cover-sub">宣纸青绿设色 · 前方层峦翻起，身后折归画卷。漫步江南水乡、稻香平川、丹霞红峡与昆仑雪境，展开立体机关、点亮上元孔明灯夜。</p>
       <div class="cover-features" id="cover-features">
-        <span class="cover-chip">四章山河地貌</span>
-        <span class="cover-chip">3D 立体书机关</span>
-        <span class="cover-chip">七处秘境雅趣</span>
-        <span class="cover-chip">朱砂明信片工坊</span>
+        <span class="cover-chip">青绿山水四境</span>
+        <span class="cover-chip">斗笠纸鸢行游</span>
+        <span class="cover-chip">七处风雅小戏</span>
+        <span class="cover-chip">朱砂明信片印坊</span>
       </div>
-      <button class="cover-cta" id="btn-start-journey" type="button">翻开书卷 · 开始漫游</button>
+      <button class="cover-cta" id="btn-start-journey" type="button">展卷入境 · 启程漫游</button>
       <div class="cover-meta-row">
         <button class="cover-link-btn" id="btn-cover-lang" type="button">Switch to English</button>
         <button class="cover-link-btn" id="btn-cover-quality" type="button">画质 · 精致</button>

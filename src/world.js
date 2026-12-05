@@ -114,48 +114,48 @@ function vignetteToWorld(px, pz, rotY, lx, ly, lz, baseY = 0.06) {
 export const CHAPTERS = [
   {
     id: 0,
-    titleEn: 'Chapter I · Spring Breeze Valley',
-    titleZh: '第一章 · 晴风翠谷水坊',
+    titleEn: 'Chapter I · Jiangnan Ink-Wash Valley',
+    titleZh: '第一章 · 烟雨江南水乡',
     landform: 'valley',
     lightingPreset: 0,
     mountainStyle: 'terraced_hills',
-    mountainPalette: [0x6fa876, 0x88bd78, 0x7fb08a, 0x629b84, 0x99c4a2, 0xa8bf7c],
+    mountainPalette: [0x3d7d6e, 0x52937c, 0x6ca88a, 0x2e6863, 0x82b494, 0x99b885],
     snowCapped: false,
     trees: ['bamboo', 'sakura', 'moss', 'pine'],
     forest: ['pine', 'moss', 'sakura', 'bamboo']
   },
   {
     id: 1,
-    titleEn: 'Chapter II · Sunlit Windmill Plains',
-    titleZh: '第二章 · 暖阳风车平原',
+    titleEn: 'Chapter II · Golden Rice Plains',
+    titleZh: '第二章 · 稻香风帆平川',
     landform: 'plains',
     lightingPreset: 1,
     mountainStyle: 'pastoral_bluffs',
-    mountainPalette: [0xe8bf64, 0x95c274, 0xdfa066, 0xa8c67e, 0xd8b47c, 0x7eb07c],
+    mountainPalette: [0xd9ad52, 0x7eb072, 0xd49257, 0x9ab878, 0xcda76f, 0x61997d],
     snowCapped: false,
     trees: ['cypress', 'ginkgo', 'poplar_gold'],
     forest: ['cypress', 'ginkgo', 'poplar_gold']
   },
   {
     id: 2,
-    titleEn: 'Chapter III · Red-Rock Viaduct Canyon',
-    titleZh: '第三章 · 赤岩虹桥峡谷',
+    titleEn: 'Chapter III · Danxia Rainbow Gorge',
+    titleZh: '第三章 · 丹霞飞虹古峡',
     landform: 'canyon',
     lightingPreset: 2,
     mountainStyle: 'karst_peaks',
-    mountainPalette: [0xc98a62, 0xd9a77a, 0xb7795a, 0xe2bd8c, 0xa86f55, 0xd29a70],
+    mountainPalette: [0xc26e4b, 0xd49268, 0xa85842, 0xdcb080, 0x944d3c, 0xc9825c],
     snowCapped: false,
     trees: ['maple_cloud', 'pine', 'maple', 'peach_cloud'],
     forest: ['pine', 'maple', 'maple_cloud']
   },
   {
     id: 3,
-    titleEn: 'Chapter IV · Snowpeak Glacier Citadel',
-    titleZh: '第四章 · 雪峰冰川圣城',
+    titleEn: 'Chapter IV · Kunlun Snowpeak Palace',
+    titleZh: '第四章 · 昆仑晴雪琼阁',
     landform: 'alpine',
     lightingPreset: 3,
     mountainStyle: 'alpine_spires',
-    mountainPalette: [0x7aa8c2, 0xa6cce0, 0x6794a8, 0x8eb8cf, 0x5c8399, 0xc2dfed],
+    mountainPalette: [0x588299, 0x86aec2, 0x456b80, 0x719bb0, 0x3b5c70, 0xb0ccd9],
     snowCapped: true,
     trees: ['crystal_cedar', 'frost', 'pine'],
     forest: ['crystal_cedar', 'frost', 'crystal_cedar', 'pine']
@@ -163,14 +163,14 @@ export const CHAPTERS = [
 ];
 
 export const WONDERS_CATALOG = [
-  { id: 'watermill', chapter: 0, nameEn: 'Watermill Paper Workshop', nameZh: '雕花水车木坊', sealZh: '水车印', sealEn: 'Mill' },
-  { id: 'archbridge', chapter: 0, nameEn: 'Twin-Rib Timber Arch Bridge', nameZh: '双肋叠木折纸桥', sealZh: '叠桥印', sealEn: 'Bridge' },
-  { id: 'windmill', chapter: 1, nameEn: 'Highland Lattice Windmill', nameZh: '高塔四翼大风车', sealZh: '风翼印', sealEn: 'Wind' },
-  { id: 'skyglider', chapter: 1, nameEn: 'Updraft Glider Sanctuary', nameZh: '乘风折纸滑翔台', sealZh: '乘风印', sealEn: 'Glide' },
-  { id: 'viaduct', chapter: 2, nameEn: 'Three-Arch Canyon Viaduct', nameZh: '赤岩三孔高架桥', sealZh: '长虹印', sealEn: 'Arch' },
+  { id: 'watermill', chapter: 0, nameEn: 'Jiangnan Watermill Workshop', nameZh: '江南黛瓦水车坊', sealZh: '水车印', sealEn: 'Mill' },
+  { id: 'archbridge', chapter: 0, nameEn: 'Twin-Rib Timber Arch Bridge', nameZh: '双肋叠木古虹桥', sealZh: '叠桥印', sealEn: 'Bridge' },
+  { id: 'windmill', chapter: 1, nameEn: 'Song Wind-Sail Pavilion Tower', nameZh: '宋韵八角风帆楼', sealZh: '风帆印', sealEn: 'Wind' },
+  { id: 'skyglider', chapter: 1, nameEn: 'Swallow-Kite Updraft Terrace', nameZh: '纸鸢御风高台', sealZh: '纸鸢印', sealEn: 'Kite' },
+  { id: 'viaduct', chapter: 2, nameEn: 'Danxia Three-Arch Rainbow Bridge', nameZh: '丹霞三孔石虹桥', sealZh: '长虹印', sealEn: 'Arch' },
   { id: 'pagoda', chapter: 2, nameEn: 'Five-Tier Eave Pagoda', nameZh: '五重飞檐晴霞塔', sealZh: '飞檐印', sealEn: 'Pagoda' },
-  { id: 'astrolabe', chapter: 3, nameEn: 'Celestial Armillary Ziggurat', nameZh: '浑天星象观星台', sealZh: '观星印', sealEn: 'Star' },
-  { id: 'citadel', chapter: 3, nameEn: 'Cloud-Crown Paper Citadel', nameZh: '云冠立体中心圣殿', sealZh: '圣殿印', sealEn: 'Crown' }
+  { id: 'astrolabe', chapter: 3, nameEn: 'Imperial Armillary Observatory', nameZh: '浑天星象观星台', sealZh: '观星印', sealEn: 'Star' },
+  { id: 'citadel', chapter: 3, nameEn: 'Kunlun Cloud-Crown Palace', nameZh: '昆仑云巅紫禁阁', sealZh: '琼阁印', sealEn: 'Palace' }
 ];
 
 export function getChapterIndexForChunk(chunkIdx) {

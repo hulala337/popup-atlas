@@ -60,10 +60,10 @@ function smooth(e0, e1, v) {
 // floorL must clear the post-road (bank - 1.58 ± 0.6 ± 0.48) + riverside landmarks.
 // ----------------------------------------------------------------------------
 export const LANDFORMS = [
-  { id: 'valley', zh: '溪谷丘陵', river: 1.46, floorL: 3.3, floorR: 2.9, frozen: false },
-  { id: 'plains', zh: '平原草野', river: 0.84, floorL: 3.1, floorR: 2.7, frozen: false },
-  { id: 'canyon', zh: '赤岩峡谷', river: 1.72, floorL: 5.0, floorR: 4.5, frozen: false },
-  { id: 'alpine', zh: '雪山冰川', river: 1.06, floorL: 5.2, floorR: 3.8, frozen: true }
+  { id: 'valley', zh: '江南水乡', river: 1.46, floorL: 3.3, floorR: 2.9, frozen: false },
+  { id: 'plains', zh: '稻香平川', river: 0.84, floorL: 3.1, floorR: 2.7, frozen: false },
+  { id: 'canyon', zh: '丹霞红峡', river: 1.72, floorL: 5.0, floorR: 4.5, frozen: false },
+  { id: 'alpine', zh: '昆仑雪境', river: 1.06, floorL: 5.2, floorR: 3.8, frozen: true }
 ];
 
 const _blend = { i0: 0, i1: 1, t: 0 };
@@ -305,13 +305,14 @@ export function getFootprintGroundY(x, z, r = 0) {
 // ----------------------------------------------------------------------------
 const C = (hex) => new THREE.Color(hex);
 const PAL = {
-  valley: { floor: C(0xbcd0a0), low: C(0xafc996), high: C(0x94b67f), light: C(0xcbd6a2), dark: C(0x89ab78), earth: C(0xb9a884) },
-  plains: { floor: C(0xc6d698), base: C(0xbfd38e), gold: C(0xd8d39a), deep: C(0xa7c486), earth: C(0xc9b98e) },
+  // Song Qinglv Shan-Shui Mineral Pigments (千里江山青绿 / 稻香金川 / 丹霞赭红 / 昆仑黛雪)
+  valley: { floor: C(0xc2d3a8), low: C(0xa3c295), high: C(0x6b9e7e), light: C(0xd2d9ad), dark: C(0x52826c), earth: C(0xb8a37c) },
+  plains: { floor: C(0xd4d49e), base: C(0xc6ce90), gold: C(0xe2cc86), deep: C(0x9cb57c), earth: C(0xc4b082) },
   canyon: {
-    floor: C(0xdfd0ae), top: C(0xaab382), topAlt: C(0x98a474), rim: C(0xe6cca0),
-    bands: [C(0xd48e66), C(0xbd7350), C(0xdfa87e), C(0xc87f5a)]
+    floor: C(0xe2cfa9), top: C(0x98a878), topAlt: C(0x83966b), rim: C(0xebd2a4),
+    bands: [C(0xcf7c54), C(0xb25f42), C(0xdc9a70), C(0xc06d4a)]
   },
-  alpine: { floor: C(0xc6d3cc), meadow: C(0xb6c8bc), rock: C(0x9ba8ae), rockDark: C(0x86939b), snow: C(0xdfe6e9) }
+  alpine: { floor: C(0xcad5d4), meadow: C(0xafc3be), rock: C(0x798d99), rockDark: C(0x5d7280), snow: C(0xebeae4) }
 };
 
 const _ca = new THREE.Color();
