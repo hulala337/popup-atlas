@@ -14,6 +14,82 @@ import { createPrintedCutoutCard, drawCutLayer, drawLeaf } from './paperPrint.js
 
 const INK = '#3b2416';
 
+const FOLK_TEX_CACHE = new Map();
+function getCachedFolkPrintMat(key, w, h, drawFn, mats, extra = {}) {
+  let tex = FOLK_TEX_CACHE.get(key);
+  if (!tex) {
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    drawFn(ctx, w, h);
+    tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = extra.wrapS || THREE.RepeatWrapping;
+    tex.wrapT = extra.wrapT || THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    FOLK_TEX_CACHE.set(key, tex);
+  }
+  return new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex,
+    roughness: 0.96,
+    metalness: 0.0,
+    side: extra.doubleSide ? THREE.DoubleSide : THREE.FrontSide
+  });
+}
+
+function getQingTileRoofMat(mats) {
+  return getCachedFolkPrintMat('qing_tile_roof', 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#3b4e5c';
+    ctx.fillRect(0, 0, w, h);
+    // Scalloped horizontal shingle courses with warm-umber drop shadows & pale-blue lit lips
+    const rows = 8;
+    const rh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      ctx.fillStyle = r % 2 === 0 ? '#475d6d' : '#3d5160';
+      ctx.fillRect(0, y, w, rh - 2);
+      ctx.fillStyle = 'rgba(42, 26, 16, 0.36)';
+      ctx.fillRect(0, y + rh - 5, w, 5);
+      ctx.fillStyle = 'rgba(218, 228, 232, 0.24)';
+      ctx.fillRect(0, y + 1, w, 2.5);
+    }
+    // Vertical clay-tile ribs
+    for (let x = 0; x < w; x += 24) {
+      ctx.fillStyle = 'rgba(34, 24, 18, 0.34)';
+      ctx.fillRect(x, 0, 4, h);
+      ctx.fillStyle = 'rgba(210, 224, 230, 0.22)';
+      ctx.fillRect(x + 4, 0, 2.5, h);
+    }
+  }, mats);
+}
+
+function getYurtWallPrintMat(mats) {
+  return getCachedFolkPrintMat('silk_yurt_wall', 256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f2e8d4';
+    ctx.fillRect(0, 0, w, h);
+    // Subtle diamond wooden khana lattice lines under felt
+    ctx.strokeStyle = 'rgba(136, 98, 62, 0.26)';
+    ctx.lineWidth = 2;
+    for (let x = -h; x < w + h; x += 26) {
+      ctx.beginPath(); ctx.moveTo(x, 22); ctx.lineTo(x + h * 0.75, h - 10); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + h * 0.75, 22); ctx.lineTo(x, h - 10); ctx.stroke();
+    }
+    // Top crimson-gold Silk-Road geometric frieze band
+    ctx.fillStyle = '#bd382c';
+    ctx.fillRect(0, 0, w, 24);
+    ctx.fillStyle = '#e8b948';
+    for (let x = 8; x < w; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x + 8, 4); ctx.lineTo(x + 15, 12); ctx.lineTo(x + 8, 20); ctx.lineTo(x + 1, 12);
+      ctx.closePath(); ctx.fill();
+    }
+    // Grounded warm-umber foot darkening
+    ctx.fillStyle = 'rgba(92, 60, 34, 0.28)';
+    ctx.fillRect(0, h - 12, w, 12);
+  }, mats);
+}
+
 // ============================================================================
 // CH.I 江南水乡 — 蓝印花布晾布架 (Jiangnan Indigo Batik Dye-House Rack)
 // ============================================================================
@@ -165,8 +241,8 @@ export function createGiantPandaCluster(mats, seed = 0) {
   cub.rotation.y = -0.32;
   group.add(cub);
 
-  // Fresh green Chengdu bamboo culm cluster behind them
-  const bambooMat = mats.makeCard(0x5f9b5a, { bumpScale: 0.014 });
+  // Fresh green Chengdu bamboo culm cluster WITH lush printed bamboo-leaf plumes!
+  const bambooMat = mats.makeCard(0x5a9455, { bumpScale: 0.014 });
   for (let b = 0; b < 4; b++) {
     const bx = -0.9 + b * 0.56;
     const bz = -0.45 - (b % 2) * 0.22;
@@ -176,6 +252,17 @@ export function createGiantPandaCluster(mats, seed = 0) {
     culm.rotation.z = (b - 1.5) * 0.06;
     culm.castShadow = true;
     group.add(culm);
+
+    // Printed layered bamboo leaf spray crowning each stalk
+    const plume = createPrintedCutoutCard(`cd_bplume_${b % 2}`, 0.92, 0.76, 160, 128, (ctx, w, h) => {
+      const cx = w * 0.5, cy = h * 0.72;
+      [[-0.95, 42, '#3d7845'], [-0.45, 50, '#5a9952'], [0.05, 54, '#6fb05e'], [0.55, 48, '#4a854c'], [0.98, 40, '#7bbd6a']].forEach(([ang, len, col]) => {
+        drawLeaf(ctx, cx + Math.sin(ang) * len * 0.42, cy - Math.cos(ang) * len * 0.48, len * 0.46, 10, ang - Math.PI * 0.5, col, '#d6ecc0');
+      });
+    }, mats);
+    plume.position.set(bx + (b - 1.5) * 0.06, bh - 0.36, bz + 0.04);
+    plume.rotation.y = (b % 2 === 0 ? 0.2 : -0.2);
+    group.add(plume);
   }
 
   outer.userData.animate = (time) => {
@@ -208,13 +295,15 @@ export function createChengduTeahouseStand(mats, seed = 0) {
     p.castShadow = true;
     group.add(p);
   });
-  const awning = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.68, 4), [mats.roofSlate, mats.cutEdgeRim]);
+  const awning = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.72, 4), [getQingTileRoofMat(mats), mats.laserScorchedRim]);
   awning.rotation.y = Math.PI / 4;
-  awning.position.y = 2.38;
+  awning.position.y = 2.40;
   awning.castShadow = true;
+  const eaveTrim = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.09, 2.42), mats.crimsonTab);
+  eaveTrim.position.y = 2.04;
   const finial = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 6), mats.goldFoil);
-  finial.position.y = 2.84;
-  group.add(awning, finial);
+  finial.position.y = 2.86;
+  group.add(awning, eaveTrim, finial);
 
   // Hanging printed crimson "茶" pennant sign (老成都茶馆酒幌)
   const flag = createPrintedCutoutCard('cd_tea_flag', 0.56, 0.92, 128, 192, (ctx, w, h) => {
@@ -397,13 +486,13 @@ export function createSilkRoadYurtCamp(mats, seed = 0) {
   outer.add(group);
   addContactShadow(group, mats, 2.1, 1.9, 0.015, 0.46);
 
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.34, 1.05, 10), mats.ivoryCard);
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.34, 1.05, 10), getYurtWallPrintMat(mats));
   wall.position.y = 0.52;
   wall.castShadow = true;
   wall.receiveShadow = true;
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(1.31, 1.31, 0.22, 10), mats.crimsonTab);
-  band.position.y = 0.88;
-  const dome = new THREE.Mesh(new THREE.ConeGeometry(1.42, 0.92, 10), [mats.parchmentWarm, mats.cutEdgeRim]);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.16, 10), mats.crimsonTab);
+  band.position.y = 0.98;
+  const dome = new THREE.Mesh(new THREE.ConeGeometry(1.44, 0.92, 10), [mats.parchmentWarm, mats.laserScorchedRim]);
   dome.position.y = 1.50;
   dome.castShadow = true;
   const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.22, 8), mats.crimsonTab);
@@ -448,32 +537,37 @@ export function createTibetanStupaAndFlags(mats, seed = 0) {
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.58, 0.78, 10), mats.snowCap);
   bell.position.y = 1.12;
   bell.castShadow = true;
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.42), mats.crimsonTab);
-  neck.position.y = 1.62;
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.96, 8), mats.goldFoil);
-  spire.position.y = 2.22;
+  // Festive crimson-gold monastic lotus band wrapping the Tibetan stupa waist (warm accent against blue snow!)
+  const lotusBand = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.62, 0.22, 10), mats.crimsonTab);
+  lotusBand.position.y = 0.84;
+  const goldTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.56, 0.08, 10), mats.goldFoil);
+  goldTrim.position.y = 1.48;
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.44), mats.crimsonTab);
+  neck.position.y = 1.64;
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.98, 8), mats.goldFoil);
+  spire.position.y = 2.26;
   spire.castShadow = true;
-  const sunDisc = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), mats.goldFoil);
-  sunDisc.position.y = 2.78;
-  group.add(plinth1, plinth2, bell, neck, spire, sunDisc);
+  const sunDisc = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), mats.crimsonTab);
+  sunDisc.position.y = 2.84;
+  group.add(plinth1, plinth2, bell, lotusBand, goldTrim, neck, spire, sunDisc);
 
-  // Two prayer-flag poles strung with 5-color Wind-Horse Prayer Flags (蓝白红绿黄五彩经幡!)
-  const poleA = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 2.45, 6), mats.kraftDark);
-  poleA.position.set(-1.45, 1.22, 0.35);
-  const poleB = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 2.35, 6), mats.kraftDark);
-  poleB.position.set(1.48, 1.18, 0.35);
+  // Two prayer-flag poles strung with bold fluttering 5-color Wind-Horse Prayer Flags (蓝白红绿黄五彩经幡!)
+  const poleA = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 2.55, 6), mats.crimsonTab);
+  poleA.position.set(-1.62, 1.28, 0.35);
+  const poleB = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 2.45, 6), mats.crimsonTab);
+  poleB.position.set(1.65, 1.22, 0.35);
   group.add(poleA, poleB);
 
-  const flagColors = [0x3b72b5, 0xfaf6ec, 0xc93b32, 0x458f58, 0xe8b941];
+  const flagColors = [0x2b6cb8, 0xfaf5e8, 0xd4372c, 0x3f8f54, 0xebb636];
   const flags = [];
-  for (let i = 0; i < 10; i++) {
-    const u = (i + 0.5) / 10;
-    const fx = THREE.MathUtils.lerp(-1.38, 1.40, u);
-    const sag = Math.sin(u * Math.PI) * 0.42;
-    const fy = 2.22 - sag;
+  for (let i = 0; i < 12; i++) {
+    const u = (i + 0.5) / 12;
+    const fx = THREE.MathUtils.lerp(-1.54, 1.56, u);
+    const sag = Math.sin(u * Math.PI) * 0.48;
+    const fy = 2.34 - sag;
     const fMat = mats.makeCard(flagColors[i % 5], { doubleSide: true, noSeason: true });
-    const fm = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.30), fMat);
-    fm.position.set(fx, fy - 0.14, 0.36);
+    const fm = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.38), fMat);
+    fm.position.set(fx, fy - 0.16, 0.36);
     fm.castShadow = true;
     group.add(fm);
     flags.push({ mesh: fm, phase: seed + i * 0.65 });
@@ -518,12 +612,17 @@ function drawYakArt(ctx, w, h, flip = false) {
   ctx.beginPath(); ctx.moveTo(192, h - 124); ctx.quadraticCurveTo(218, h - 154, 204, h - 168); ctx.stroke();
   ctx.strokeStyle = '#efe6d4'; ctx.lineWidth = 6;
   ctx.beginPath(); ctx.moveTo(192, h - 124); ctx.quadraticCurveTo(218, h - 154, 204, h - 168); ctx.stroke();
-  // Festive Tibetan red & gold neck tassel
+  // Festive Tibetan crimson-and-saffron woven saddle blanket & red neck tassel (pops warmly on blue snow!)
   drawCutLayer(ctx, (c) => {
-    c.moveTo(176, h - 114); c.lineTo(196, h - 86); c.lineTo(180, h - 78); c.lineTo(164, h - 104); c.closePath();
-  }, '#c8372c', { shadow: true, lip: false, outline: INK });
-  ctx.fillStyle = '#f2c85b';
-  ctx.beginPath(); ctx.arc(182, h - 94, 5.5, 0, Math.PI * 2); ctx.fill();
+    c.moveTo(96, h - 134); c.lineTo(164, h - 134); c.lineTo(170, h - 94); c.lineTo(90, h - 94); c.closePath();
+  }, '#cf362b', { shadow: true, lip: true, outline: INK });
+  ctx.fillStyle = '#f2c44d';
+  ctx.fillRect(96, h - 118, 66, 8);
+  drawCutLayer(ctx, (c) => {
+    c.moveTo(176, h - 114); c.lineTo(198, h - 82); c.lineTo(180, h - 74); c.lineTo(162, h - 104); c.closePath();
+  }, '#d4372c', { shadow: true, lip: false, outline: INK });
+  ctx.fillStyle = '#f5ca52';
+  ctx.beginPath(); ctx.arc(182, h - 92, 6.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 

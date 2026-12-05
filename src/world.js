@@ -1629,14 +1629,16 @@ export class PopupWorldManager {
         yield;
       }
     } else {
-      const featCount = 2 + (rng() > 0.5 ? 1 : 0);
+      const featCount = chapterIdx === 2 ? 3 : 2 + (rng() > 0.5 ? 1 : 0);
       for (let gf = 0; gf < featCount; gf++) {
-        for (let tries = 0; tries < 5; tries++) {
+        for (let tries = 0; tries < 6; tries++) {
           const gz = zMax - 1.4 - rng() * (CHUNK_LEN - 2.8);
           const gx = -halfW + 2.5 + rng() * (halfW * 2 - 5.0);
-          if (!isSpotClear(gx, gz, 1.9, 0.2)) continue;
+          // Strict flat-floor guard in Ch.III canyon so sandstone slabs never clip canyon slopes!
+          if (!isSpotClear(gx, gz, 1.9, chapterIdx === 2 ? 0.04 : 0.2)) continue;
+          if (chapterIdx === 2 && getTerrainHeight(gx, gz) > 0.04) continue;
           const feat = createChapterGroundFeature(this.mats, chapterIdx, chunkIdx * 13.7 + gf * 5.1 + SEED_PHASE, this.clipPlanes);
-          feat.position.set(gx, getFootprintGroundY(gx, gz, 1.0) + 0.002, gz);
+          feat.position.set(gx, getFootprintGroundY(gx, gz, 1.0) + 0.004, gz);
           feat.rotation.y = rng() * Math.PI * 2;
           decor.add(feat);
           occupiedSpots.push({ x: gx, z: gz, r: 1.5 });
@@ -1650,8 +1652,8 @@ export class PopupWorldManager {
     }
     yield;
 
-    // 1. Chapter-authentic ambient vignettes clustered into little hamlets
-    const accentCount = chapterIdx === 1 ? 3 : 2 + (rng() > 0.55 ? 1 : 0);
+    // 1. Chapter-authentic ambient vignettes clustered into little hamlets (packed sharp band!)
+    const accentCount = chapterIdx === 1 || chapterIdx === 2 ? 4 : 3;
     for (let ac = 0; ac < accentCount; ac++) {
       for (let tries = 0; tries < 6; tries++) {
         const az = zMax - 1.4 - rng() * (CHUNK_LEN - 2.8);
@@ -1736,7 +1738,7 @@ export class PopupWorldManager {
           const hedge = u < 0.45 || u > plotW - 0.45 ? 0.5 : 0;
           prob = Math.max(hedge * smooth01(0.3, 0.5, patch), smooth01(0.66, 0.8, patch) * 0.55);
         } else if (chapterIdx === 2) {
-          prob = h > 1.0 ? smooth01(0.42, 0.62, patch) * 0.55 : (h < 0.02 ? smooth01(0.6, 0.75, patch) * 0.25 : 0);
+          prob = h > 1.0 ? smooth01(0.38, 0.58, patch) * 0.62 : (h < 0.02 ? smooth01(0.45, 0.65, patch) * 0.42 : 0);
         } else {
           prob = smooth01(0.34, 0.56, patch) * (h < 0.05 ? 0.3 : 0.75);
         }
@@ -1797,9 +1799,9 @@ export class PopupWorldManager {
         const yaw = rng() * Math.PI * 2;
         const k2 = rng();
         if (chapterIdx === 0) {
-          if (r < 0.34) cover.push({ kind: 'tuft', x: jx, y, z: jz, s: 0.8 + k2 * 0.7, yaw, tint: 0.85 + k2 * 0.25 });
-          else if (r < 0.5) cover.push({ kind: 'flower', x: jx, y, z: jz, s: 0.8 + k2 * 0.5, yaw, color: Math.floor(k2 * 5) });
-          else if (r < 0.54) cover.push({ kind: 'pebble', x: jx, y, z: jz, s: 0.8 + k2, yaw, tint: 0.9 + k2 * 0.15 });
+          if (r < 0.38) cover.push({ kind: 'tuft', x: jx, y, z: jz, s: 0.85 + k2 * 0.75, yaw, tint: 0.85 + k2 * 0.25 });
+          else if (r < 0.54) cover.push({ kind: 'flower', x: jx, y, z: jz, s: 0.85 + k2 * 0.55, yaw, color: Math.floor(k2 * 5) });
+          else if (r < 0.59) cover.push({ kind: 'pebble', x: jx, y, z: jz, s: 0.85 + k2, yaw, tint: 0.9 + k2 * 0.15 });
         } else if (chapterIdx === 1) {
           if (r < 0.34) cover.push({ kind: 'meadow', x: jx, y, z: jz, s: 0.8 + k2 * 0.8, yaw, tint: 0.88 + k2 * 0.22 });
           else if (r < 0.58) cover.push({ kind: 'flower', x: jx, y, z: jz, s: 0.75 + k2 * 0.55, yaw, color: Math.floor(k2 * 5) });
@@ -1807,21 +1809,23 @@ export class PopupWorldManager {
           const slope = getTerrainSlope(jx, jz, h);
           if (slope > 0.55) continue;
           if (h < 0.03) {
-            if (r < 0.14) cover.push({ kind: 'pebble', x: jx, y, z: jz, s: 0.8 + k2 * 1.2, yaw, tint: 0.95 + k2 * 0.12 });
-            else if (r < 0.24) cover.push({ kind: 'sage', x: jx, y, z: jz, s: 0.7 + k2 * 0.6, yaw, tint: 0.9 + k2 * 0.2 });
+            if (r < 0.20) cover.push({ kind: 'sandrock', x: jx, y, z: jz, s: 0.8 + k2 * 1.15, yaw, tint: 0.92 + k2 * 0.16 });
+            else if (r < 0.36) cover.push({ kind: 'sage', x: jx, y, z: jz, s: 0.85 + k2 * 0.7, yaw, tint: 0.9 + k2 * 0.2 });
+            else if (r < 0.48) cover.push({ kind: 'shrub', x: jx, y, z: jz, s: 0.85 + k2 * 0.65, yaw, tint: 0.9 + k2 * 0.2 });
+            else if (r < 0.56) cover.push({ kind: 'pebble', x: jx, y, z: jz, s: 0.85 + k2 * 1.1, yaw, tint: 0.94 + k2 * 0.12 });
           } else {
-            if (r < 0.2) cover.push({ kind: 'sage', x: jx, y, z: jz, s: 0.8 + k2 * 0.7, yaw, tint: 0.88 + k2 * 0.2 });
-            else if (r < 0.27) cover.push({ kind: 'sandrock', x: jx, y, z: jz, s: 0.7 + k2 * 1.1, yaw, tint: 0.9 + k2 * 0.15 });
-            else if (r < 0.34) cover.push({ kind: 'shrub', x: jx, y, z: jz, s: 0.8 + k2 * 0.6, yaw, tint: 0.9 + k2 * 0.2 });
+            if (r < 0.24) cover.push({ kind: 'sage', x: jx, y, z: jz, s: 0.85 + k2 * 0.75, yaw, tint: 0.88 + k2 * 0.2 });
+            else if (r < 0.38) cover.push({ kind: 'sandrock', x: jx, y, z: jz, s: 0.8 + k2 * 1.15, yaw, tint: 0.9 + k2 * 0.15 });
+            else if (r < 0.48) cover.push({ kind: 'shrub', x: jx, y, z: jz, s: 0.85 + k2 * 0.65, yaw, tint: 0.9 + k2 * 0.2 });
           }
         } else {
+          // Ch.IV Snow-Plateau: strictly snow-drifts & glacial alpine stones (ZERO green grass tufts in snow!)
           if (h < 0.35) {
-            if (r < 0.18) cover.push({ kind: 'tuft', x: jx, y, z: jz, s: 0.7 + k2 * 0.5, yaw, tint: 0.8 + k2 * 0.2 });
-            else if (r < 0.28) cover.push({ kind: 'mound', x: jx, y, z: jz, s: 0.8 + k2 * 0.9, yaw });
-            else if (r < 0.33) cover.push({ kind: 'rock', x: jx, y, z: jz, s: 0.7 + k2 * 0.9, yaw, tint: 0.9 + k2 * 0.15 });
+            if (r < 0.24) cover.push({ kind: 'mound', x: jx, y, z: jz, s: 0.85 + k2 * 1.0, yaw });
+            else if (r < 0.40) cover.push({ kind: 'rock', x: jx, y, z: jz, s: 0.75 + k2 * 1.0, yaw, tint: 0.88 + k2 * 0.16 });
           } else {
-            if (r < 0.16) cover.push({ kind: 'mound', x: jx, y, z: jz, s: 0.9 + k2 * 1.1, yaw });
-            else if (r < 0.25) cover.push({ kind: 'rock', x: jx, y, z: jz, s: 0.8 + k2 * 1.2, yaw, tint: 0.85 + k2 * 0.2 });
+            if (r < 0.22) cover.push({ kind: 'mound', x: jx, y, z: jz, s: 0.9 + k2 * 1.15, yaw });
+            else if (r < 0.34) cover.push({ kind: 'rock', x: jx, y, z: jz, s: 0.85 + k2 * 1.2, yaw, tint: 0.85 + k2 * 0.2 });
           }
         }
       }

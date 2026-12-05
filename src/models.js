@@ -1900,11 +1900,19 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0, seed = 0)
     trunk.castShadow = true;
     inner.add(trunk);
 
-    const tiers = [
-      { x: -0.34 * s, y: 1.18 * s, z: 0.14 * s, sc: 0.92, mat: padMat, lean: 0.32 },
-      { x: 0.36 * s, y: 1.48 * s, z: -0.12 * s, sc: 0.85, mat: padAccent, lean: -0.36 },
-      { x: -0.04 * s, y: 1.88 * s, z: 0.02 * s, sc: 1.06, mat: padMat, lean: 0.08 }
-    ];
+    const isHuyang = variant === 'huyang';
+    const tiers = isHuyang
+      ? [
+          { x: -0.44 * s, y: 1.12 * s, z: 0.20 * s, sc: 1.26, mat: padMat, lean: 0.34 },
+          { x: 0.46 * s, y: 1.38 * s, z: -0.18 * s, sc: 1.22, mat: padAccent, lean: -0.36 },
+          { x: -0.18 * s, y: 1.66 * s, z: -0.22 * s, sc: 1.18, mat: padAccent, lean: 0.18 },
+          { x: 0.08 * s, y: 1.94 * s, z: 0.06 * s, sc: 1.34, mat: padMat, lean: -0.08 }
+        ]
+      : [
+          { x: -0.34 * s, y: 1.18 * s, z: 0.14 * s, sc: 0.98, mat: padMat, lean: 0.32 },
+          { x: 0.36 * s, y: 1.48 * s, z: -0.12 * s, sc: 0.92, mat: padAccent, lean: -0.36 },
+          { x: -0.04 * s, y: 1.88 * s, z: 0.02 * s, sc: 1.12, mat: padMat, lean: 0.08 }
+        ];
     tiers.forEach((tr, idx) => {
       const bough = new THREE.Mesh(P.gnarledBranchGeo, mats.kraftDark);
       bough.scale.set(0.65, 0.72, 0.65);

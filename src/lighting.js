@@ -13,13 +13,13 @@ export const LIGHTING_PRESETS = [
     bgHex: 0xc5d6d1,
     fogHex: 0xd0ded9,
     sunHex: 0xffe6cc,
-    sunIntensity: 1.76,
+    sunIntensity: 2.22,
     sunOffset: new THREE.Vector3(-22, 26, 20),
     hemiSky: 0xe6efe9,
-    hemiGround: 0xb2a58c,
-    hemiIntensity: 0.86,
+    hemiGround: 0x9e8c70,
+    hemiIntensity: 0.56,
     rimHex: 0xf2dcc2,
-    rimIntensity: 0.28,
+    rimIntensity: 0.38,
     lanternPower: 0.55,
     windowGlow: 0.56,
     bloomStrength: 0.02,
@@ -32,13 +32,13 @@ export const LIGHTING_PRESETS = [
     bgHex: 0xd9d2bd,
     fogHex: 0xe2dbc7,
     sunHex: 0xffdcb2,
-    sunIntensity: 1.84,
+    sunIntensity: 2.30,
     sunOffset: new THREE.Vector3(-18, 28, 22),
     hemiSky: 0xfff0da,
-    hemiGround: 0xb89c78,
-    hemiIntensity: 0.86,
+    hemiGround: 0xa4855e,
+    hemiIntensity: 0.56,
     rimHex: 0xf2dcc2,
-    rimIntensity: 0.26,
+    rimIntensity: 0.36,
     lanternPower: 0.45,
     windowGlow: 0.50,
     bloomStrength: 0.02,
@@ -51,13 +51,13 @@ export const LIGHTING_PRESETS = [
     bgHex: 0xd4beb1,
     fogHex: 0xdec8ba,
     sunHex: 0xffc890,
-    sunIntensity: 1.82,
+    sunIntensity: 2.28,
     sunOffset: new THREE.Vector3(-26, 17, 19),
     hemiSky: 0xb9bcd8,
-    hemiGround: 0xa67456,
-    hemiIntensity: 0.80,
+    hemiGround: 0x8f5b3f,
+    hemiIntensity: 0.54,
     rimHex: 0xb9bcd8,
-    rimIntensity: 0.30,
+    rimIntensity: 0.40,
     lanternPower: 0.92,
     windowGlow: 0.86,
     bloomStrength: 0.04,
@@ -70,13 +70,13 @@ export const LIGHTING_PRESETS = [
     bgHex: 0xbecfe0,
     fogHex: 0xc9d8e6,
     sunHex: 0xfbf0e0,
-    sunIntensity: 1.76,
+    sunIntensity: 2.22,
     sunOffset: new THREE.Vector3(20, 26, 20),
     hemiSky: 0xd6e6f5,
-    hemiGround: 0x7c94ba, // Papercraft snow-bright cool lilac-blue shadow bounce!
-    hemiIntensity: 0.86,
+    hemiGround: 0x7089b3, // Papercraft snow-bright cool lilac-blue shadow bounce!
+    hemiIntensity: 0.58,
     rimHex: 0xa4bbe0,
-    rimIntensity: 0.28,
+    rimIntensity: 0.36,
     lanternPower: 0.72,
     windowGlow: 0.72,
     bloomStrength: 0.025,
@@ -108,9 +108,9 @@ const CleanTiltShiftShader = {
     tDiffuse: { value: null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
     uFocusY: { value: 0.50 },
-    uFocusBand: { value: 0.34 },
-    uBlurMax: { value: 2.35 },
-    uVignette: { value: 0.10 }
+    uFocusBand: { value: 0.22 },
+    uBlurMax: { value: 9.5 },
+    uVignette: { value: 0.28 }
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -128,37 +128,65 @@ const CleanTiltShiftShader = {
     uniform float uVignette;
     varying vec2 vUv;
 
+    float paperHash(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+
     void main() {
-      // Wide razor-sharp center band so miniature details shine; gentle macro lens softness only at far fore/aft edges
-      float distFromFocus = abs(vUv.y - uFocusY);
-      float coc = smoothstep(uFocusBand * 0.65, uFocusBand * 1.85, distFromFocus);
+      // Papercraft macro tilt-shift lens (look.md §6-7): crisp ~42% center focus band,
+      // smooth miniature bokeh ramping at top & bottom edges (near gain 1.35x on bottom)
+      float dy = vUv.y - uFocusY;
+      float nearGain = dy < 0.0 ? 1.35 : 1.0;
+      float distFromFocus = abs(dy) * nearGain;
+      float coc = smoothstep(uFocusBand * 0.78, uFocusBand * 2.15, distFromFocus);
       float radius = coc * uBlurMax;
 
       vec2 texel = 1.0 / uResolution;
-      vec4 sum = texture2D(tDiffuse, vUv);
-      float totalW = 1.0;
+      vec4 centerSample = texture2D(tDiffuse, vUv);
+      vec3 col = centerSample.rgb;
 
-      if (radius > 0.15) {
-        const int TAPS = 10;
+      if (radius > 0.25) {
+        vec3 sum = col * 1.1;
+        float totalW = 1.1;
+        const int TAPS = 16;
         for (int i = 0; i < TAPS; i++) {
-          float fi = float(i) + 1.0;
+          float fi = float(i) + 0.5;
           float ang = fi * 2.39996323;
-          float r = sqrt(fi / float(TAPS)) * radius;
+          float rNorm = pow(fi / float(TAPS), 0.72);
+          float r = rNorm * radius;
           vec2 offset = vec2(cos(ang), sin(ang)) * r * texel;
-          vec4 sampleCol = texture2D(tDiffuse, clamp(vUv + offset, 0.001, 0.999));
-          sum += sampleCol;
-          totalW += 1.0;
+          vec3 s = texture2D(tDiffuse, clamp(vUv + offset, 0.001, 0.999)).rgb;
+          float w = 0.75 + 0.25 * rNorm;
+          sum += s * w;
+          totalW += w;
         }
+        col = sum / totalW;
+      } else {
+        // Gentle in-band unsharp mask (look.md §7.2) so printed paper motifs stay razor-crisp!
+        vec3 blur4 = (
+          texture2D(tDiffuse, clamp(vUv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb +
+          texture2D(tDiffuse, clamp(vUv - vec2(texel.x, 0.0), 0.001, 0.999)).rgb +
+          texture2D(tDiffuse, clamp(vUv + vec2(0.0, texel.y), 0.001, 0.999)).rgb +
+          texture2D(tDiffuse, clamp(vUv - vec2(0.0, texel.y), 0.001, 0.999)).rgb
+        ) * 0.25;
+        vec3 detail = clamp(col - blur4, -0.18, 0.18);
+        col = clamp(col + detail * (0.26 * (1.0 - coc)), 0.0, 1.0);
       }
 
-      vec3 col = sum.rgb / totalW;
+      // Subtle cardstock paper tooth grain (~1.1% shaped by luma, softer inside blur)
+      float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      float g = (paperHash(floor(gl_FragCoord.xy)) - 0.5) * 0.026 * (1.0 - coc * 0.55) * (0.55 + 0.45 * luma);
+      col += vec3(g, g * 0.98, g * 0.94);
 
-      // Gentle warm artbook corner vignette (frames the folio & reduces edge glare)
+      // Gentle warm artbook corner vignette (keeps cornerCentre <= 1.15, never black)
       vec2 centered = vUv - 0.5;
-      float vig = 1.0 - dot(centered, centered) * 0.22;
-      col *= clamp(vig, 0.86, 1.0);
+      float r2 = dot(centered, centered);
+      float vig = 1.0 - r2 * (0.52 * uVignette / 0.28);
+      col *= mix(vec3(0.95, 0.92, 0.88), vec3(1.0), clamp(vig, 0.78, 1.0));
 
-      gl_FragColor = vec4(col, 1.0);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }
   `
 };
@@ -290,12 +318,12 @@ export function createLightingAndPostFX(renderer, scene, camera) {
     } else if (mode === 'balanced') {
       sunLight.castShadow = true;
       tiltShiftPass.enabled = true;
-      tiltShiftPass.uniforms.uBlurMax.value = 1.65;
+      tiltShiftPass.uniforms.uBlurMax.value = 6.0;
       renderer.shadowMap.autoUpdate = true;
     } else {
       sunLight.castShadow = true;
       tiltShiftPass.enabled = true;
-      tiltShiftPass.uniforms.uBlurMax.value = 2.35;
+      tiltShiftPass.uniforms.uBlurMax.value = 9.5;
       renderer.shadowMap.autoUpdate = true;
     }
   }

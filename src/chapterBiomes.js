@@ -226,19 +226,26 @@ export function createChapterGroundFeature(mats, chapterIdx, seed = 0, clipPlane
   }
 
   if (chapterIdx === 2) {
-    // Chapter III: 西北七彩丹霞 — 层状赤砂岩板与胡杨落叶石砾 (Danxia Terraced Mineral Slabs & Golden Huyang Leaf Drifts)
-    const slabMat = getClippedMat(pal.terracottaRoof, clipPlanes);
-    const sandMat = getClippedMat(pal.sandstoneWall, clipPlanes);
-    const ochreMat = getClippedMat(pal.teaOchre, clipPlanes);
-    const leafMat = getClippedMat(pal.wheatGold, clipPlanes);
+    // Chapter III: 西北七彩丹霞 — 层状赤砂岩板与胡杨落叶石砾 (polygonOffset prevents any slope z-fighting!)
+    const mkPoly = (mat) => {
+      const m = getClippedMat(mat, clipPlanes);
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -2;
+      m.polygonOffsetUnits = -4;
+      return m;
+    };
+    const slabMat = mkPoly(pal.terracottaRoof);
+    const sandMat = mkPoly(pal.sandstoneWall);
+    const ochreMat = mkPoly(pal.teaOchre);
+    const leafMat = mkPoly(pal.wheatGold);
     const count = 4 + Math.floor(hash(seed, 6) * 3);
     for (let i = 0; i < count; i++) {
-      const ox = (hash(seed, i * 3 + 1) - 0.5) * 2.6;
-      const oz = (hash(seed, i * 3 + 2) - 0.5) * 2.2;
+      const ox = (hash(seed, i * 3 + 1) - 0.5) * 2.2;
+      const oz = (hash(seed, i * 3 + 2) - 0.5) * 1.9;
       const matPick = i % 3 === 0 ? slabMat : (i % 3 === 1 ? sandMat : ochreMat);
       const slab = new THREE.Mesh(P.stripGeo, matPick);
-      slab.scale.set(0.88 + hash(seed, i + 11) * 0.65, 0.85, 0.72 + hash(seed, i + 17) * 0.55);
-      slab.position.set(ox, 0.012 + (i % 2) * 0.004, oz);
+      slab.scale.set(0.76 + hash(seed, i + 11) * 0.52, 1.15, 0.64 + hash(seed, i + 17) * 0.44);
+      slab.position.set(ox, 0.022 + (i % 2) * 0.006, oz);
       slab.rotation.y = (hash(seed, i + 23) - 0.5) * 0.16;
       slab.receiveShadow = true;
       group.add(slab);
@@ -248,9 +255,9 @@ export function createChapterGroundFeature(mats, chapterIdx, seed = 0, clipPlane
       const sc = 0.65 + hash(seed, p + 30) * 0.9;
       dot.scale.setScalar(sc);
       dot.position.set(
-        (hash(seed, p * 2 + 31) - 0.5) * 2.8,
-        0.029,
-        (hash(seed, p * 2 + 32) - 0.5) * 2.4
+        (hash(seed, p * 2 + 31) - 0.5) * 2.4,
+        0.042,
+        (hash(seed, p * 2 + 32) - 0.5) * 2.1
       );
       dot.rotation.z = hash(seed, p + 40) * Math.PI;
       group.add(dot);

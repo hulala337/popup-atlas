@@ -155,7 +155,7 @@ function getCoverAssets(clipPlanes) {
   const mk = (hex, seasonal = true, extra = {}) => {
     const m = new THREE.MeshStandardMaterial({
       color: hex,
-      roughness: 0.9,
+      roughness: 0.96,
       metalness: 0,
       flatShading: true,
       clippingPlanes: clipPlanes,
@@ -186,11 +186,11 @@ function getCoverAssets(clipPlanes) {
     meadowMat: mk(0x9cc277),
     flowerMat: mk(0xffffff, false),
     pebbleMat: mk(0xc2bcae, false),
-    shrubMat: mk(0x8f9c62),
-    sageMat: mk(0xa7ab78),
-    snowMat: mk(0xe6ecef, false, { roughness: 0.95 }),
+    shrubMat: mk(0xc47b43, false),    // Warm Northwest desert tamarisk scrub (zero green lawn bushes in Danxia!)
+    sageMat: mk(0xcfa168, false),     // Sun-baked Gobi ochre scrub
+    snowMat: mk(0xe6ecef, false, { roughness: 0.96 }),
     rockMat: mk(0x9aa6ad, false),
-    sandRockMat: mk(0xc49a72, false)
+    sandRockMat: mk(0xbd6846, false)  // Danxia mineral terracotta-ochre rock outcrop
   };
   return COVER;
 }

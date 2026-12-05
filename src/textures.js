@@ -17,16 +17,16 @@ export function createPaperTextures() {
   const img = ctx.createImageData(size, size);
   const data = img.data;
   for (let y = 0; y < size; y++) {
-    const laidLine = Math.sin((y / size) * Math.PI * 120) * 3.5;
+    const laidLine = Math.sin((y / size) * Math.PI * 128) * 5.2;
     for (let x = 0; x < size; x++) {
       const idx = (y * size + x) * 4;
-      const n1 = hash2(x * 0.6, y * 0.6) * 12;
-      const n2 = hash2(Math.floor(x * 0.15), Math.floor(y * 0.15)) * 9;
-      const fleck = hash2(x * 1.3, y * 1.7) > 0.997 ? -14 : 0;
-      const v = Math.max(222, Math.min(255, 244 + laidLine * 0.5 + (n1 + n2) * 0.45 - 6 + fleck));
+      const n1 = hash2(x * 0.65, y * 0.65) * 18;
+      const n2 = hash2(Math.floor(x * 0.14), Math.floor(y * 0.14)) * 14;
+      const fleck = hash2(x * 1.3, y * 1.7) > 0.994 ? -22 : 0;
+      const v = Math.max(212, Math.min(255, 242 + laidLine * 0.65 + (n1 + n2) * 0.55 - 10 + fleck));
       data[idx] = v;
-      data[idx + 1] = Math.max(220, v - 1);
-      data[idx + 2] = Math.max(216, v - 3);
+      data[idx + 1] = Math.max(208, v - 2);
+      data[idx + 2] = Math.max(202, v - 5);
       data[idx + 3] = 255;
     }
   }
@@ -259,15 +259,15 @@ export function createPaperTextures() {
   walnutMap.repeat.set(7, 7);
   walnutMap.colorSpace = THREE.SRGBColorSpace;
 
-  // 5. Crisp Subtle Contact Ambient Occlusion Shadow Texture
+  // 5. Warm-Umber Contact Ambient Occlusion Shadow Texture (papercraft aoTint #5a3214!)
   const aoCanvas = document.createElement('canvas');
   aoCanvas.width = 128;
   aoCanvas.height = 128;
   const actx = aoCanvas.getContext('2d');
   const rad = actx.createRadialGradient(64, 64, 4, 64, 64, 60);
-  rad.addColorStop(0.0, 'rgba(48, 56, 52, 0.38)');
-  rad.addColorStop(0.48, 'rgba(58, 66, 62, 0.16)');
-  rad.addColorStop(1.0, 'rgba(58, 66, 62, 0.0)');
+  rad.addColorStop(0.0, 'rgba(66, 38, 18, 0.56)');
+  rad.addColorStop(0.50, 'rgba(78, 48, 24, 0.24)');
+  rad.addColorStop(1.0, 'rgba(78, 48, 24, 0.0)');
   actx.fillStyle = rad;
   actx.fillRect(0, 0, 128, 128);
   const softShadowMap = new THREE.CanvasTexture(aoCanvas);
@@ -355,11 +355,7 @@ export function createPaperMaterialLibrary(maps) {
     roofSlate: makeCard(0x3c4d59, { bumpScale: 0.018 }),      // 江南青黛瓦
     ivoryCard: makeCard(0xf7f0df, { bumpScale: 0.014 }),      // 仿古熟宣
     parchmentWarm: makeCard(0xebdcbc, { bumpScale: 0.016 }),  // 淡赭宣纸
-    goldFoil: new THREE.MeshStandardMaterial({
-      color: 0xdfb152,
-      roughness: 0.36,
-      metalness: 0.56
-    }),
+    goldFoil: makeCard(0xe2b14a, { roughness: 0.86, metalness: 0.08, bumpScale: 0.014, noSeason: true }),
     crimsonTab: makeCard(0xbf372c, { bumpScale: 0.016 }),     // 朱砂官红
     // Guofeng Botanical Mineral Foliage (青松·墨竹·绯桃·金杏·丹枫·寒松)
     pineDeep: makeCard(0x2f6853, { bumpScale: 0.018 }),
