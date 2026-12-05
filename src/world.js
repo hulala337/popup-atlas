@@ -35,6 +35,14 @@ import {
   createRiversideReedsAndRocks,
   createFlutteringButterflies
 } from './atmosphere.js';
+import { createPaperRill } from './alcoveRewards.js';
+
+// Local (vignette frame, rotated by rotY) -> world helper for pop-up pivots
+function vignetteToWorld(px, pz, rotY, lx, ly, lz) {
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  return new THREE.Vector3(px + lx * c + lz * s, 0.06 + ly, pz - lx * s + lz * c);
+}
 
 export const CHUNK_LEN = 12;
 
@@ -193,6 +201,8 @@ export class PopupWorldManager {
     const wonders = [];
     const animatedNodes = [];
     const floatingBoats = [];
+    const interactives = [];
+    const rillSpots = [];
 
     const halfW = BOOK_WIDTH * 0.5 - 1.5;
     const samples = 18;
@@ -661,7 +671,7 @@ export class PopupWorldManager {
     }
 
     // Stone Quay Courtyard or Roadside Milestone & Parasol Bench along Main Branch
-    if (localIdx === 2 || localIdx === 5 || localIdx === 8) {
+    if (localIdx === 2 || localIdx === 8) {
       const quayZ = zMid + 2.8;
       const quayX = getRiverCenterX(quayZ) + getRiverHalfWidth(quayZ) + 1.55;
       if (quayX < halfW - 2.8) {
@@ -725,10 +735,23 @@ export class PopupWorldManager {
           chunkGroup.add(branchPath);
 
           const vig = createSubBranchVignette(this.mats, subSpec.type, Math.abs(chunkIdx) * 3.7 + 1);
-          addPopup(vig, destX, destZ, {
+          const vigItem = addPopup(vig, destX, destZ, {
             rotY: 0.28,
             nameEn: subSpec.en,
             nameZh: subSpec.zh
+          });
+          interactives.push({
+            key: `${chunkIdx}:${subSpec.type}`,
+            chunkIdx,
+            type: subSpec.type,
+            x: destX,
+            z: destZ,
+            rotY: 0.28,
+            pivot: vigItem.pivot,
+            popup: vigItem,
+            animatedNodes,
+            nameZh: subSpec.zh,
+            nameEn: subSpec.en
           });
 
           if (subSpec.type === 'tea_pavilion' || subSpec.type === 'flower_terraces') {
@@ -772,11 +795,62 @@ export class PopupWorldManager {
             ? createTributaryWaterfall(this.mats, 1)
             : createSubBranchVignette(this.mats, subSpec.type, Math.abs(chunkIdx) * 4.3 + 2);
 
-          addPopup(rightNode, destX, destZ, {
-            rotY: -0.35,
+          const rightRotY = -0.35;
+          const rightItem = addPopup(rightNode, destX, destZ, {
+            rotY: rightRotY,
             nameEn: subSpec.en,
             nameZh: subSpec.zh
           });
+
+          const rec = {
+            key: `${chunkIdx}:${subSpec.type}`,
+            chunkIdx,
+            type: subSpec.type,
+            x: destX,
+            z: destZ,
+            rotY: rightRotY,
+            pivot: rightItem.pivot,
+            popup: rightItem,
+            animatedNodes,
+            nameZh: subSpec.zh,
+            nameEn: subSpec.en
+          };
+
+          if (subSpec.type === 'waterfall') {
+            // Wish-boat route down the three tiers (vignette-local, world units)
+            const cascadeLocal = [
+              [0, 1.95, -0.74], [0, 1.47, -0.46], [0, 1.47, -0.31],
+              [0, 0.86, -0.11], [0, 0.85, 0.0], [0.04, 0.14, 0.26],
+              [0.02, 0.12, 0.6], [0, 0.11, 0.92]
+            ];
+            rec.cascadePoints = cascadeLocal.map(([lx, ly, lz]) => vignetteToWorld(destX, destZ, rightRotY, lx, ly, lz));
+
+            // Paper rill: splash lagoon -> main river (kept on the near side of the branch path)
+            const exitP = rec.cascadePoints[rec.cascadePoints.length - 1];
+            const zR = forkZ + 0.55;
+            const riverEdge = getRiverCenterX(zR) + getRiverHalfWidth(zR);
+            const endP = new THREE.Vector3(riverEdge + 0.12, 0.078, zR);
+            const aP = new THREE.Vector3(
+              THREE.MathUtils.lerp(exitP.x, endP.x, 0.3),
+              0.078,
+              THREE.MathUtils.lerp(exitP.z, endP.z, 0.3) + 0.55
+            );
+            const bP = new THREE.Vector3(
+              THREE.MathUtils.lerp(exitP.x, endP.x, 0.68),
+              0.078,
+              THREE.MathUtils.lerp(exitP.z, endP.z, 0.68) + 0.4
+            );
+            const startP = new THREE.Vector3(exitP.x, 0.078, exitP.z + 0.05);
+            rec.rillPoints = [startP, aP, bP, endP];
+            const rill = createPaperRill(rec.rillPoints.map((p) => p.clone()), this.mats, {
+              rim: this.clippedCutRim,
+              bank: this.clippedRiverMats[1],
+              water: this.clippedRiverMats[3]
+            });
+            chunkGroup.add(rill);
+            rillSpots.push(startP, aP, bP, endP);
+          }
+          interactives.push(rec);
 
           if (subSpec.type === 'flower_terraces') {
             const bflies = createFlutteringButterflies(this.mats, chunkIdx * 4.1);
@@ -804,6 +878,7 @@ export class PopupWorldManager {
     // F. DENSE MINIATURE BOTANICAL GROVES (Collision-free spacing!)
     // ------------------------------------------------------------------------
     const occupiedSpots = popups.map((p) => ({ x: p.worldX, z: p.worldZ, r: 2.05 }));
+    rillSpots.forEach((p) => occupiedSpots.push({ x: p.x, z: p.z, r: 1.0 }));
 
     for (let t = 0; t < 18; t++) {
       const tz = zMax - (t + 0.5) * (CHUNK_LEN / 18);
@@ -881,13 +956,18 @@ export class PopupWorldManager {
       bridges,
       wonders,
       animatedNodes,
-      floatingBoats
+      floatingBoats,
+      interactives
     };
     this.chunks.set(chunkIdx, chunkData);
+    if (this.callbacks.onAlcoveBuilt) {
+      interactives.forEach((rec) => this.callbacks.onAlcoveBuilt(rec));
+    }
     return chunkData;
   }
 
   disposeChunk(chunk) {
+    if (this.callbacks.onChunkDisposed) this.callbacks.onChunkDisposed(chunk.idx);
     this.worldGroup.remove(chunk.group);
     chunk.group.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();

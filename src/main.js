@@ -5,12 +5,17 @@ import { createLightingAndPostFX } from './lighting.js';
 import { createGrandAtlasBook, BOOK_WIDTH } from './bookBase.js';
 import { createPapercraftTraveler } from './models.js';
 import { PaperBreezeParticleSystem } from './atmosphere.js';
+import { SeasonSystem, SEASONS } from './seasons.js';
+import { AlcoveDirector } from './alcoveDirector.js';
+import { WishBoatFleet, CraneFlock } from './alcoveRewards.js';
 import {
   PopupWorldManager,
   CHAPTERS,
   WONDERS_CATALOG,
   CHUNK_LEN,
-  getRoadCenterX
+  getRoadCenterX,
+  getRiverCenterX,
+  getRiverHalfWidth
 } from './world.js';
 
 const I18N = {
@@ -26,7 +31,7 @@ const I18N = {
     waveBtn: '翻折波 [G]',
     photoBtn: '明信片 [R]',
     langBtn: 'EN',
-    hint: 'WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 · 右键拖拽/滚轮调微距视角',
+    hint: 'WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 / 秘境雅事 · 右键拖拽/滚轮调微距视角',
     modeWalk: '提灯漫步',
     modeBoat: '折纸轻舟',
     modeGlide: '折纸滑翔翼',
@@ -39,7 +44,11 @@ const I18N = {
     stampToastPrefix: '已加盖奇观藏书章 · ',
     postcardTitle: '微距折纸明信片 · 实时渲染定格',
     postcardHint: '按 [R] 或点击空白处返回漫游 · 点击右侧按钮保存高清 PNG',
-    downloadSnap: '保存明信片 PNG'
+    downloadSnap: '保存明信片 PNG',
+    alcovesLabel: '雅趣',
+    seasonNatural: '时令 · 随章',
+    seasonPrefix: '时令 · ',
+    seasonToast: '四季更迭 · 书页已入'
   },
   en: {
     title: 'POP-UP ATLAS · MINIATURE EDITION',
@@ -53,7 +62,7 @@ const I18N = {
     waveBtn: 'Fold Wave [G]',
     photoBtn: 'Postcard [R]',
     langBtn: '中文',
-    hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab · Right-Drag / Scroll',
+    hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab / Alcove Pastime · Right-Drag / Scroll',
     modeWalk: 'Miniature Walk',
     modeBoat: 'Origami Boat',
     modeGlide: 'Origami Glider',
@@ -66,7 +75,11 @@ const I18N = {
     stampToastPrefix: 'Wonder Seal Stamped · ',
     postcardTitle: 'Macro Papercraft Postcard · Live WebGL Capture',
     postcardHint: 'Press [R] or Click Outside to Resume · Save Snapshot Right',
-    downloadSnap: 'Save Postcard PNG'
+    downloadSnap: 'Save Postcard PNG',
+    alcovesLabel: 'Pastimes',
+    seasonNatural: 'Season · Natural',
+    seasonPrefix: 'Season · ',
+    seasonToast: 'The seasons turn · Now'
   }
 };
 
@@ -105,6 +118,11 @@ scene.add(traveler.root);
 // Chapter-reactive drifting origami petals, ginkgo fans, maple leaves & snowflakes!
 const breezeParticles = new PaperBreezeParticleSystem(scene, mats);
 
+// Four-season system, crane flights & wish-boat flotilla (secret alcove rewards)
+const seasons = new SeasonSystem({ lighting, audio });
+const cranes = new CraneFlock(scene, mats);
+const fleet = new WishBoatFleet(scene, mats, audio, { getRiverCenterX, getRiverHalfWidth }, cranes);
+
 // Crisp coral-vermilion ink target ring on ivory paper
 const targetRingGeo = new THREE.RingGeometry(0.18, 0.25, 24);
 targetRingGeo.rotateX(-Math.PI / 2);
@@ -133,6 +151,29 @@ let cameraZoom = 1.0;
 let isRightDragging = false;
 let dragPrevX = 0;
 
+// Secret alcove mini-game director (created before the world so chunks can register alcoves)
+if (new URLSearchParams(location.search).get('reset') === '1') {
+  try { localStorage.removeItem('popupAtlas.alcoves.v1'); } catch (e) { /* ignore */ }
+}
+const director = new AlcoveDirector({
+  mats,
+  audio,
+  getLang: () => lang,
+  onOpenChange: (open) => {
+    keys.clear();
+    walkTarget = null;
+    playerVel.set(0, 0, 0);
+    document.body.classList.toggle('mg-open', open);
+    if (open) document.getElementById('ui-prompt').classList.remove('visible');
+  },
+  onReward: (type, result, record) => applyAlcoveReward(type, result, record)
+});
+
+// Restore a previously chosen season instantly (materials created later adopt it automatically)
+if (director.state.season) {
+  seasons.setSeason(director.state.season, { instant: true });
+}
+
 const world = new PopupWorldManager(scene, maps, mats, audio, {
   onWonderDiscovered: (info) => {
     showStampToast(info);
@@ -141,8 +182,52 @@ const world = new PopupWorldManager(scene, maps, mats, audio, {
   },
   onRelicCollected: () => updateCountersUI(),
   onLanternLit: () => updateCountersUI(),
-  onPullTabActivated: () => updateCountersUI()
+  onPullTabActivated: () => updateCountersUI(),
+  onAlcoveBuilt: (rec) => director.onAlcoveBuilt(rec),
+  onChunkDisposed: (idx) => director.onChunkDisposed(idx)
 });
+
+function applyAlcoveReward(type, result, record) {
+  const p = result.payload || {};
+  world.collectedRelics += result.stars || 1;
+  const origin = new THREE.Vector3(record.x, 0.9, record.z);
+  switch (type) {
+    case 'tea_pavilion':
+      if (p.season) {
+        seasons.setSeason(p.season);
+        director.refreshSeasonSteles(p.season);
+        world.triggerPageFoldWave(traveler.root.position.z);
+        showSeasonToast(p.season);
+      }
+      cranes.spawn(origin, 2, { lift: 1.1 });
+      break;
+    case 'waterfall':
+      fleet.launchFromWaterfall(record, p.wish || { char: '愿' }, p.paperColor || '#ffffff');
+      break;
+    case 'flower_terraces':
+      cranes.spawn(origin, 1, { lift: 0.9 });
+      audio.success();
+      break;
+    case 'mountain_shrine':
+      cranes.spawn(origin, 1, { lift: 1.4 });
+      audio.bell(660, 0.08);
+      break;
+    case 'woodland_booknook':
+      cranes.spawn(origin, Math.max(2, Math.min(5, p.pages || 2)), { lift: 1.2 });
+      break;
+    case 'bamboo_grove':
+      fleet.launchLeafBoats(record.z + 0.6, 3 + Math.round((p.accuracy || 0) * 3));
+      audio.clack(1.0, 0.18);
+      break;
+    case 'glider_belvedere':
+      cranes.spawn(origin.clone().add(new THREE.Vector3(0, 1.2, 0)), 3, { lift: 1.3 });
+      break;
+    default:
+      break;
+  }
+  updateCountersUI();
+  renderLedgerGrid();
+}
 
 // UI Elements
 const elTitle = document.getElementById('ui-title');
@@ -202,6 +287,11 @@ function updateCountersUI() {
   document.getElementById('stat-stamps').textContent = `${t.stampsLabel} ${world.discoveredWonders.size}/8`;
   document.getElementById('stat-relics').textContent = `✦ ${t.relicsLabel} ${world.collectedRelics}`;
   document.getElementById('stat-lanterns').textContent = `☀ ${t.lanternsLabel} ${world.litLanterns}`;
+  document.getElementById('stat-alcoves').textContent = `❀ ${t.alcovesLabel} ${director.completedCount}/7`;
+  const sInfo = seasons.getInfo();
+  const elSeason = document.getElementById('stat-season');
+  elSeason.textContent = sInfo ? `${t.seasonPrefix}${lang === 'zh' ? sInfo.zh : sInfo.en}` : t.seasonNatural;
+  elSeason.classList.toggle('active', !!sInfo);
 
   const modeLabel =
     traversalMode === 'glide' ? t.modeGlide :
@@ -210,6 +300,16 @@ function updateCountersUI() {
 }
 
 let toastTimer = null;
+function showSeasonToast(seasonId) {
+  const t = I18N[lang];
+  const info = SEASONS.find((s) => s.id === seasonId);
+  if (!info) return;
+  elStampToast.textContent = `${t.seasonToast}「${lang === 'zh' ? info.zh : info.en}」`;
+  elStampToast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => elStampToast.classList.remove('show'), 3600);
+}
+
 function showStampToast(info) {
   const t = I18N[lang];
   const name = lang === 'zh' ? `${info.nameZh}「${info.sealZh}」` : info.nameEn;
@@ -239,6 +339,7 @@ function renderLedgerGrid() {
     `;
     elLedgerGrid.appendChild(card);
   });
+  director.renderLedger(document.getElementById('alcove-ledger'));
 }
 
 function jumpToChapter(chapterIdx) {
@@ -249,7 +350,7 @@ function jumpToChapter(chapterIdx) {
   walkTarget = null;
   traversalMode = 'walk';
   verticalVel = 0;
-  lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
+  if (!seasons.current) lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
   world.triggerPageFoldWave(targetZ);
   refreshUIText();
   document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
@@ -333,6 +434,18 @@ document.querySelectorAll('.chapter-tab').forEach((btn) => {
   });
 });
 
+// Season pill: click to return to the chapter's natural season
+document.getElementById('stat-season').addEventListener('click', () => {
+  if (!seasons.current) return;
+  const chapter = CHAPTERS.find((c) => c.id === Number(document.querySelector('.chapter-tab.active')?.dataset.ch || 0)) || CHAPTERS[0];
+  seasons.clear(chapter.lightingPreset);
+  director.state.season = null;
+  director.save();
+  director.refreshSeasonSteles(null);
+  audio.playPaperFold(0.9, 0.1);
+  updateCountersUI();
+});
+
 function startGliderJump() {
   audio.ensureContext();
   const pos = traveler.root.position;
@@ -355,6 +468,10 @@ function startGliderJump() {
 
 window.addEventListener('keydown', (e) => {
   audio.ensureContext();
+  if (director.isOpen) {
+    director.handleKeyDown(e);
+    return;
+  }
   const code = e.code;
 
   if (code === 'Space') {
@@ -364,7 +481,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (code === 'KeyE') {
     const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
-    if (nearTab) world.activatePullTab(nearTab);
+    if (nearTab) {
+      world.activatePullTab(nearTab);
+    } else {
+      const rec = director.findNearby(traveler.root.position);
+      if (rec) director.open(rec);
+    }
     return;
   }
   if (code === 'KeyL') {
@@ -399,6 +521,7 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
+  if (director.isOpen) director.handleKeyUp(e);
 });
 
 const raycaster = new THREE.Raycaster();
@@ -414,7 +537,7 @@ wrap.addEventListener('pointerdown', (e) => {
     dragPrevX = e.clientX;
     return;
   }
-  if (e.button !== 0 || ledgerOpen || postcardOpen) return;
+  if (e.button !== 0 || ledgerOpen || postcardOpen || director.isOpen) return;
 
   pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -430,6 +553,16 @@ wrap.addEventListener('pointerdown', (e) => {
       );
       if (distPlayer < 6.5) {
         world.activatePullTab(clickedTab);
+        return;
+      }
+    }
+
+    // Click a secret alcove to sit down and play its pastime
+    const clickedAlcove = director.findNearby(hit, 1.9);
+    if (clickedAlcove) {
+      const dPlayer = Math.hypot(clickedAlcove.x - traveler.root.position.x, clickedAlcove.z - traveler.root.position.z);
+      if (dPlayer < 6.5) {
+        director.open(clickedAlcove);
         return;
       }
     }
@@ -475,11 +608,60 @@ let displayedFps = 60;
 world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4);
 refreshUIText();
 
+// QA / sharing helpers: ?play=<alcove_type> opens that pastime directly
+window.__atlas = { director, world, traveler, seasons, fleet, cranes, jumpToChapter };
+{
+  const playType = new URLSearchParams(location.search).get('play');
+  if (playType) {
+    setTimeout(() => {
+      let rec = [...director.records.values()].find((r) => r.type === playType);
+      if (!rec) {
+        const pivot = new THREE.Group();
+        pivot.position.set(traveler.root.position.x - 2, 0.06, traveler.root.position.z - 1);
+        scene.add(pivot);
+        rec = { key: `debug:${playType}`, chunkIdx: 9999, type: playType, x: pivot.position.x, z: pivot.position.z, rotY: 0, pivot, animatedNodes: [] };
+        director.onAlcoveBuilt(rec);
+      }
+      director.open(rec);
+    }, 600);
+  }
+
+  // ?qa=<alcove_type> : teleport beside that alcove, complete it instantly with a sample
+  // result and auto-accept — used to verify the 3D consequences (boats, seasons, kites...)
+  const qaType = new URLSearchParams(location.search).get('qa');
+  if (qaType) {
+    const QA = {
+      tea_pavilion: { ch: 0, payload: { season: 'autumn', temperature: 82, froth: 1 } },
+      waterfall: { ch: 0, payload: { wish: { char: '安', lineZh: '愿行路皆平安', lineEn: 'Safe journeys always' }, paperColor: '#f4b2bd' } },
+      flower_terraces: { ch: 0, payload: { jars: 3, time: 30 } },
+      woodland_booknook: { ch: 0, payload: { pages: 5, storyZh: '林间书屋藏着一页会飞的地图。', storyEn: 'The book nook hides a map that can fly.' } },
+      glider_belvedere: { ch: 1, payload: { found: 6, items: [] } },
+      bamboo_grove: { ch: 2, payload: { accuracy: 0.9, perfect: 10, maxCombo: 12 } },
+      mountain_shrine: { ch: 2, payload: { rank: '大吉', rankEn: 'Great Blessing', number: 17, verseZh: '春水初生处，扁舟逐梦行。', verseEn: 'Where spring waters rise, a skiff chases dreams.' } }
+    };
+    const spec = QA[qaType];
+    if (spec) {
+      setTimeout(() => {
+        if (spec.ch > 0) jumpToChapter(spec.ch);
+        setTimeout(() => {
+          const rec = [...director.records.values()].find((r) => r.type === qaType);
+          if (!rec) return;
+          traveler.root.position.set(rec.x - (rec.rotY > 0 ? -2.4 : 2.6), 0.065, rec.z + 3.2);
+          setTimeout(() => {
+            director.debugComplete(qaType, { payload: spec.payload });
+            setTimeout(() => director.close(true), 2400);
+          }, 900);
+        }, 700);
+      }, 500);
+    }
+  }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
 
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
+  const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
+  lastTime = Math.max(lastTime, now);
   const time = now * 0.001;
 
   fpsAccum += dt;
@@ -589,8 +771,14 @@ function animate(now) {
   atlasBook.update(time, bookAnchorZ);
 
   const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.2);
-  if (nearTab) {
+  const nearAlcove = !nearTab && !director.isOpen ? director.findNearby(pos) : null;
+  if (director.isOpen) {
+    elPromptBanner.classList.remove('visible');
+  } else if (nearTab) {
     elPromptBanner.textContent = lang === 'zh' ? nearTab.promptZh : nearTab.promptEn;
+    elPromptBanner.classList.add('visible');
+  } else if (nearAlcove) {
+    elPromptBanner.textContent = director.promptFor(nearAlcove);
     elPromptBanner.classList.add('visible');
   } else if (activeUpdraft && traversalMode !== 'glide') {
     elPromptBanner.textContent = lang === 'zh'
@@ -621,7 +809,11 @@ function animate(now) {
   lighting.update(dt, new THREE.Vector3(0, 0, bookAnchorZ), mats);
 
   const ch = telemetry.activeChapter;
-  breezeParticles.update(dt, time, new THREE.Vector3(0, 0, bookAnchorZ), ch.id);
+  breezeParticles.update(dt, time, new THREE.Vector3(0, 0, bookAnchorZ), seasons.particleIndex(ch.id));
+  seasons.update(dt);
+  cranes.update(dt, time);
+  fleet.update(dt, time, bookAnchorZ);
+  director.update(dt, time);
   elChapterBadge.textContent = lang === 'zh' ? ch.titleZh : ch.titleEn;
   document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
     b.classList.toggle('active', idx === ch.id);
