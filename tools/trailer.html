@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pop-up Atlas · 30s Trailer Studio</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #1b2220; display: grid; place-items: center;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Serif SC", sans-serif;
+    }
+    #stage { width: 1280px; height: 720px; max-width: 100vw; max-height: 100vh; display: block; box-shadow: 0 18px 48px rgba(0,0,0,0.45); }
+    #status {
+      position: fixed; top: 12px; left: 12px; padding: 6px 12px; border-radius: 999px;
+      background: rgba(20, 28, 25, 0.78); color: #f6efe2; font-size: 12px; letter-spacing: 0.05em;
+    }
+    #download-btn {
+      position: fixed; top: 12px; right: 12px; padding: 7px 14px; border-radius: 999px;
+      background: #c83e32; color: #fffaf0; text-decoration: none; font-size: 12px; font-weight: 600;
+      display: none;
+    }
+  </style>
+  <script>window.__WASHI_PAGE_URI__ = '../assets/washi_atlas_page.jpg';</script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../vendor/three/build/three.module.min.js",
+        "three/addons/": "../vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="stage" width="1280" height="720"></canvas>
+  <div id="status">Preparing 3D Atlas Trailer...</div>
+  <a id="download-btn" download="popup-atlas-trailer-raw.webm">Download Raw WebM</a>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createPaperTextures, createPaperMaterialLibrary } from '../src/textures.js';
+    import { createLightingAndPostFX } from '../src/lighting.js';
+    import { createGrandAtlasBook } from '../src/bookBase.js';
+    import { createPapercraftTraveler } from '../src/models.js';
+    import { PaperBreezeParticleSystem } from '../src/atmosphere.js';
+    import { CraneFlock } from '../src/alcoveRewards.js';
+    import { StoryManager, SkyLanternFestival } from '../src/storySystem.js';
+    import {
+      PopupWorldManager,
+      CHAPTERS,
+      CHUNK_LEN,
+      getRoadCenterX,
+      getRiverCenterX,
+      getTerrainHeight
+    } from '../src/world.js';
+
+    const W = 1280, H = 720;
+    const DURATION = 30.0;
+    const stageCanvas = document.getElementById('stage');
+    const ctx = stageCanvas.getContext('2d');
+    const elStatus = document.getElementById('status');
+    const elDl = document.getElementById('download-btn');
+
+    // Offscreen WebGL renderer (1280x720 crisp 1:1)
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.localClippingEnabled = true;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xe3ecef, 0.0024);
+    const camera = new THREE.PerspectiveCamera(34, W / H, 0.4, 180);
+
+    const maps = createPaperTextures();
+    const mats = createPaperMaterialLibrary(maps);
+    const silentAudio = new Proxy({}, { get: () => () => {} });
+    const lighting = createLightingAndPostFX(renderer, scene, camera);
+
+    // Shadow-proxy layer routing
+    let shadowLayerPass = false;
+    Object.defineProperty(camera.layers, 'mask', {
+      get: () => (shadowLayerPass ? 3 : 1),
+      set: () => {}
+    });
+    scene.onBeforeRender = () => { shadowLayerPass = false; };
+    {
+      const sunShadow = lighting.sunLight.shadow;
+      const origUpdate = sunShadow.updateMatrices.bind(sunShadow);
+      sunShadow.updateMatrices = (light, vp) => {
+        shadowLayerPass = true;
+        origUpdate(light, vp);
+      };
+    }
+
+    const atlasBook = createGrandAtlasBook(maps, mats);
+    scene.add(atlasBook.root);
+
+    const traveler = createPapercraftTraveler(maps, mats);
+    scene.add(traveler.root);
+
+    const breeze = new PaperBreezeParticleSystem(scene, mats);
+    const cranes = new CraneFlock(scene, mats);
+    const story = new StoryManager({ getLang: () => 'zh' });
+    // Restore wonders visually so Windmill, Pagoda & Citadel stand in full glory for the trailer!
+    story.state.restored = { 0: true, 1: true, 2: true, 3: true };
+    const skyFestival = new SkyLanternFestival(scene, mats);
+    skyFestival.setActive(false);
+
+    const world = new PopupWorldManager(scene, maps, mats, silentAudio, {});
+    world.storyState = story;
+
+    // Load emblem image for opening/closing cards
+    const emblemImg = new Image();
+    emblemImg.src = '../assets/atlas_bookplate_emblem.jpg';
+
+    // Pre-build all 4 chapter zones so cuts have zero hitch!
+    elStatus.textContent = 'Pre-warming all 4 chapters...';
+    const warmCenters = [0, -1, -3, -4, -6, -7, -9, -10, -11];
+    for (const c of warmCenters) {
+      world.buildFullChunk(c);
+    }
+    world.syncStoryVisuals();
+
+    // Activate Ch.I & Ch.III stairs and Ch.IV flip-bridge so mechanisms shine in shots
+    for (const chunk of world.chunks.values()) {
+      for (const m of chunk.mechanisms || []) {
+        if (m.kind === 'accordion_stairs' || m.kind === 'flip_glacier_bridge') {
+          m.group.userData.activate();
+        }
+      }
+      for (const l of chunk.lanterns || []) {
+        l.group.userData.lightUp?.();
+      }
+    }
+
+    // 6-scene 30.0s storyboard
+    const SCENES = [
+      {
+        t0: 0.0, t1: 5.0, ch: 0, light: 0, festival: false, mode: 'walk',
+        tag: 'POP-UP ATLAS · 立体书漫游奇境',
+        title: '前方层峦翻起，身后折归书页',
+        sub: '晴风微缩折纸山河 · 自由漫步 3D 立体绘本',
+        isOpening: true,
+        posAt: (u) => {
+          const z = 1.8 - u * 6.0;
+          return { x: getRoadCenterX(z), y: 0.065, z, heading: Math.PI };
+        },
+        camAt: (u) => ({ yaw: -0.34 + u * 0.24, dist: 23.0 - u * 2.2, pitch: 1.02 })
+      },
+      {
+        t0: 5.0, t1: 10.0, ch: 0, light: 0, festival: false, mode: 'boat',
+        tag: '第一章 · 晴风翠谷',
+        title: '步入碧水乘折纸轻舟 · 畅游穿环试炼',
+        sub: '翠谷丘陵 · 水车木坊 · 折扇山梯机关',
+        posAt: (u) => {
+          const z = -6.8 - u * 11.2;
+          return { x: getRiverCenterX(z), y: -0.34, z, heading: Math.PI + Math.sin(u * 6) * 0.14 };
+        },
+        camAt: (u) => ({ yaw: -0.22 + u * 0.16, dist: 19.6, pitch: 0.96 })
+      },
+      {
+        t0: 10.0, t1: 15.0, ch: 1, light: 1, festival: false, mode: 'glide',
+        tag: '第二章 · 风车平原',
+        title: '展开折纸滑翔翼 · 乘热风飞越田野金环',
+        sub: '高塔四翼风车 · 书页风向圆盘 · 折纸羊群',
+        posAt: (u) => {
+          const z = -34.0 - u * 13.5;
+          const x = getRiverCenterX(z) - 1.5 + Math.sin(u * Math.PI * 1.4) * 1.3;
+          const y = 2.2 + Math.sin(u * Math.PI) * 1.15;
+          return { x, y, z, heading: Math.PI + Math.cos(u * Math.PI * 1.4) * 0.16 };
+        },
+        camAt: (u) => ({ yaw: -0.28 + u * 0.34, dist: 21.2, pitch: 0.98 })
+      },
+      {
+        t0: 15.0, t1: 21.0, ch: 2, light: 2, festival: true, mode: 'boat',
+        tag: '第三章 · 赤岩峡谷',
+        title: '红岩阶梯峡谷 · 点亮满城孔明灯夜市',
+        sub: '三孔高架桥 · 五重飞檐晴霞塔 · 44 盏升空纸灯',
+        posAt: (u) => {
+          const z = -70.5 - u * 14.5;
+          return { x: getRiverCenterX(z), y: -0.34, z, heading: Math.PI };
+        },
+        camAt: (u) => ({ yaw: -0.24 + u * 0.20, dist: 21.6, pitch: 1.04 })
+      },
+      {
+        t0: 21.0, t1: 26.2, ch: 3, light: 3, festival: false, mode: 'skate',
+        tag: '第四章 · 雪峰冰川',
+        title: '冰河踏冰穿门疾驰 · 奔赴云冠立体圣殿',
+        sub: '星轨翻页冰桥 · 浑天观星台 · 破冰银刃',
+        posAt: (u) => {
+          const z = -108.5 - u * 19.5;
+          const x = getRiverCenterX(z) + Math.sin(u * Math.PI * 3.5) * 0.45;
+          return { x, y: -0.292, z, heading: Math.PI + Math.cos(u * Math.PI * 3.5) * 0.18 };
+        },
+        camAt: (u) => ({ yaw: -0.18 + u * 0.22, dist: 20.8, pitch: 1.0 })
+      },
+      {
+        t0: 26.2, t1: 30.0, ch: 3, light: 4, festival: true, mode: 'walk',
+        tag: '四印合璧 · 山河归卷',
+        title: 'Pop-up Atlas · 立体书漫游奇境',
+        sub: '免费网页 3D 立体书奇境 · 扫码或打开网页即刻漫游',
+        isClosing: true,
+        posAt: (u) => {
+          const z = -130.5 - u * 1.4;
+          return { x: getRoadCenterX(z), y: 0.065, z, heading: Math.PI };
+        },
+        camAt: (u) => ({ yaw: -0.35 + u * 0.72, dist: 21.8 + u * 2.4, pitch: 1.05 })
+      }
+    ];
+
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+    }
+
+    function drawOverlays(t, sc, u) {
+      // Subtle warm cinematic top/bottom paper matte framing
+      const gradTop = ctx.createLinearGradient(0, 0, 0, 74);
+      gradTop.addColorStop(0, 'rgba(26, 34, 31, 0.32)');
+      gradTop.addColorStop(1, 'rgba(26, 34, 31, 0)');
+      ctx.fillStyle = gradTop;
+      ctx.fillRect(0, 0, W, 74);
+
+      const gradBot = ctx.createLinearGradient(0, H - 150, 0, H);
+      gradBot.addColorStop(0, 'rgba(26, 34, 31, 0)');
+      gradBot.addColorStop(1, 'rgba(26, 34, 31, 0.44)');
+      ctx.fillStyle = gradBot;
+      ctx.fillRect(0, H - 150, W, 150);
+
+      // Opening title card (0.3s .. 3.6s)
+      if (sc.isOpening && t < 3.9) {
+        const aIn = Math.min(1, Math.max(0, (t - 0.25) / 0.6));
+        const aOut = Math.min(1, Math.max(0, (3.85 - t) / 0.7));
+        const alpha = Math.min(aIn, aOut);
+        if (alpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const cw = 560, ch = 228, cx = (W - cw) / 2, cy = (H - ch) / 2 - 12;
+          roundRect(ctx, cx, cy, cw, ch, 16);
+          ctx.fillStyle = 'rgba(253, 249, 240, 0.92)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(196, 152, 92, 0.55)';
+          ctx.stroke();
+
+          if (emblemImg.complete && emblemImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(W / 2, cy + 54, 32, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(emblemImg, W / 2 - 32, cy + 22, 64, 64);
+            ctx.restore();
+            ctx.beginPath();
+            ctx.arc(W / 2, cy + 54, 32, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(63, 117, 104, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#3f7568';
+          ctx.font = '600 13px "PingFang SC", sans-serif';
+          ctx.fillText('POP-UP ATLAS  ·  EDITION 1.0', W / 2, cy + 112);
+          ctx.fillStyle = '#24302c';
+          ctx.font = '700 34px "Noto Serif SC", "Songti SC", serif';
+          ctx.fillText('立体书漫游奇境', W / 2, cy + 154);
+          ctx.fillStyle = '#5c6b64';
+          ctx.font = '500 16px "PingFang SC", sans-serif';
+          ctx.fillText('前方层峦翻起，身后折归书页 · 3D 微缩折纸山河', W / 2, cy + 190);
+          ctx.restore();
+        }
+      }
+
+      // Closing colophon card (27.0s .. 30.0s)
+      if (sc.isClosing && t > 26.8) {
+        const alpha = Math.min(1, Math.max(0, (t - 26.8) / 0.85));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(22, 30, 42, 0.42)';
+        ctx.fillRect(0, 0, W, H);
+
+        const cw = 600, ch = 290, cx = (W - cw) / 2, cy = (H - ch) / 2;
+        roundRect(ctx, cx, cy, cw, ch, 18);
+        ctx.fillStyle = 'rgba(253, 249, 240, 0.96)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(208, 152, 74, 0.65)';
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#3f7568';
+        ctx.font = '600 13px "PingFang SC", sans-serif';
+        ctx.fillText('POP-UP ATLAS  ·  3D INTERACTIVE STORYBOOK', W / 2, cy + 44);
+        ctx.fillStyle = '#24302c';
+        ctx.font = '700 34px "Noto Serif SC", "Songti SC", serif';
+        ctx.fillText('立体书漫游奇境', W / 2, cy + 88);
+
+        // 4 Cinnabar Spine-Seals
+        const seals = ['墨', '风', '青', '星'];
+        seals.forEach((s, i) => {
+          const sx = W / 2 - 108 + i * 72 - 22;
+          const sy = cy + 112;
+          roundRect(ctx, sx, sy, 44, 44, 8);
+          ctx.fillStyle = '#c83e32';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 246, 232, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#fff9f0';
+          ctx.font = '700 22px "Noto Serif SC", serif';
+          ctx.fillText(s, sx + 22, sy + 30);
+        });
+
+        ctx.fillStyle = '#53625b';
+        ctx.font = '500 16px "PingFang SC", sans-serif';
+        ctx.fillText('四章迥异地貌 · 3D 立体机关 · 七处雅趣 · 孔明灯夜市 · 朱砂明信片', W / 2, cy + 194);
+
+        // Call-to-action pill
+        roundRect(ctx, W / 2 - 140, cy + 216, 280, 44, 22);
+        ctx.fillStyle = '#c83e32';
+        ctx.fill();
+        ctx.fillStyle = '#fffaf2';
+        ctx.font = '600 16px "PingFang SC", sans-serif';
+        ctx.fillText('浏览器即开即玩 · 欢迎翻卷入境', W / 2, cy + 244);
+        ctx.restore();
+      }
+
+      // Lower-left elegant Washi chapter callout banner (for scenes 1..5)
+      if (!sc.isClosing) {
+        const sceneDur = sc.t1 - sc.t0;
+        const localT = t - sc.t0;
+        const startOff = sc.isOpening ? 3.55 : 0.25;
+        const aIn = Math.min(1, Math.max(0, (localT - startOff) / 0.45));
+        const aOut = Math.min(1, Math.max(0, (sceneDur - localT) / 0.45));
+        const alpha = Math.min(aIn, aOut);
+        if (alpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const bx = 42, by = H - 114, bw = 540, bh = 74;
+          roundRect(ctx, bx, by, bw, bh, 12);
+          ctx.fillStyle = 'rgba(252, 248, 239, 0.90)';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = 'rgba(110, 132, 122, 0.34)';
+          ctx.stroke();
+
+          // Red seal accent bar
+          roundRect(ctx, bx + 12, by + 13, 5, bh - 26, 3);
+          ctx.fillStyle = '#c83e32';
+          ctx.fill();
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#3f7568';
+          ctx.font = '700 13px "PingFang SC", sans-serif';
+          ctx.fillText(sc.tag, bx + 28, by + 27);
+          ctx.fillStyle = '#24302c';
+          ctx.font = '700 20px "Noto Serif SC", "PingFang SC", sans-serif';
+          ctx.fillText(sc.title, bx + 28, by + 54);
+          ctx.restore();
+        }
+      }
+
+      // Top-right subtle watermark + progress line
+      ctx.save();
+      ctx.fillStyle = 'rgba(252, 248, 239, 0.86)';
+      roundRect(ctx, W - 216, 22, 184, 30, 15);
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#2e3c37';
+      ctx.font = '600 12px "PingFang SC", sans-serif';
+      ctx.fillText('POP-UP ATLAS  v1.0', W - 124, 41);
+      ctx.restore();
+
+      // Smooth warm Washi crossfade between scenes
+      for (let i = 1; i < SCENES.length; i++) {
+        const seam = SCENES[i].t0;
+        const dist = Math.abs(t - seam);
+        if (dist < 0.32) {
+          const f = 1 - dist / 0.32;
+          ctx.fillStyle = `rgba(248, 243, 232, ${(f * f * 0.92).toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+      // Fade in at 0s and subtle settle at 30s
+      if (t < 0.45) {
+        ctx.fillStyle = `rgba(248, 243, 232, ${((1 - t / 0.45) * 0.95).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+
+    let lastSceneIdx = -1;
+    let waveTriggeredS0 = false;
+    let cranesSpawnedS2 = false;
+    let cranesSpawnedS5 = false;
+
+    function renderFrame(t, dt) {
+      let scIdx = SCENES.findIndex((s) => t >= s.t0 && t < s.t1);
+      if (scIdx < 0) scIdx = SCENES.length - 1;
+      const sc = SCENES[scIdx];
+      const u = Math.min(1, Math.max(0, (t - sc.t0) / (sc.t1 - sc.t0)));
+
+      const p = sc.posAt(u);
+      const cam = sc.camAt(u);
+      const anchorZ = p.z - 3.6;
+
+      if (scIdx !== lastSceneIdx) {
+        lastSceneIdx = scIdx;
+        lighting.setPreset(sc.light);
+        skyFestival.setActive(sc.ch === 2 ? false : sc.festival);
+        world.update(0.016, t, new THREE.Vector3(p.x, p.y, p.z), anchorZ, { immediate: true });
+      }
+
+      // Dynamic Night Festival transition midway through Ch.III Canyon!
+      if (scIdx === 3 && u > 0.42) {
+        lighting.setPreset(4);
+        skyFestival.setActive(true);
+      }
+      if (scIdx === 0 && u > 0.14 && !waveTriggeredS0) {
+        waveTriggeredS0 = true;
+        world.triggerPageFoldWave(p.z - 1.5);
+      }
+      if (scIdx === 2 && u > 0.12 && !cranesSpawnedS2) {
+        cranesSpawnedS2 = true;
+        cranes.spawn(new THREE.Vector3(p.x, p.y + 0.8, p.z - 1.5), 5, { lift: 1.3 });
+      }
+      if (scIdx === 5 && u > 0.08 && !cranesSpawnedS5) {
+        cranesSpawnedS5 = true;
+        cranes.spawn(new THREE.Vector3(p.x, 1.4, p.z - 2.0), 6, { lift: 1.5 });
+      }
+
+      traveler.root.position.set(p.x, p.y, p.z);
+      traveler.root.rotation.y = p.heading;
+      const surf = world.sampleSurface(p.x, p.z);
+      traveler.update(dt, t, sc.isClosing ? 0.4 : 4.8, sc.mode, lighting.activeState.lanternPower, surf.y - p.y);
+
+      const camX = p.x * 0.38 + Math.sin(cam.yaw) * cam.dist;
+      const camZ = anchorZ + Math.cos(cam.yaw) * cam.dist;
+      const cliffH = Math.max(getTerrainHeight(camX, camZ), getTerrainHeight(camX, camZ - 4));
+      const camY = 15.2 * cam.pitch + Math.max(0, p.y) * 0.52 + Math.max(0, cliffH - 0.5) * 1.1;
+      camera.position.set(camX, camY, camZ);
+      camera.lookAt(p.x * 0.42, Math.max(0, p.y * 0.4) + 0.58, p.z - 2.8);
+
+      world.update(dt, t, traveler.root.position, anchorZ, { cameraPos: camera.position });
+      atlasBook.update(t, anchorZ);
+      lighting.update(dt, new THREE.Vector3(0, 0, anchorZ), mats);
+      breeze.update(dt, t, new THREE.Vector3(0, 0, anchorZ), sc.ch);
+      skyFestival.update(dt, t, anchorZ);
+      cranes.update(dt, t);
+
+      lighting.composer.render();
+      ctx.drawImage(renderer.domElement, 0, 0, W, H);
+      drawOverlays(t, sc, u);
+    }
+
+    // Start recording automatically!
+    async function runRecording() {
+      // Warmup 3 frames
+      for (let i = 0; i < 3; i++) renderFrame(0, 0.033);
+
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : MediaRecorder.isTypeSupported('video/webm;codecs=vp8')
+          ? 'video/webm;codecs=vp8'
+          : 'video/webm';
+
+      const stream = stageCanvas.captureStream(30);
+      const chunks = [];
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 7500000 });
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+      const donePromise = new Promise((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mime }));
+      });
+
+      recorder.start(250);
+      const startMs = performance.now();
+      let prevMs = startMs;
+
+      await new Promise((resolve) => {
+        function tick(now) {
+          const elapsed = (now - startMs) / 1000;
+          const dt = Math.min(0.05, Math.max(0.008, (now - prevMs) / 1000));
+          prevMs = now;
+          const t = Math.min(DURATION, elapsed);
+          renderFrame(t, dt);
+          elStatus.textContent = `Recording ${t.toFixed(1)}s / ${DURATION.toFixed(1)}s`;
+          if (elapsed < DURATION) {
+            requestAnimationFrame(tick);
+          } else {
+            resolve();
+          }
+        }
+        requestAnimationFrame(tick);
+      });
+
+      recorder.stop();
+      const blob = await donePromise;
+      const url = URL.createObjectURL(blob);
+      elDl.href = url;
+      elDl.style.display = 'inline-block';
+      elDl.click();
+      elStatus.textContent = `RECORDED_OK (${(blob.size / 1048576).toFixed(2)} MB)`;
+      document.title = 'RECORDED_OK';
+    }
+
+    // Wait briefly for emblem image then record
+    setTimeout(() => runRecording(), 350);
+  </script>
+</body>
+</html>
