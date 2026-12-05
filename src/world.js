@@ -95,14 +95,14 @@ export const CHAPTERS = [
 ];
 
 export const WONDERS_CATALOG = [
-  { id: 'watermill', chapter: 0, nameEn: 'Watermill Paper Workshop', nameZh: '雕花水车木坊', sealZh: '水车印' },
-  { id: 'archbridge', chapter: 0, nameEn: 'Twin-Rib Timber Arch Bridge', nameZh: '双肋叠木折纸桥', sealZh: '叠桥印' },
-  { id: 'windmill', chapter: 1, nameEn: 'Highland Lattice Windmill', nameZh: '高塔四翼大风车', sealZh: '风翼印' },
-  { id: 'skyglider', chapter: 1, nameEn: 'Updraft Glider Sanctuary', nameZh: '乘风折纸滑翔台', sealZh: '乘风印' },
-  { id: 'viaduct', chapter: 2, nameEn: 'Three-Arch Canyon Viaduct', nameZh: '桃霞三孔高架桥', sealZh: '长虹印' },
-  { id: 'pagoda', chapter: 2, nameEn: 'Five-Tier Eave Pagoda', nameZh: '五重飞檐晴霞塔', sealZh: '飞檐印' },
-  { id: 'astrolabe', chapter: 3, nameEn: 'Celestial Armillary Ziggurat', nameZh: '浑天星象观星台', sealZh: '观星印' },
-  { id: 'citadel', chapter: 3, nameEn: 'Cloud-Crown Paper Citadel', nameZh: '云冠立体中心圣殿', sealZh: '圣殿印' }
+  { id: 'watermill', chapter: 0, nameEn: 'Watermill Paper Workshop', nameZh: '雕花水车木坊', sealZh: '水车印', sealEn: 'Mill' },
+  { id: 'archbridge', chapter: 0, nameEn: 'Twin-Rib Timber Arch Bridge', nameZh: '双肋叠木折纸桥', sealZh: '叠桥印', sealEn: 'Bridge' },
+  { id: 'windmill', chapter: 1, nameEn: 'Highland Lattice Windmill', nameZh: '高塔四翼大风车', sealZh: '风翼印', sealEn: 'Wind' },
+  { id: 'skyglider', chapter: 1, nameEn: 'Updraft Glider Sanctuary', nameZh: '乘风折纸滑翔台', sealZh: '乘风印', sealEn: 'Glide' },
+  { id: 'viaduct', chapter: 2, nameEn: 'Three-Arch Canyon Viaduct', nameZh: '桃霞三孔高架桥', sealZh: '长虹印', sealEn: 'Arch' },
+  { id: 'pagoda', chapter: 2, nameEn: 'Five-Tier Eave Pagoda', nameZh: '五重飞檐晴霞塔', sealZh: '飞檐印', sealEn: 'Pagoda' },
+  { id: 'astrolabe', chapter: 3, nameEn: 'Celestial Armillary Ziggurat', nameZh: '浑天星象观星台', sealZh: '观星印', sealEn: 'Star' },
+  { id: 'citadel', chapter: 3, nameEn: 'Cloud-Crown Paper Citadel', nameZh: '云冠立体中心圣殿', sealZh: '圣殿印', sealEn: 'Crown' }
 ];
 
 const RAW_SEED = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('seed') : null;
@@ -228,6 +228,7 @@ export class PopupWorldManager {
     const floatingBoats = [];
     const interactives = [];
     const rillSpots = [];
+    const obstacles = [];
 
     const halfW = BOOK_WIDTH * 0.5 - 1.5;
     const samples = 18;
@@ -374,7 +375,8 @@ export class PopupWorldManager {
         lockedUntilPull: opts.lockedUntilPull ?? false,
         unlocked: !opts.lockedUntilPull,
         landmarkNameEn: opts.nameEn ?? null,
-        landmarkNameZh: opts.nameZh ?? null
+        landmarkNameZh: opts.nameZh ?? null,
+        occluderRadius: opts.occluderRadius ?? 0
       };
       popups.push(pItem);
       if (meshGroup.userData?.animate) {
@@ -408,6 +410,7 @@ export class PopupWorldManager {
       floatingBoats,
       interactives,
       rillSpots,
+      obstacles,
       iceSheet,
       winterSanctuary: null,
       summerIsland: null,
@@ -439,50 +442,82 @@ export class PopupWorldManager {
       wonders,
       animatedNodes,
       interactives,
-      rillSpots
+      rillSpots,
+      obstacles
     } = chunkData;
+
+    const localIdx = ((Math.max(0, -chunkIdx)) % 12);
+    const SUB_VIGNETTES_BY_LOCAL = [
+      { side: -1, type: 'tea_pavilion', style: 'stepping', zh: '子分支 · 樱花曲水茶亭', en: 'Sakura Brook Tea Pavilion' },
+      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 山涧三叠飞瀑', en: 'Three-Tier Paper Waterfall' },
+      { side: -1, type: 'woodland_booknook', style: 'boardwalk', zh: '子分支 · 古树秋千书屋', en: 'Woodland Swing & Book Nook' },
+      { side:  1, type: 'flower_terraces', style: 'stepping', zh: '子分支 · 叠层梯田蜂箱', en: 'Terraced Flower Apiary' },
+      { side: -1, type: 'glider_belvedere', style: 'boardwalk', zh: '子分支 · 云崖鲤鱼旗台', en: 'Koinobori Cliff Belvedere' },
+      { side:  1, type: 'waterfall',    style: 'stepping', zh: '子分支 · 晴岚叠纸溪瀑', en: 'Sunlit Cascade Brook' },
+      { side: -1, type: 'bamboo_grove', style: 'stepping', zh: '子分支 · 翠竹添水唐臼', en: 'Bamboo Shishi-Odoshi Grove' },
+      { side:  1, type: 'mountain_shrine', style: 'stepping', zh: '子分支 · 隐世鸟居石祠', en: 'Mountain Torii Stone Shrine' },
+      { side: -1, type: 'tea_pavilion', style: 'boardwalk', zh: '子分支 · 桃霞临水茶寮', en: 'Rosy Dusk Tea Arbor' },
+      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 霜林三叠冰瀑', en: 'Alpine Three-Tier Cascade' },
+      { side:  1, type: 'glider_belvedere', style: 'stepping', zh: '子分支 · 晴雪观星露台', en: 'Alpine Starlight Belvedere' },
+      { side: -1, type: 'mountain_shrine', style: 'boardwalk', zh: '子分支 · 云松绘马石祠', en: 'Cloud-Pine Ema Shrine' }
+    ];
+    const subSpec = SUB_VIGNETTES_BY_LOCAL[localIdx % SUB_VIGNETTES_BY_LOCAL.length];
+    const hasLeftAlcove = chunkIdx <= 0 && subSpec.side < 0;
+    const hasRightAlcove = chunkIdx <= 0 && subSpec.side > 0;
 
     // ------------------------------------------------------------------------
     // C. MULTI-CLUSTER LAYERED MOUNTAIN RANGES ON LEFT & RIGHT FOLIO WINGS
+    //    (Placed behind sub-branch alcoves in camera Z so alcoves & paths are NEVER occluded!)
     // ------------------------------------------------------------------------
-    const leftMtnX = -halfW + 3.8 + seeded(chunkIdx * 3.1) * 1.4;
+    const leftMtnX = hasLeftAlcove
+      ? -halfW + 3.0 + seeded(chunkIdx * 3.1) * 0.8
+      : -halfW + 3.8 + seeded(chunkIdx * 3.1) * 1.4;
+    const leftMtnZ = hasLeftAlcove ? zMid - 4.35 : zMid - 1.0;
     const leftMtn = createLayeredMountainRange(this.mats, {
       layers: 6,
-      width: 10.2,
-      height: 5.8 + seeded(chunkIdx * 7.3) * 2.2,
+      width: hasLeftAlcove ? 9.2 : 10.2,
+      height: 5.4 + seeded(chunkIdx * 7.3) * 2.0,
       palette: chapter.mountainPalette,
       snowCapped: chapter.snowCapped
     });
-    addPopup(leftMtn, leftMtnX, zMid - 1.0, { rotY: 0.14 });
+    addPopup(leftMtn, leftMtnX, leftMtnZ, { rotY: 0.14, occluderRadius: 3.1 });
+    obstacles.push({ x: leftMtnX, z: leftMtnZ, r: 1.85 });
 
-    // Secondary smaller foothill cluster for richer panoramic depth!
-    if (Math.abs(chunkIdx) % 2 === 0) {
+    // Secondary smaller foothill cluster only on chunks without a left-wing alcove path!
+    if (!hasLeftAlcove && Math.abs(chunkIdx) % 2 === 0) {
+      const fhX = leftMtnX + 3.8;
+      const fhZ = zMid + 2.8;
       const foothill = createLayeredMountainRange(this.mats, {
         layers: 4,
-        width: 6.8,
-        height: 3.6 + seeded(chunkIdx * 4.1) * 1.4,
+        width: 6.4,
+        height: 3.4 + seeded(chunkIdx * 4.1) * 1.2,
         palette: chapter.mountainPalette,
         snowCapped: false
       });
-      addPopup(foothill, leftMtnX + 4.2, zMid + 3.2, { rotY: 0.08 });
+      addPopup(foothill, fhX, fhZ, { rotY: 0.08, occluderRadius: 2.3 });
+      obstacles.push({ x: fhX, z: fhZ, r: 1.45 });
     }
 
     const rightRiverClear = getRiverCenterX(zMid) + getRiverHalfWidth(zMid) + 4.2;
     if (rightRiverClear < halfW - 2.2) {
+      const rightMtnX = hasRightAlcove
+        ? Math.min(halfW - 3.0, rightRiverClear + 3.1)
+        : Math.min(halfW - 3.6, rightRiverClear + 2.4);
+      const rightMtnZ = hasRightAlcove ? zMid - 4.35 : zMid + 0.8;
       const rightMtn = createLayeredMountainRange(this.mats, {
         layers: 6,
-        width: 9.4,
-        height: 5.2 + seeded(chunkIdx * 5.9) * 2.0,
+        width: hasRightAlcove ? 8.8 : 9.4,
+        height: 5.0 + seeded(chunkIdx * 5.9) * 1.8,
         palette: chapter.mountainPalette,
         snowCapped: chapter.snowCapped
       });
-      addPopup(rightMtn, Math.min(halfW - 3.6, rightRiverClear + 2.4), zMid + 0.8, { rotY: -0.16 });
+      addPopup(rightMtn, rightMtnX, rightMtnZ, { rotY: -0.16, occluderRadius: 3.0 });
+      obstacles.push({ x: rightMtnX, z: rightMtnZ, r: 1.8 });
     }
 
     // ------------------------------------------------------------------------
     // D. CHAPTER MONUMENTS, HAMLETS, PIERS, BRIDGES & PULL-TAB PUZZLES
     // ------------------------------------------------------------------------
-    const localIdx = ((Math.max(0, -chunkIdx)) % 12);
     const riverMidX = getRiverCenterX(zMid);
     const riverHalfW = getRiverHalfWidth(zMid);
 
@@ -498,9 +533,11 @@ export class PopupWorldManager {
       addPopup(mill, millX, zMid + 1.6, {
         rotY: 0.10,
         nameEn: 'Watermill Paper Workshop',
-        nameZh: '雕花水车木坊'
+        nameZh: '雕花水车木坊',
+        occluderRadius: 2.1
       });
       wonders.push({ id: 'watermill', x: millX, z: zMid + 1.6, radius: 4.2 });
+      obstacles.push({ x: millX, z: zMid + 1.6, r: 1.24 });
 
       // Cozy riverside garden fence & flowers beside watermill
       const fence = createFenceAndFlowers(this.mats, chunkIdx + 1);
@@ -516,7 +553,9 @@ export class PopupWorldManager {
         roofMat: this.mats.roofSlate
       });
       annex.scale.setScalar(0.82);
-      addPopup(annex, riverMidX + riverHalfW + 2.3, zMid - 1.2, { rotY: -0.22 });
+      const annexX = riverMidX + riverHalfW + 2.3;
+      addPopup(annex, annexX, zMid - 1.2, { rotY: -0.22, occluderRadius: 1.8 });
+      obstacles.push({ x: annexX, z: zMid - 1.2, r: 1.05 });
 
       const brZ = zMid - 2.6;
       const brX = getRiverCenterX(brZ);
@@ -562,7 +601,9 @@ export class PopupWorldManager {
           wheelSide: -1,
           roofMat: this.mats.roofSlate
         });
-        addPopup(rightCottage, shrineX + getRiverHalfWidth(shrineZ) + 1.65, zMid - 1.0, { rotY: -0.15 });
+        const rcX = shrineX + getRiverHalfWidth(shrineZ) + 1.65;
+        addPopup(rightCottage, rcX, zMid - 1.0, { rotY: -0.15, occluderRadius: 2.0 });
+        obstacles.push({ x: rcX, z: zMid - 1.0, r: 1.2 });
       }
     } else if (localIdx === 3 || localIdx === 5) {
       // CHAPTER II: Miniature Highland Windmill + Garden Fence + Updraft!
@@ -572,9 +613,11 @@ export class PopupWorldManager {
       addPopup(windmill, wmX, zMid, {
         rotY: 0.26,
         nameEn: 'Highland Lattice Windmill',
-        nameZh: '高塔四翼大风车'
+        nameZh: '高塔四翼大风车',
+        occluderRadius: 2.4
       });
       wonders.push({ id: 'windmill', x: wmX, z: zMid, radius: 4.5 });
+      obstacles.push({ x: wmX, z: zMid, r: 1.42 });
 
       const fence = createFenceAndFlowers(this.mats, chunkIdx + 3);
       addPopup(fence, wmX - 1.4, zMid + 1.9, { rotY: 0.15 });
@@ -642,6 +685,11 @@ export class PopupWorldManager {
         nameZh: '桃霞三孔高架桥'
       });
       wonders.push({ id: 'viaduct', x: riverMidX, z: zMid, radius: 5.5 });
+      // Solid piers collide while the 3 grand arches stay open for walking/boating!
+      const vScale = MINI_SCALE * 1.04;
+      [-9.6, -3.2, 3.2, 9.6].forEach((px) => {
+        obstacles.push({ x: riverMidX + px * vScale, z: zMid, r: 0.68 });
+      });
     } else if (localIdx === 7) {
       // CHAPTER III: Miniature Five-Tier Pagoda + Courtyard Lantern Ring!
       const pagX = riverMidX - riverHalfW - 3.1;
@@ -649,9 +697,11 @@ export class PopupWorldManager {
       addPopup(pagoda, pagX, zMid, {
         rotY: 0.2,
         nameEn: 'Five-Tier Eave Pagoda',
-        nameZh: '五重飞檐晴霞塔'
+        nameZh: '五重飞檐晴霞塔',
+        occluderRadius: 2.5
       });
       wonders.push({ id: 'pagoda', x: pagX, z: zMid, radius: 4.8 });
+      obstacles.push({ x: pagX, z: zMid, r: 1.36 });
 
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * Math.PI * 2;
@@ -668,9 +718,11 @@ export class PopupWorldManager {
       addPopup(obs, obsX, zMid, {
         rotY: 0.15,
         nameEn: 'Celestial Armillary Observatory',
-        nameZh: '浑天星象观星台'
+        nameZh: '浑天星象观星台',
+        occluderRadius: 2.3
       });
       wonders.push({ id: 'astrolabe', x: obsX, z: zMid, radius: 4.6 });
+      obstacles.push({ x: obsX, z: zMid, r: 1.5 });
 
       const spiral = createUpdraftSpiral(this.mats);
       const sg = new THREE.Group();
@@ -685,9 +737,11 @@ export class PopupWorldManager {
       addPopup(citadel, citX, zMid, {
         rotY: 0.12,
         nameEn: 'Cloud-Crown Paper Citadel',
-        nameZh: '云冠立体中心圣殿'
+        nameZh: '云冠立体中心圣殿',
+        occluderRadius: 3.1
       });
       wonders.push({ id: 'citadel', x: citX, z: zMid, radius: 5.8 });
+      obstacles.push({ x: citX, z: zMid, r: 2.15 });
 
       const brSpan = (riverHalfW + 0.9) * 2;
       const royalBridge = createArchedBridge(this.maps, this.mats, brSpan, 1.42);
@@ -822,22 +876,6 @@ export class PopupWorldManager {
     }
 
     // 3. SUB-BRANCHES (子分支：十字分岔汀步/木栈支路、三叠折纸飞瀑与六大侧翼秘境!)
-    const SUB_VIGNETTES_BY_LOCAL = [
-      { side: -1, type: 'tea_pavilion', style: 'stepping', zh: '子分支 · 樱花曲水茶亭', en: 'Sakura Brook Tea Pavilion' },
-      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 山涧三叠飞瀑', en: 'Three-Tier Paper Waterfall' },
-      { side: -1, type: 'woodland_booknook', style: 'boardwalk', zh: '子分支 · 古树秋千书屋', en: 'Woodland Swing & Book Nook' },
-      { side:  1, type: 'flower_terraces', style: 'stepping', zh: '子分支 · 叠层梯田蜂箱', en: 'Terraced Flower Apiary' },
-      { side: -1, type: 'glider_belvedere', style: 'boardwalk', zh: '子分支 · 云崖鲤鱼旗台', en: 'Koinobori Cliff Belvedere' },
-      { side:  1, type: 'waterfall',    style: 'stepping', zh: '子分支 · 晴岚叠纸溪瀑', en: 'Sunlit Cascade Brook' },
-      { side: -1, type: 'bamboo_grove', style: 'stepping', zh: '子分支 · 翠竹添水唐臼', en: 'Bamboo Shishi-Odoshi Grove' },
-      { side:  1, type: 'mountain_shrine', style: 'stepping', zh: '子分支 · 隐世鸟居石祠', en: 'Mountain Torii Stone Shrine' },
-      { side: -1, type: 'tea_pavilion', style: 'boardwalk', zh: '子分支 · 桃霞临水茶寮', en: 'Rosy Dusk Tea Arbor' },
-      { side:  1, type: 'waterfall',    style: 'boardwalk', zh: '子分支 · 霜林三叠冰瀑', en: 'Alpine Three-Tier Cascade' },
-      { side:  1, type: 'glider_belvedere', style: 'stepping', zh: '子分支 · 晴雪观星露台', en: 'Alpine Starlight Belvedere' },
-      { side: -1, type: 'mountain_shrine', style: 'boardwalk', zh: '子分支 · 云松绘马石祠', en: 'Cloud-Pine Ema Shrine' }
-    ];
-
-    const subSpec = SUB_VIGNETTES_BY_LOCAL[localIdx % SUB_VIGNETTES_BY_LOCAL.length];
     if (chunkIdx <= 0) {
       const forkZ = zMid + 3.4;
       const destZ = zMid - 1.8;
@@ -878,6 +916,8 @@ export class PopupWorldManager {
             type: subSpec.type,
             x: destX,
             z: destZ,
+            doorX: destX + 1.15,
+            doorZ: destZ + 0.65,
             rotY: 0.28,
             pivot: vigItem.pivot,
             popup: vigItem,
@@ -940,6 +980,8 @@ export class PopupWorldManager {
             type: subSpec.type,
             x: destX,
             z: destZ,
+            doorX: destX - 1.15,
+            doorZ: destZ + 0.65,
             rotY: rightRotY,
             pivot: rightItem.pivot,
             popup: rightItem,
@@ -1149,7 +1191,81 @@ export class PopupWorldManager {
     }
   }
 
-  findNearestPullTab(x, z, maxDist = 2.8) {
+  // Soft 2D radial collision resolution so traveler glides smoothly around solid walls & mountains
+  resolveObstacles(pos, playerRadius = 0.34) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const chunk of this.chunks.values()) {
+        if (!chunk.obstacles) continue;
+        for (const ob of chunk.obstacles) {
+          const dx = pos.x - ob.x;
+          const dz = pos.z - ob.z;
+          const minD = ob.r + playerRadius;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > 0.00001 && d2 < minD * minD) {
+            const d = Math.sqrt(d2);
+            const push = minD - d;
+            pos.x += (dx / d) * push;
+            pos.z += (dz / d) * push;
+          }
+        }
+      }
+    }
+    return pos;
+  }
+
+  // 3D ray-sphere magnet picker for tall landmarks (alcoves, pull-tabs, courier postboxes)
+  pickInteractiveByRay(ray) {
+    const sph = new THREE.Sphere();
+    const hitPt = new THREE.Vector3();
+    let best = null;
+    let bestDist = Infinity;
+
+    for (const chunk of this.chunks.values()) {
+      for (const pt of chunk.pullTabs) {
+        if (pt.group.userData.pulled) continue;
+        sph.set(new THREE.Vector3(pt.x, 0.35, pt.z), 1.35);
+        if (ray.intersectSphere(sph, hitPt)) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { kind: 'tab', target: pt, walkX: pt.x, walkZ: pt.z + 0.55 };
+          }
+        }
+      }
+      if (chunk.courierPost) {
+        const cp = chunk.courierPost;
+        sph.set(new THREE.Vector3(cp.x, 0.55, cp.z), 1.45);
+        if (ray.intersectSphere(sph, hitPt)) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { kind: 'courier', target: cp, walkX: cp.x - 0.55, walkZ: cp.z + 0.85 };
+          }
+        }
+      }
+      for (const rec of chunk.interactives) {
+        if (rec.popup && rec.popup.progress < 0.7) continue;
+        const radius = rec.type === 'waterfall' ? 2.25 : 1.85;
+        const centerY = rec.type === 'waterfall' ? 1.05 : 0.85;
+        sph.set(new THREE.Vector3(rec.x, centerY, rec.z), radius);
+        if (ray.intersectSphere(sph, hitPt)) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d < bestDist) {
+            bestDist = d;
+            best = {
+              kind: 'alcove',
+              target: rec,
+              walkX: rec.doorX ?? rec.x,
+              walkZ: rec.doorZ ?? (rec.z + 1.1)
+            };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  findNearestPullTab(x, z, maxDist = 3.6) {
     let best = null;
     let bestD2 = maxDist * maxDist;
     for (const chunk of this.chunks.values()) {
@@ -1263,6 +1379,23 @@ export class PopupWorldManager {
           if (Math.abs(waveFront) < 3.5) {
             const dip = Math.cos((waveFront / 3.5) * Math.PI * 0.5);
             target *= Math.max(0.12, 1 - dip * 0.85);
+          }
+        }
+
+        // Smart Camera-to-Traveler Occlusion Ducking: if a tall mountain or tower stands directly
+        // between the macro camera and the miniature traveler, gently bow it down so traveler stays visible!
+        if (p.occluderRadius > 0 && opts.cameraPos) {
+          const camPos = opts.cameraPos;
+          const dzTotal = camPos.z - playerPos.z;
+          const dzPopup = p.worldZ - playerPos.z;
+          if (dzTotal > 2.0 && dzPopup > 0.35 && dzPopup < 9.5) {
+            const u = dzPopup / dzTotal;
+            const rayX = playerPos.x + (camPos.x - playerPos.x) * u;
+            const latDist = Math.abs(p.worldX - rayX);
+            if (latDist < p.occluderRadius) {
+              const clearFactor = Math.max(0.22, (latDist / p.occluderRadius) * 0.65);
+              target = Math.min(target, clearFactor);
+            }
           }
         }
 

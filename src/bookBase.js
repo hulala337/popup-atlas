@@ -181,15 +181,15 @@ export function createGrandAtlasBook(maps, mats) {
   sunDiscGroup.add(disc);
   skyMobile.add(sunDiscGroup);
 
-  // Proportionally miniaturized Paper Clouds
+  // Proportionally miniaturized Paper Clouds (kept framing outer margins so central river & paths stay clear!)
   const clouds = [];
   const cloudSpecs = [
-    { x: -13.5, y: 8.6, z: -11, s: 0.68 },
-    { x: -4.2,  y: 9.8, z: -13, s: 0.78 },
-    { x: 6.5,   y: 9.2, z: -10, s: 0.65 },
-    { x: 14.2,  y: 8.1, z: -6.5, s: 0.72 },
-    { x: -9.5,  y: 7.8, z: 4.5, s: 0.56 },
-    { x: 11.5,  y: 8.4, z: 6.0, s: 0.60 }
+    { x: -14.2, y: 9.0, z: -12.5, s: 0.66 },
+    { x: -5.2,  y: 10.2, z: -15.0, s: 0.72 },
+    { x: 6.8,   y: 9.8, z: -13.5, s: 0.64 },
+    { x: 14.6,  y: 8.6, z: -8.0, s: 0.68 },
+    { x: -14.8, y: 9.4, z: 1.5, s: 0.54 },
+    { x: 15.0,  y: 9.4, z: 2.2, s: 0.56 }
   ];
   cloudSpecs.forEach((cs, idx) => {
     const cg = new THREE.Group();
@@ -217,7 +217,7 @@ export function createGrandAtlasBook(maps, mats) {
       );
       cMesh.position.set(layer * 0.14, -layer * 0.08, -layer * 0.18);
       cMesh.scale.setScalar(cs.s * (1 - layer * 0.12));
-      cMesh.castShadow = true;
+      cMesh.castShadow = cs.z < -9;
       cg.add(cMesh);
     }
 

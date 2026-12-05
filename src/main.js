@@ -56,6 +56,14 @@ const I18N = {
     downloadSnap: '保存明信片 PNG',
     clearStampsBtn: '重盖印章',
     shareSeedBtn: '复制山河种子链接',
+    lightShort: ['晨光', '晴昼', '桃霞', '朗空'],
+    chapterTabs: ['I · 晴风翠谷', 'II · 暖阳花野', 'III · 桃霞水乡', 'IV · 晴雪云城'],
+    closeEsc: '关闭 · Esc',
+    unsealed: '未印',
+    seasonTip: '点击恢复随章节自然时令',
+    outfitTip: '点击或按 [C] 切换旅人折纸羽衣',
+    touchGlide: '乘风',
+    touchAct: '雅事',
     alcovesLabel: '雅趣',
     seasonNatural: '时令 · 随章',
     seasonPrefix: '时令 · ',
@@ -72,9 +80,9 @@ const I18N = {
     musicOn: 'Music · ON [M]',
     musicOff: 'Music · OFF [M]',
     ledgerBtn: 'Wonders [J]',
-    lightBtn: 'Daylight [L]',
-    waveBtn: 'Fold Wave [G]',
-    workshopBtn: 'Workshop [B]',
+    lightBtn: 'Light [L]',
+    waveBtn: 'Wave [G]',
+    workshopBtn: 'Craft [B]',
     photoBtn: 'Postcard [R]',
     langBtn: '中文',
     hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab / Alcove Pastime · Right-Drag / Scroll',
@@ -94,6 +102,14 @@ const I18N = {
     downloadSnap: 'Save Postcard PNG',
     clearStampsBtn: 'Clear Stamps',
     shareSeedBtn: 'Copy Share URL',
+    lightShort: ['Morning', 'Noon', 'Afterglow', 'Alpine'],
+    chapterTabs: ['I · Spring Valley', 'II · Windmill Meadow', 'III · Viaduct Waterway', 'IV · Alpine Citadel'],
+    closeEsc: 'Close · Esc',
+    unsealed: 'Unsealed',
+    seasonTip: 'Click to restore chapter natural season',
+    outfitTip: 'Click or press [C] to cycle Origami Cloaks',
+    touchGlide: 'Glide',
+    touchAct: 'Act',
     alcovesLabel: 'Pastimes',
     seasonNatural: 'Season · Natural',
     seasonPrefix: 'Season · ',
@@ -162,6 +178,7 @@ let postcardOpen = false;
 
 const keys = new Set();
 let walkTarget = null;
+let pendingAutoAction = null;
 let playerVel = new THREE.Vector3();
 let playerHeading = Math.PI;
 let verticalVel = 0;
@@ -182,6 +199,7 @@ const director = new AlcoveDirector({
   onOpenChange: (open) => {
     keys.clear();
     walkTarget = null;
+    pendingAutoAction = null;
     playerVel.set(0, 0, 0);
     document.body.classList.toggle('mg-open', open);
     if (open) document.getElementById('ui-prompt').classList.remove('visible');
@@ -396,13 +414,32 @@ function refreshUIText() {
     btnMusic.classList.toggle('active', symphony.enabled && audio.enabled);
   }
 
+  const presetIdx = lighting.getPresetIndex();
   const preset = lighting.getCurrentPreset();
-  btnLight.textContent = `${t.lightBtn} · ${lang === 'zh' ? preset.nameZh : preset.nameEn}`;
+  const shortLight = t.lightShort[presetIdx] || (lang === 'zh' ? preset.nameZh : preset.nameEn);
+  btnLight.textContent = `${t.lightBtn} · ${shortLight}`;
+  btnLight.title = lang === 'zh' ? preset.nameZh : preset.nameEn;
   btnWave.textContent = t.waveBtn;
   if (btnWorkshop) btnWorkshop.textContent = t.workshopBtn;
   btnLedger.textContent = `${t.ledgerBtn} ${world.discoveredWonders.size}/${WONDERS_CATALOG.length}`;
   btnPhoto.textContent = t.photoBtn;
   btnLang.textContent = t.langBtn;
+
+  document.querySelectorAll('.chapter-tab').forEach((tab, idx) => {
+    if (t.chapterTabs[idx]) tab.textContent = t.chapterTabs[idx];
+  });
+  const btnCloseLedger = document.getElementById('btn-close-ledger');
+  const btnClosePostcard = document.getElementById('btn-close-postcard');
+  if (btnCloseLedger) btnCloseLedger.textContent = t.closeEsc;
+  if (btnClosePostcard) btnClosePostcard.textContent = t.closeEsc;
+  const elSeasonPill = document.getElementById('stat-season');
+  const elOutfitPill = document.getElementById('stat-outfit');
+  if (elSeasonPill) elSeasonPill.title = t.seasonTip;
+  if (elOutfitPill) elOutfitPill.title = t.outfitTip;
+  const tbGlide = document.getElementById('touch-btn-glide');
+  const tbAct = document.getElementById('touch-btn-act');
+  if (tbGlide) tbGlide.textContent = t.touchGlide;
+  if (tbAct) tbAct.textContent = t.touchAct;
 
   document.getElementById('ledger-title').textContent = t.ledgerTitle;
   document.getElementById('ledger-sub').textContent = t.ledgerSub;
@@ -478,10 +515,11 @@ function renderLedgerGrid() {
     const ch = CHAPTERS[w.chapter];
     const chLabel = lang === 'zh' ? ch.titleZh.split('·')[0] : `Ch. ${w.chapter + 1}`;
     const title = lang === 'zh' ? w.nameZh : w.nameEn;
+    const sealText = unlocked ? (lang === 'zh' ? w.sealZh : (w.sealEn || w.sealZh)) : t.unsealed;
     card.innerHTML = `
       <div class="wonder-top">
         <span class="wonder-ch">${chLabel}</span>
-        <span class="wonder-seal">${unlocked ? w.sealZh : '未印'}</span>
+        <span class="wonder-seal">${sealText}</span>
       </div>
       <div class="wonder-name">${unlocked ? title : '？？？'}</div>
       <div class="wonder-desc">${unlocked ? (lang === 'zh' ? w.nameEn : w.nameZh) : t.undiscovered}</div>
@@ -495,10 +533,14 @@ let activeChapterIdx = 0;
 
 function applyChapterTeleport(chapterIdx) {
   const targetChunk = -(chapterIdx * 3);
-  const targetZ = targetChunk * CHUNK_LEN;
+  // Spawn slightly forward in camera Z (especially Chapter II Windmill!) so traveler stands in clear sunlit view
+  const spawnOffsetZ = chapterIdx === 1 ? 2.6 : 1.6;
+  const targetZ = targetChunk * CHUNK_LEN + spawnOffsetZ;
   const targetX = getRoadCenterX(targetZ);
   traveler.root.position.set(targetX, 0.065, targetZ);
+  world.resolveObstacles(traveler.root.position, 0.38);
   walkTarget = null;
+  pendingAutoAction = null;
   traversalMode = 'walk';
   verticalVel = 0;
   playerVel.set(0, 0, 0);
@@ -681,6 +723,12 @@ elLedgerModal.addEventListener('click', (e) => {
 elPostcardModal.addEventListener('click', (e) => {
   if (e.target === elPostcardModal) togglePostcard();
 });
+document.getElementById('btn-close-ledger')?.addEventListener('click', () => {
+  if (ledgerOpen) toggleLedger();
+});
+document.getElementById('btn-close-postcard')?.addEventListener('click', () => {
+  if (postcardOpen) togglePostcard();
+});
 
 document.querySelectorAll('.chapter-tab').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -815,6 +863,14 @@ window.addEventListener('keydown', (e) => {
   }
   const code = e.code;
 
+  if (code === 'Escape') {
+    if (ledgerOpen) { toggleLedger(); return; }
+    if (postcardOpen) { togglePostcard(); return; }
+    if (letterOpen) { closeCourierLetter(); return; }
+    if (workshop.active) { workshop.toggle(false); return; }
+    return;
+  }
+
   if (code === 'Space') {
     e.preventDefault();
     startGliderJump();
@@ -863,6 +919,7 @@ window.addEventListener('keydown', (e) => {
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
     autoWander = false;
     walkTarget = null;
+    pendingAutoAction = null;
     refreshUIText();
   }
 });
@@ -878,6 +935,23 @@ const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.06);
 
 wrap.addEventListener('contextmenu', (e) => e.preventDefault());
 
+function executeInteractiveAction(picked) {
+  if (!picked) return false;
+  if (picked.kind === 'tab' && !picked.target.group.userData.pulled) {
+    world.activatePullTab(picked.target);
+    return true;
+  }
+  if (picked.kind === 'courier') {
+    openCourierLetter(picked.target);
+    return true;
+  }
+  if (picked.kind === 'alcove') {
+    director.open(picked.target);
+    return true;
+  }
+  return false;
+}
+
 wrap.addEventListener('pointerdown', (e) => {
   audio.ensureContext();
   if (e.button === 2) {
@@ -892,49 +966,72 @@ wrap.addEventListener('pointerdown', (e) => {
   raycaster.setFromCamera(pointerNDC, camera);
 
   const hit = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(groundPlane, hit)) {
-    if (workshop.active) {
-      const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
-      hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
-      workshop.placeAt(hit.x, hit.z);
-      return;
-    }
+  const hasGroundHit = raycaster.ray.intersectPlane(groundPlane, hit);
 
-    const clickedTab = world.findNearestPullTab(hit.x, hit.z, 1.8);
-    if (clickedTab) {
-      const distPlayer = Math.hypot(
-        clickedTab.x - traveler.root.position.x,
-        clickedTab.z - traveler.root.position.z
-      );
-      if (distPlayer < 6.5) {
-        world.activatePullTab(clickedTab);
-        return;
-      }
-    }
-
-    // Click courier postbox to read cross-chapter reply letter
-    const clickedCourier = world.findNearestCourier(hit.x, hit.z, 1.9);
-    if (clickedCourier) {
-      const dPlayer = Math.hypot(clickedCourier.x - traveler.root.position.x, clickedCourier.z - traveler.root.position.z);
-      if (dPlayer < 6.5) {
-        openCourierLetter(clickedCourier);
-        return;
-      }
-    }
-
-    // Click a secret alcove to sit down and play its pastime
-    const clickedAlcove = director.findNearby(hit, 1.9);
-    if (clickedAlcove) {
-      const dPlayer = Math.hypot(clickedAlcove.x - traveler.root.position.x, clickedAlcove.z - traveler.root.position.z);
-      if (dPlayer < 6.5) {
-        director.open(clickedAlcove);
-        return;
-      }
-    }
-
+  if (workshop.active && hasGroundHit) {
     const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
     hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
+    workshop.placeAt(hit.x, hit.z);
+    return;
+  }
+
+  // 1. Check 3D bounding-sphere magnet first (catches tall waterfalls, pavilions, pull-tabs, courier!)
+  let picked = world.pickInteractiveByRay(raycaster.ray);
+
+  // 2. Fallback to ground-plane proximity around click point
+  if (!picked && hasGroundHit) {
+    const tab = world.findNearestPullTab(hit.x, hit.z, 2.0);
+    if (tab) {
+      picked = { kind: 'tab', target: tab, walkX: tab.x, walkZ: tab.z + 0.55 };
+    } else {
+      const cp = world.findNearestCourier(hit.x, hit.z, 2.0);
+      if (cp) {
+        picked = { kind: 'courier', target: cp, walkX: cp.x - 0.55, walkZ: cp.z + 0.85 };
+      } else {
+        const alc = director.findNearby(hit, 2.1);
+        if (alc) {
+          picked = {
+            kind: 'alcove',
+            target: alc,
+            walkX: alc.doorX ?? alc.x,
+            walkZ: alc.doorZ ?? (alc.z + 1.1)
+          };
+        }
+      }
+    }
+  }
+
+  if (picked) {
+    const pPos = traveler.root.position;
+    const dToTarget = Math.hypot(
+      (picked.target.x ?? picked.walkX) - pPos.x,
+      (picked.target.z ?? picked.walkZ) - pPos.z
+    );
+    const immediateRadius = picked.kind === 'tab' ? 3.8 : picked.kind === 'courier' ? 3.1 : 2.75;
+    if (dToTarget <= immediateRadius) {
+      pendingAutoAction = null;
+      walkTarget = null;
+      executeInteractiveAction(picked);
+      return;
+    }
+    // Walk straight to its welcoming front doorstep & auto-interact upon arrival!
+    const dest = new THREE.Vector3(picked.walkX, 0.065, picked.walkZ);
+    world.resolveObstacles(dest, 0.38);
+    walkTarget = dest;
+    pendingAutoAction = picked;
+    autoWander = false;
+    targetRing.position.set(dest.x, 0.09, dest.z);
+    targetRingMat.opacity = 0.88;
+    refreshUIText();
+    return;
+  }
+
+  if (hasGroundHit) {
+    const maxHalfX = BOOK_WIDTH * 0.5 - 2.2;
+    hit.x = Math.max(-maxHalfX, Math.min(maxHalfX, hit.x));
+    world.resolveObstacles(hit, 0.40);
     walkTarget = hit;
+    pendingAutoAction = null;
     autoWander = false;
     targetRing.position.set(hit.x, 0.09, hit.z);
     targetRingMat.opacity = 0.78;
@@ -1120,8 +1217,28 @@ function animate(now) {
   pos.x += playerVel.x * dt;
   pos.z += playerVel.z * dt;
 
+  if (traversalMode !== 'glide') {
+    world.resolveObstacles(pos, 0.34);
+  }
+
   const boundX = BOOK_WIDTH * 0.5 - 2.3;
   pos.x = Math.max(-boundX, Math.min(boundX, pos.x));
+
+  // Trigger pending click-to-interact action automatically once traveler arrives!
+  if (pendingAutoAction && !director.isOpen && !letterOpen) {
+    const tX = pendingAutoAction.target.x ?? pendingAutoAction.walkX;
+    const tZ = pendingAutoAction.target.z ?? pendingAutoAction.walkZ;
+    const dTarget = Math.hypot(tX - pos.x, tZ - pos.z);
+    const dWalk = Math.hypot(pendingAutoAction.walkX - pos.x, pendingAutoAction.walkZ - pos.z);
+    const trigR = pendingAutoAction.kind === 'tab' ? 3.7 : pendingAutoAction.kind === 'courier' ? 3.0 : 2.65;
+    if (dTarget <= trigR || dWalk <= 0.45) {
+      const act = pendingAutoAction;
+      pendingAutoAction = null;
+      walkTarget = null;
+      playerVel.set(0, 0, 0);
+      executeInteractiveAction(act);
+    }
+  }
 
   const surf = world.sampleSurface(pos.x, pos.z);
 
@@ -1164,11 +1281,11 @@ function animate(now) {
 
   const bookAnchorZ = pos.z - 3.6;
   world.pageTurnFold = atlasBook.updatePageTurn(dt);
-  const telemetry = world.update(dt, time, pos, bookAnchorZ);
+  const telemetry = world.update(dt, time, pos, bookAnchorZ, { cameraPos: camera.position });
   workshop.update(dt, time, bookAnchorZ, world.pageTurnFold);
   atlasBook.update(time, bookAnchorZ);
 
-  const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.2);
+  const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.8);
   const nearCourier = !nearTab && !director.isOpen && !letterOpen
     ? world.findNearestCourier(pos.x, pos.z, 2.8)
     : null;

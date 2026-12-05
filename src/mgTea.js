@@ -907,7 +907,7 @@ export function createTeaGame(ctx) {
       drag: 0.85,
       shape: 'dot'
     });
-    floaters.spawn(t('茶末入盏', 'Matcha Sifted'), 308, 170, PALETTE.matchaDeep, 17);
+    floaters.spawn(t('茶末入盏', 'Matcha Sifted'), 308, 106, PALETTE.matchaDeep, 17);
   }
 
   function enterStep2() {
@@ -986,6 +986,10 @@ export function createTeaGame(ctx) {
     } else {
       step0Phase = 'locked';
       step0Timer = 0;
+      ctx.setHint(
+        `已记下最佳水温 ${bestTemp.toFixed(1)}°C · 可点右下按钮继续，或长按重注冲刺 80–85°C`,
+        `Best temp ${bestTemp.toFixed(1)}°C saved · Click Continue bottom-right, or hold to pour again (80–85°C)`
+      );
       if (locked >= TEMP_MAX - 0.5) {
         ctx.sfx.miss();
         floaters.spawn(t('水沸过炽 · 再试', 'Boiled Over · Retry'), bowlX, bowlY - 74, PALETTE.vermilion, 17);
@@ -1387,10 +1391,9 @@ export function createTeaGame(ctx) {
     } else if (step0Phase === 'locked') {
       kettleTilt = lerp(kettleTilt, 0, clamp(dt * 7, 0, 1));
       step0Timer += dt;
-      if (step0Timer >= 0.72) {
+      if (step0Timer >= 0.52) {
         step0Phase = 'ready';
-        currentTemp = TEMP_MIN;
-        displayTemp = TEMP_MIN;
+        // Keep displayTemp at locked/best reading until next pour starts so thermometer doesn't jarring-reset!
       }
     } else if (step0Phase === 'advancing') {
       kettleTilt = lerp(kettleTilt, 0, clamp(dt * 7, 0, 1));
@@ -1400,15 +1403,12 @@ export function createTeaGame(ctx) {
         displayTemp = lerp(displayTemp, bestTemp, clamp(dt * 8, 0, 1));
       }
       step0Timer += dt;
-      if (step0Timer >= 1.1) {
+      if (step0Timer >= 0.65) {
         enterStep1();
       }
     } else {
       // 'ready'
       kettleTilt = lerp(kettleTilt, 0, clamp(dt * 8, 0, 1));
-      if (attempts.length > 0 && currentTemp <= TEMP_MIN + 0.1) {
-        waterFill = lerp(waterFill, 0, clamp(dt * 5.5, 0, 1));
-      }
     }
   }
 
@@ -1477,7 +1477,7 @@ export function createTeaGame(ctx) {
           cs.alpha = lerp(cs.alpha, 0, clamp(dt * 7, 0, 1));
         }
       }
-      if (chosenTimer >= 1.1 && !finishCalled) {
+      if (chosenTimer >= 0.65 && !finishCalled) {
         triggerFinish();
       }
       return;
