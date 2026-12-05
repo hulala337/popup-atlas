@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { BOOK_WIDTH } from './bookBase.js';
 import {
   MINI_SCALE,
+  poolGeo,
+  getPooledGeometryCount,
   createLayeredMountainRange,
   createWatermillCottage,
   createWoodenPier,
@@ -164,6 +166,14 @@ export class PopupWorldManager {
     this.clippedCobbleMat = mats.cobblePath.clone();
     this.clippedCobbleMat.clippingPlanes = this.clipPlanes;
 
+    // Pooled chunk-level micro geometries (riverbed, ripples, drifting skiffs)
+    const halfW = BOOK_WIDTH * 0.5 - 1.5;
+    this.sharedBedGeo = poolGeo(new THREE.PlaneGeometry(halfW * 2, CHUNK_LEN + 0.06));
+    this.sharedBedGeo.rotateX(-Math.PI / 2);
+    this.sharedRippleGeo = poolGeo(new THREE.BoxGeometry(0.07, 0.018, 0.78));
+    this.sharedSkiffHullGeo = poolGeo(new THREE.ConeGeometry(0.13, 0.38, 4));
+    this.sharedSkiffSailGeo = poolGeo(new THREE.ConeGeometry(0.08, 0.18, 3));
+
     this.chunks = new Map();
     this.discoveredWonders = new Set();
     this.collectedRelics = 0;
@@ -210,9 +220,7 @@ export class PopupWorldManager {
     // ------------------------------------------------------------------------
     // A. MINIATURE 5-LAYER RECESSED CRYSTAL-MINT TO TURQUOISE PAPER RIVER
     // ------------------------------------------------------------------------
-    const bedGeo = new THREE.PlaneGeometry(halfW * 2, CHUNK_LEN + 0.06);
-    bedGeo.rotateX(-Math.PI / 2);
-    const bedMesh = new THREE.Mesh(bedGeo, this.clippedRiverMats[4]);
+    const bedMesh = new THREE.Mesh(this.sharedBedGeo, this.clippedRiverMats[4]);
     bedMesh.position.set(0, -0.38, zMid);
     bedMesh.receiveShadow = true;
     chunkGroup.add(bedMesh);
@@ -271,7 +279,7 @@ export class PopupWorldManager {
       const rz = zMax - (r + 0.5) * (CHUNK_LEN / 5);
       const rx = getRiverCenterX(rz) + (seeded(chunkIdx * 13 + r) - 0.5) * 0.75;
       const ripple = new THREE.Mesh(
-        new THREE.BoxGeometry(0.07, 0.018, 0.78),
+        this.sharedRippleGeo,
         this.clippedCutRim
       );
       ripple.position.set(rx, -0.36, rz);
@@ -281,10 +289,10 @@ export class PopupWorldManager {
       if (r === 2) {
         const rl = new THREE.Group();
         rl.position.set(rx + 0.3, -0.34, rz);
-        const hull = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.38, 4), this.mats.snowCap);
+        const hull = new THREE.Mesh(this.sharedSkiffHullGeo, this.mats.snowCap);
         hull.rotation.x = Math.PI / 2;
         hull.scale.set(0.8, 1, 0.45);
-        const sail = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 3), this.mats.crimsonTab);
+        const sail = new THREE.Mesh(this.sharedSkiffSailGeo, this.mats.crimsonTab);
         sail.position.y = 0.09;
         rl.add(hull, sail);
         chunkGroup.add(rl);
@@ -347,6 +355,61 @@ export class PopupWorldManager {
       }
       return pItem;
     };
+
+    this.worldGroup.add(chunkGroup);
+
+    const chunkData = {
+      idx: chunkIdx,
+      stage: 0,
+      zMin,
+      zMax,
+      zMid,
+      chapterIdx,
+      chapter,
+      halfW,
+      chunkGroup,
+      group: chunkGroup,
+      addPopup,
+      popups,
+      lanterns,
+      pullTabs,
+      updrafts,
+      relics,
+      bridges,
+      wonders,
+      animatedNodes,
+      floatingBoats,
+      interactives,
+      rillSpots
+    };
+    this.chunks.set(chunkIdx, chunkData);
+    return chunkData;
+  }
+
+  populateChunkDetails(chunkData) {
+    if (!chunkData || chunkData.stage >= 1) return chunkData;
+    chunkData.stage = 1;
+
+    const {
+      idx: chunkIdx,
+      zMin,
+      zMax,
+      zMid,
+      chapter,
+      halfW,
+      chunkGroup,
+      addPopup,
+      popups,
+      lanterns,
+      pullTabs,
+      updrafts,
+      relics,
+      bridges,
+      wonders,
+      animatedNodes,
+      interactives,
+      rillSpots
+    } = chunkData;
 
     // ------------------------------------------------------------------------
     // C. MULTI-CLUSTER LAYERED MOUNTAIN RANGES ON LEFT & RIGHT FOLIO WINGS
@@ -939,38 +1002,34 @@ export class PopupWorldManager {
       });
     }
 
-    this.worldGroup.add(chunkGroup);
-
-    const chunkData = {
-      idx: chunkIdx,
-      zMin,
-      zMax,
-      zMid,
-      chapterIdx,
-      group: chunkGroup,
-      popups,
-      lanterns,
-      pullTabs,
-      updrafts,
-      relics,
-      bridges,
-      wonders,
-      animatedNodes,
-      floatingBoats,
-      interactives
-    };
-    this.chunks.set(chunkIdx, chunkData);
     if (this.callbacks.onAlcoveBuilt) {
       interactives.forEach((rec) => this.callbacks.onAlcoveBuilt(rec));
     }
     return chunkData;
   }
 
+  buildFullChunk(chunkIdx) {
+    let ch = this.chunks.get(chunkIdx);
+    if (!ch) ch = this.buildChunk(chunkIdx);
+    if (ch.stage < 1) this.populateChunkDetails(ch);
+    return ch;
+  }
+
+  flushPendingChunks(centerChunk) {
+    const minC = centerChunk - 3;
+    const maxC = centerChunk + 3;
+    for (let c = minC; c <= maxC; c++) {
+      this.buildFullChunk(c);
+    }
+  }
+
   disposeChunk(chunk) {
     if (this.callbacks.onChunkDisposed) this.callbacks.onChunkDisposed(chunk.idx);
     this.worldGroup.remove(chunk.group);
     chunk.group.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      if (obj.geometry && !obj.geometry.userData?.pooled) {
+        obj.geometry.dispose();
+      }
     });
   }
 
@@ -1034,16 +1093,42 @@ export class PopupWorldManager {
     return null;
   }
 
-  update(dt, time, playerPos, anchorZ) {
+  update(dt, time, playerPos, anchorZ, opts = {}) {
     this.updateClippingPlanes(anchorZ);
 
     const centerChunk = Math.round(anchorZ / CHUNK_LEN);
     const minC = centerChunk - 3;
     const maxC = centerChunk + 3;
 
-    for (let c = minC; c <= maxC; c++) {
-      if (!this.chunks.has(c)) {
-        this.buildChunk(c);
+    if (opts.immediate) {
+      this.flushPendingChunks(centerChunk);
+    } else {
+      // Guarantee immediate core chunks around player have terrain + details ready
+      for (let c = centerChunk - 1; c <= centerChunk + 1; c++) {
+        if (!this.chunks.has(c)) this.buildChunk(c);
+      }
+      const playerChunk = this.chunks.get(centerChunk);
+      if (playerChunk && playerChunk.stage < 1) {
+        this.populateChunkDetails(playerChunk);
+      }
+
+      // Time-sliced progressive streaming for outer horizon chunks (ordered nearest-first, 3.2ms budget)
+      const order = [];
+      for (let c = minC; c <= maxC; c++) order.push(c);
+      order.sort((a, b) => Math.abs(a - centerChunk) - Math.abs(b - centerChunk));
+
+      const tStart = performance.now();
+      let jobsDone = 0;
+      for (const c of order) {
+        let ch = this.chunks.get(c);
+        if (!ch) {
+          ch = this.buildChunk(c);
+          jobsDone++;
+        } else if (ch.stage < 1) {
+          this.populateChunkDetails(ch);
+          jobsDone++;
+        }
+        if (jobsDone > 0 && performance.now() - tStart > 3.2) break;
       }
     }
 
@@ -1181,7 +1266,8 @@ export class PopupWorldManager {
       unfoldedCount,
       totalPopups,
       activeChapter,
-      nearestLandmark
+      nearestLandmark,
+      pooledGeometries: getPooledGeometryCount()
     };
   }
 }

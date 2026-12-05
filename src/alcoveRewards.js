@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeDieCutMesh, addContactShadow } from './models.js';
+import { makeDieCutMesh, addContactShadow, poolGeo } from './models.js';
 import { createFlutteringButterflies } from './atmosphere.js';
 
 // ============================================================================
@@ -77,16 +77,16 @@ function shared(mats) {
   const leafMat = mats.makeCard(0x7ec28e, { doubleSide: true, noSeason: true });
 
   SHARED = {
-    hullGeo,
-    leafGeo,
-    craneBody,
-    wing,
-    craneNeck,
-    candleCup,
-    knotGeo,
-    markerGeo,
-    ringGeo,
-    splashGeo,
+    hullGeo: poolGeo(hullGeo),
+    leafGeo: poolGeo(leafGeo),
+    craneBody: poolGeo(craneBody),
+    wing: poolGeo(wing),
+    craneNeck: poolGeo(craneNeck),
+    candleCup: poolGeo(candleCup),
+    knotGeo: poolGeo(knotGeo),
+    markerGeo: poolGeo(markerGeo),
+    ringGeo: poolGeo(ringGeo),
+    splashGeo: poolGeo(splashGeo),
     craneMat,
     leafMat
   };

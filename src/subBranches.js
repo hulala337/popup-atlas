@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MINI_SCALE, makeDieCutMesh, addContactShadow } from './models.js';
+import { MINI_SCALE, makeDieCutMesh, addContactShadow, poolGeo } from './models.js';
 import { registerSeasonalMaterial } from './seasons.js';
 
 // ============================================================================
@@ -519,44 +519,37 @@ export function createSubBranchPath(mats, localPoints, style = 'stepping', clipP
     matRes.get(mats.snowCap)
   ];
 
-  const stoneHeight = 0.024;
-  const bevel = 0.004;
-  const depth = stoneHeight - bevel * 2;
-  const stoneShapeA = makeOrganicStoneShape(0.165, 0.125, 1.3, 10);
-  const stoneShapeB = makeOrganicStoneShape(0.150, 0.138, 7.9, 10);
+  // Pooled stepping-stone, moss & flower bud prototypes (built once, reused across all sub-branches)
+  if (!createSubBranchPath._protos) {
+    const stoneHeight = 0.024;
+    const bevel = 0.004;
+    const depth = stoneHeight - bevel * 2;
+    const stoneShapeA = makeOrganicStoneShape(0.165, 0.125, 1.3, 10);
+    const stoneShapeB = makeOrganicStoneShape(0.150, 0.138, 7.9, 10);
 
-  const stoneGeoA = new THREE.ExtrudeGeometry(stoneShapeA, {
-    depth,
-    bevelEnabled: true,
-    bevelSize: bevel,
-    bevelThickness: bevel,
-    curveSegments: 8
-  });
-  stoneGeoA.rotateX(-Math.PI / 2);
-  stoneGeoA.translate(0, bevel, 0);
+    const sA = poolGeo(new THREE.ExtrudeGeometry(stoneShapeA, {
+      depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, curveSegments: 8
+    }));
+    sA.rotateX(-Math.PI / 2);
+    sA.translate(0, bevel, 0);
 
-  const stoneGeoB = new THREE.ExtrudeGeometry(stoneShapeB, {
-    depth,
-    bevelEnabled: true,
-    bevelSize: bevel,
-    bevelThickness: bevel,
-    curveSegments: 8
-  });
-  stoneGeoB.rotateX(-Math.PI / 2);
-  stoneGeoB.translate(0, bevel, 0);
+    const sB = poolGeo(new THREE.ExtrudeGeometry(stoneShapeB, {
+      depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, curveSegments: 8
+    }));
+    sB.rotateX(-Math.PI / 2);
+    sB.translate(0, bevel, 0);
 
-  const mossShape = makeOrganicStoneShape(0.088, 0.068, 14.2, 8);
-  const mossGeo = new THREE.ExtrudeGeometry(mossShape, {
-    depth: 0.014,
-    bevelEnabled: true,
-    bevelSize: 0.004,
-    bevelThickness: 0.004,
-    curveSegments: 6
-  });
-  mossGeo.rotateX(-Math.PI / 2);
-  mossGeo.translate(0, 0.004, 0);
+    const mShape = makeOrganicStoneShape(0.088, 0.068, 14.2, 8);
+    const mGeo = poolGeo(new THREE.ExtrudeGeometry(mShape, {
+      depth: 0.014, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, curveSegments: 6
+    }));
+    mGeo.rotateX(-Math.PI / 2);
+    mGeo.translate(0, 0.004, 0);
 
-  const flowerBudGeo = new THREE.OctahedronGeometry(0.032, 0);
+    const fGeo = poolGeo(new THREE.OctahedronGeometry(0.032, 0));
+    createSubBranchPath._protos = { stoneGeoA: sA, stoneGeoB: sB, mossGeo: mGeo, flowerBudGeo: fGeo };
+  }
+  const { stoneGeoA, stoneGeoB, mossGeo, flowerBudGeo } = createSubBranchPath._protos;
 
   const spacing = 0.42;
   const count = Math.max(2, Math.round(totalLen / spacing) + 1);
