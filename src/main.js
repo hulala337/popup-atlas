@@ -351,6 +351,7 @@ function jumpToChapter(chapterIdx) {
   traversalMode = 'walk';
   verticalVel = 0;
   if (!seasons.current) lighting.setPreset(CHAPTERS[chapterIdx].lightingPreset);
+  world.update(0.016, 0, traveler.root.position, targetZ - 3.6, { immediate: true });
   world.triggerPageFoldWave(targetZ);
   refreshUIText();
   document.querySelectorAll('.chapter-tab').forEach((b, idx) => {
@@ -605,7 +606,7 @@ let fpsAccum = 0;
 let fpsFrames = 0;
 let displayedFps = 60;
 
-world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4);
+world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4, { immediate: true });
 refreshUIText();
 
 // QA / sharing helpers: ?play=<alcove_type> opens that pastime directly

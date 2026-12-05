@@ -2,6 +2,40 @@ import * as THREE from 'three';
 
 export const MINI_SCALE = 0.54; // Global miniature scale factor for delicate, jewel-like papercraft!
 
+// Mark shared prototype geometries so chunk disposal never frees them
+let _pooledGeoCount = 0;
+export function poolGeo(geo) {
+  if (geo && !geo.userData.pooled) {
+    geo.userData.pooled = true;
+    _pooledGeoCount++;
+  }
+  return geo;
+}
+export function getPooledGeometryCount() {
+  return _pooledGeoCount;
+}
+
+const SHADOW_GEO = (() => {
+  const g = new THREE.PlaneGeometry(2, 2);
+  g.rotateX(-Math.PI / 2);
+  return poolGeo(g);
+})();
+const SHADOW_MAT_CACHE = new WeakMap();
+const MTN_MAT_CACHE = new WeakMap();
+
+function getCachedCardMat(mats, hex, bumpScale = 0.016) {
+  let bucket = MTN_MAT_CACHE.get(mats);
+  if (!bucket) {
+    bucket = new Map();
+    MTN_MAT_CACHE.set(mats, bucket);
+  }
+  const key = `${hex}:${bumpScale}`;
+  if (!bucket.has(key)) {
+    bucket.set(key, mats.makeCard(hex, { bumpScale }));
+  }
+  return bucket.get(key);
+}
+
 // Helper: Extruded die-cut cardstock with crisp white paper-core cut edges
 export function makeDieCutMesh(shape, depth, faceMat, rimMat, bevel = 0.012) {
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -18,11 +52,20 @@ export function makeDieCutMesh(shape, depth, faceMat, rimMat, bevel = 0.012) {
 }
 
 export function addContactShadow(parent, mats, rx = 1.2, rz = 1.2, y = 0.012, opacity = 0.45) {
-  const geo = new THREE.PlaneGeometry(rx * 2, rz * 2);
-  geo.rotateX(-Math.PI / 2);
-  const mat = mats.contactShadow.clone();
-  mat.opacity = opacity;
-  const m = new THREE.Mesh(geo, mat);
+  let bucket = SHADOW_MAT_CACHE.get(mats);
+  if (!bucket) {
+    bucket = new Map();
+    SHADOW_MAT_CACHE.set(mats, bucket);
+  }
+  const qOpacity = Math.round(opacity * 20) / 20;
+  let mat = bucket.get(qOpacity);
+  if (!mat) {
+    mat = mats.contactShadow.clone();
+    mat.opacity = qOpacity;
+    bucket.set(qOpacity, mat);
+  }
+  const m = new THREE.Mesh(SHADOW_GEO, mat);
+  m.scale.set(rx, 1, rz);
   m.position.y = y;
   parent.add(m);
   return m;
@@ -314,6 +357,51 @@ export function createPapercraftTraveler(maps, mats) {
 // ============================================================================
 // 2. MINIATURE LAYERED DIE-CUT MOUNTAIN RANGE (Fine Cardstock + Fresh Palette)
 // ============================================================================
+// Pooled unit-normalized mountain layer prototypes (zero ExtrudeGeometry allocations per chunk!)
+let MTN_PROTOS = null;
+function getMountainProtos() {
+  if (MTN_PROTOS) return MTN_PROTOS;
+  const profiles = [0, 1].map((parity) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-1, 0);
+    const p1x = -0.44;
+    const p1y = 0.62 + parity * 0.16;
+    const valleyX = -0.05;
+    const valleyY = 0.45;
+    const p2x = 0.28;
+    const p2y = 1.0;
+    sh.bezierCurveTo(-0.82, 0.16, p1x - 0.26, p1y, p1x, p1y);
+    sh.bezierCurveTo(p1x + 0.20, p1y, valleyX - 0.15, valleyY, valleyX, valleyY);
+    sh.bezierCurveTo(valleyX + 0.16, valleyY, p2x - 0.23, p2y, p2x, p2y);
+    sh.bezierCurveTo(p2x + 0.25, p2y, 0.82, 0.18, 1, 0);
+    sh.closePath();
+    return poolGeo(new THREE.ExtrudeGeometry(sh, {
+      depth: 0.045,
+      bevelEnabled: true,
+      bevelSize: 0.0042,
+      bevelThickness: 0.010,
+      curveSegments: 12
+    }));
+  });
+
+  const capShape = new THREE.Shape();
+  capShape.moveTo(0.28 - 0.30, 0.68);
+  capShape.quadraticCurveTo(0.28, 1.02, 0.28 + 0.30, 0.68);
+  capShape.quadraticCurveTo(0.28 + 0.08, 0.58, 0.28 - 0.06, 0.64);
+  capShape.closePath();
+  const snowCapGeo = poolGeo(new THREE.ExtrudeGeometry(capShape, {
+    depth: 0.052,
+    bevelEnabled: true,
+    bevelSize: 0.0035,
+    bevelThickness: 0.008,
+    curveSegments: 10
+  }));
+
+  const tabGeo = poolGeo(new THREE.BoxGeometry(1, 0.02, 0.18));
+  MTN_PROTOS = { profiles, snowCapGeo, tabGeo };
+  return MTN_PROTOS;
+}
+
 export function createLayeredMountainRange(mats, opts = {}) {
   const group = new THREE.Group();
   const layers = opts.layers ?? 6;
@@ -321,6 +409,7 @@ export function createLayeredMountainRange(mats, opts = {}) {
   const maxHeight = (opts.height ?? 6.2) * MINI_SCALE * 1.05;
   const palette = opts.palette ?? [0x78b07e, 0xf0ba5c, 0xe58264, 0x68a389, 0x8cbd78];
   const snowCapped = opts.snowCapped ?? false;
+  const P = getMountainProtos();
 
   addContactShadow(group, mats, width * 0.52, layers * 0.28 + 0.55, 0.012, 0.42);
 
@@ -330,45 +419,29 @@ export function createLayeredMountainRange(mats, opts = {}) {
     const layerH = maxHeight * (0.48 + t * 0.52) * (i % 2 === 0 ? 1.0 : 0.86);
     const zOff = (i - (layers - 1) * 0.5) * 0.34;
     const xShift = ((i % 3) - 1) * 0.44;
-
-    const sh = new THREE.Shape();
     const hw = layerW * 0.5;
-    sh.moveTo(-hw, 0);
-    const p1x = -hw * 0.44;
-    const p1y = layerH * (0.62 + (i % 2) * 0.16);
-    const valleyX = -hw * 0.05;
-    const valleyY = layerH * 0.45;
-    const p2x = hw * 0.28;
-    const p2y = layerH;
 
-    sh.bezierCurveTo(-hw * 0.82, layerH * 0.16, p1x - 0.65, p1y, p1x, p1y);
-    sh.bezierCurveTo(p1x + 0.5, p1y, valleyX - 0.36, valleyY, valleyX, valleyY);
-    sh.bezierCurveTo(valleyX + 0.4, valleyY, p2x - 0.58, p2y, p2x, p2y);
-    sh.bezierCurveTo(p2x + 0.62, p2y, hw * 0.82, layerH * 0.18, hw, 0);
-    sh.closePath();
-
-    const faceMat = mats.makeCard(palette[i % palette.length], { bumpScale: 0.016 });
-    const card = makeDieCutMesh(sh, 0.045, faceMat, mats.cutEdgeRim, 0.011);
+    const faceMat = getCachedCardMat(mats, palette[i % palette.length], 0.016);
+    const card = new THREE.Mesh(P.profiles[i % 2], [faceMat, mats.cutEdgeRim]);
+    card.scale.set(hw, layerH, 1);
     card.position.set(xShift, 0, zOff);
     card.rotation.x = (i % 2 === 0 ? -0.045 : 0.04);
+    card.castShadow = true;
+    card.receiveShadow = true;
     group.add(card);
 
     if (snowCapped && layerH > maxHeight * 0.72) {
-      const capShape = new THREE.Shape();
-      capShape.moveTo(p2x - 0.75, p2y * 0.68);
-      capShape.quadraticCurveTo(p2x, p2y * 1.02, p2x + 0.75, p2y * 0.68);
-      capShape.quadraticCurveTo(p2x + 0.2, p2y * 0.58, p2x - 0.15, p2y * 0.64);
-      capShape.closePath();
-      const capMesh = makeDieCutMesh(capShape, 0.052, mats.snowCap, mats.cutEdgeRim, 0.008);
+      const capMesh = new THREE.Mesh(P.snowCapGeo, [mats.snowCap, mats.cutEdgeRim]);
+      capMesh.scale.set(hw, layerH, 1);
       capMesh.position.set(xShift, 0.01, zOff + 0.008);
       capMesh.rotation.x = card.rotation.x;
+      capMesh.castShadow = true;
+      capMesh.receiveShadow = true;
       group.add(capMesh);
     }
 
-    const tabMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(layerW * 0.70, 0.02, 0.18),
-      faceMat
-    );
+    const tabMesh = new THREE.Mesh(P.tabGeo, faceMat);
+    tabMesh.scale.set(layerW * 0.70, 1, 1);
     tabMesh.position.set(xShift, 0.01, zOff + 0.10);
     tabMesh.receiveShadow = true;
     group.add(tabMesh);
@@ -1190,47 +1263,30 @@ export function createCloudCrownCitadel(maps, mats) {
 // 9. MINIATURE BOTANICAL TREES (Conifers + Round-Canopy Ginkgo/Sakura),
 //    HALO-FREE LANTERNS, CRISP ORIGAMI STARS & DAINTY PULL-TABS
 // ============================================================================
-export function createSlottedTree(mats, variant = 'pine', scale = 1.0) {
-  const group = new THREE.Group();
-  const s = scale * MINI_SCALE;
-  addContactShadow(group, mats, 0.85 * s, 0.85 * s, 0.012, 0.42);
+// Pooled botanical tree, street lantern, pull-tab, updraft & origami star prototypes
+let PROP_PROTOS = null;
+function getPropProtos() {
+  if (PROP_PROTOS) return PROP_PROTOS;
+  const s = MINI_SCALE;
 
-  // Symmetrical Scalloped Slotted Round-Canopy Origami Tree for Ginkgo & Sakura!
-  if (variant === 'ginkgo' || variant === 'sakura') {
-    const foliageMat = variant === 'sakura' ? mats.sakuraPink : mats.ginkgoGold;
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.075 * s, 0.12 * s, 1.15 * s, 6),
-      mats.kraftDark
-    );
-    trunk.position.y = 0.58 * s;
-    trunk.castShadow = true;
-    group.add(trunk);
+  // 1. Round-canopy crown (ginkgo / sakura)
+  const crownShape = new THREE.Shape();
+  crownShape.moveTo(-0.62 * s, 1.12 * s);
+  crownShape.lineTo(0.62 * s, 1.12 * s);
+  crownShape.absarc(0.48 * s, 1.52 * s, 0.44 * s, -Math.PI * 0.35, Math.PI * 0.55, false);
+  crownShape.absarc(0, 1.96 * s, 0.54 * s, -Math.PI * 0.12, Math.PI * 1.12, false);
+  crownShape.absarc(-0.48 * s, 1.52 * s, 0.44 * s, Math.PI * 0.45, Math.PI * 1.35, false);
+  crownShape.closePath();
+  const roundCrownGeo = poolGeo(new THREE.ExtrudeGeometry(crownShape, {
+    depth: 0.03 * s,
+    bevelEnabled: true,
+    bevelSize: 0.008 * s,
+    bevelThickness: 0.008 * s,
+    curveSegments: 12
+  }));
+  const roundTrunkGeo = poolGeo(new THREE.CylinderGeometry(0.075 * s, 0.12 * s, 1.15 * s, 6));
 
-    // Scalloped cloud-foliage silhouette centered cleanly over x=0 so 90° cross-slot aligns perfectly!
-    const crownShape = new THREE.Shape();
-    crownShape.moveTo(-0.62 * s, 1.12 * s);
-    crownShape.lineTo(0.62 * s, 1.12 * s);
-    crownShape.absarc(0.48 * s, 1.52 * s, 0.44 * s, -Math.PI * 0.35, Math.PI * 0.55, false);
-    crownShape.absarc(0, 1.96 * s, 0.54 * s, -Math.PI * 0.12, Math.PI * 1.12, false);
-    crownShape.absarc(-0.48 * s, 1.52 * s, 0.44 * s, Math.PI * 0.45, Math.PI * 1.35, false);
-    crownShape.closePath();
-
-    const cardA = makeDieCutMesh(crownShape, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.008 * s);
-    cardA.position.z = -0.015 * s;
-
-    const cardB = makeDieCutMesh(crownShape, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.008 * s);
-    cardB.rotation.y = Math.PI / 2;
-    cardB.position.x = -0.015 * s;
-
-    group.add(cardA, cardB);
-    return group;
-  }
-
-  let foliageMat = mats.pineDeep;
-  if (variant === 'moss') foliageMat = mats.pineMoss;
-  else if (variant === 'maple') foliageMat = mats.mapleRust;
-  else if (variant === 'frost') foliageMat = mats.frostSpruce;
-
+  // 2. Slotted conifer silhouette (pine / moss / maple / frost)
   const sh = new THREE.Shape();
   const h = 3.05 * s;
   const w = 1.18 * s;
@@ -1254,18 +1310,128 @@ export function createSlottedTree(mats, variant = 'pine', scale = 1.0) {
   sh.lineTo(0.12 * s, 0.46 * s);
   sh.lineTo(0.12 * s, 0);
   sh.closePath();
+  const coniferGeo = poolGeo(new THREE.ExtrudeGeometry(sh, {
+    depth: 0.03 * s,
+    bevelEnabled: true,
+    bevelSize: 0.007 * s,
+    bevelThickness: 0.007 * s,
+    curveSegments: 8
+  }));
+  const snowTipGeo = poolGeo(new THREE.ConeGeometry(0.35 * s, 0.70 * s, 4));
 
-  const cardA = makeDieCutMesh(sh, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.007 * s);
+  // 3. Street lantern parts
+  const lampPostGeo = poolGeo(new THREE.CylinderGeometry(0.05, 0.07, 1.68, 6));
+  const lampArmGeo = poolGeo(new THREE.BoxGeometry(0.44, 0.055, 0.055));
+  const lampCapGeo = poolGeo(new THREE.ConeGeometry(0.19, 0.13, 4));
+  const lampShadeGeo = poolGeo(new THREE.CylinderGeometry(0.12, 0.095, 0.24, 4));
+
+  // 4. Origami Star Relic parts
+  const starOuterGeo = poolGeo(new THREE.OctahedronGeometry(0.26, 0));
+  const starInnerGeo = poolGeo(new THREE.OctahedronGeometry(0.20, 0));
+  const starRingGeo = poolGeo(new THREE.TorusGeometry(0.38, 0.02, 6, 16));
+
+  // 5. Pull-tab parts
+  const tabSleeveGeo = poolGeo(new THREE.BoxGeometry(1.3, 0.055, 0.82));
+  const stripShape = new THREE.Shape();
+  stripShape.moveTo(-1.05, -0.26);
+  stripShape.lineTo(0.92, -0.26);
+  stripShape.lineTo(1.24, 0);
+  stripShape.lineTo(0.92, 0.26);
+  stripShape.lineTo(-1.05, 0.26);
+  stripShape.closePath();
+  const fingerHole = new THREE.Path();
+  fingerHole.absarc(0.74, 0, 0.12, 0, Math.PI * 2, true);
+  stripShape.holes.push(fingerHole);
+  const tabStripGeo = poolGeo(new THREE.ExtrudeGeometry(stripShape, {
+    depth: 0.04,
+    bevelEnabled: true,
+    bevelSize: 0.008,
+    bevelThickness: 0.008,
+    curveSegments: 10
+  }));
+  const tabChevGeo = poolGeo(new THREE.ConeGeometry(0.10, 0.20, 3));
+  const tabMarkerGeo = poolGeo(new THREE.OctahedronGeometry(0.18, 0));
+
+  // 6. Updraft spiral ribbons
+  const updraftRibbons = [0, 1].map((r) => {
+    const pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = i / 24;
+      const ang = u * Math.PI * 2.6 + r * Math.PI;
+      const rad = 1.25 - u * 0.38 + Math.sin(u * Math.PI) * 0.18;
+      pts.push(new THREE.Vector3(Math.cos(ang) * rad, u * 6.2 + 0.2, Math.sin(ang) * rad));
+    }
+    return poolGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.016, 5, false));
+  });
+  const updraftMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.32
+  });
+
+  PROP_PROTOS = {
+    roundCrownGeo, roundTrunkGeo, coniferGeo, snowTipGeo,
+    lampPostGeo, lampArmGeo, lampCapGeo, lampShadeGeo,
+    starOuterGeo, starInnerGeo, starRingGeo,
+    tabSleeveGeo, tabStripGeo, tabChevGeo, tabMarkerGeo,
+    updraftRibbons, updraftMat
+  };
+  return PROP_PROTOS;
+}
+
+export function createSlottedTree(mats, variant = 'pine', scale = 1.0) {
+  const group = new THREE.Group();
+  const s = MINI_SCALE;
+  const P = getPropProtos();
+  addContactShadow(group, mats, 0.85 * s * scale, 0.85 * s * scale, 0.012, 0.42);
+
+  const inner = new THREE.Group();
+  inner.scale.setScalar(scale);
+  group.add(inner);
+
+  if (variant === 'ginkgo' || variant === 'sakura') {
+    const foliageMat = variant === 'sakura' ? mats.sakuraPink : mats.ginkgoGold;
+    const trunk = new THREE.Mesh(P.roundTrunkGeo, mats.kraftDark);
+    trunk.position.y = 0.58 * s;
+    trunk.castShadow = true;
+    inner.add(trunk);
+
+    const cardA = new THREE.Mesh(P.roundCrownGeo, [foliageMat, mats.cutEdgeRim]);
+    cardA.position.z = -0.015 * s;
+    cardA.castShadow = true;
+    cardA.receiveShadow = true;
+
+    const cardB = new THREE.Mesh(P.roundCrownGeo, [foliageMat, mats.cutEdgeRim]);
+    cardB.rotation.y = Math.PI / 2;
+    cardB.position.x = -0.015 * s;
+    cardB.castShadow = true;
+    cardB.receiveShadow = true;
+
+    inner.add(cardA, cardB);
+    return group;
+  }
+
+  let foliageMat = mats.pineDeep;
+  if (variant === 'moss') foliageMat = mats.pineMoss;
+  else if (variant === 'maple') foliageMat = mats.mapleRust;
+  else if (variant === 'frost') foliageMat = mats.frostSpruce;
+
+  const cardA = new THREE.Mesh(P.coniferGeo, [foliageMat, mats.cutEdgeRim]);
   cardA.position.z = -0.015 * s;
-  const cardB = makeDieCutMesh(sh, 0.03 * s, foliageMat, mats.cutEdgeRim, 0.007 * s);
+  cardA.castShadow = true;
+  cardA.receiveShadow = true;
+
+  const cardB = new THREE.Mesh(P.coniferGeo, [foliageMat, mats.cutEdgeRim]);
   cardB.rotation.y = Math.PI / 2;
   cardB.position.x = -0.015 * s;
-  group.add(cardA, cardB);
+  cardB.castShadow = true;
+  cardB.receiveShadow = true;
+  inner.add(cardA, cardB);
 
   if (variant === 'frost') {
-    const snowTip = new THREE.Mesh(new THREE.ConeGeometry(0.35 * s, 0.70 * s, 4), mats.snowCap);
-    snowTip.position.y = h - 0.30 * s;
-    group.add(snowTip);
+    const snowTip = new THREE.Mesh(P.snowTipGeo, mats.snowCap);
+    snowTip.position.y = (3.05 - 0.30) * s;
+    inner.add(snowTip);
   }
 
   return group;
@@ -1277,27 +1443,28 @@ export function createStreetLantern(maps, mats, initiallyLit = false) {
   const group = new THREE.Group();
   group.scale.setScalar(MINI_SCALE);
   outer.add(group);
+  const P = getPropProtos();
 
   addContactShadow(group, mats, 0.4, 0.4, 0.015, 0.4);
 
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.68, 6), mats.kraftDark);
+  const post = new THREE.Mesh(P.lampPostGeo, mats.kraftDark);
   post.position.y = 0.84;
   post.castShadow = true;
   group.add(post);
 
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.055, 0.055), mats.kraftDark);
+  const arm = new THREE.Mesh(P.lampArmGeo, mats.kraftDark);
   arm.position.set(0.17, 1.64, 0);
   arm.castShadow = true;
   group.add(arm);
 
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.13, 4), mats.kraftDark);
+  const cap = new THREE.Mesh(P.lampCapGeo, mats.kraftDark);
   cap.position.set(0.34, 1.52, 0);
   cap.rotation.y = Math.PI / 4;
   cap.castShadow = true;
   group.add(cap);
 
   const shadeMat = initiallyLit ? mats.glowingVellum : mats.unlitVellum;
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.095, 0.24, 4), shadeMat);
+  const shade = new THREE.Mesh(P.lampShadeGeo, shadeMat);
   shade.position.set(0.34, 1.35, 0);
   shade.rotation.y = Math.PI / 4;
   group.add(shade);
@@ -1319,41 +1486,31 @@ export function createPullTabMechanism(maps, mats) {
   const group = new THREE.Group();
   group.scale.setScalar(MINI_SCALE * 1.05);
   outer.add(group);
+  const P = getPropProtos();
 
   addContactShadow(group, mats, 1.05, 0.6, 0.012, 0.42);
 
-  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.055, 0.82), mats.snowCap);
+  const sleeve = new THREE.Mesh(P.tabSleeveGeo, mats.snowCap);
   sleeve.position.y = 0.028;
   sleeve.receiveShadow = true;
   group.add(sleeve);
 
   const slider = new THREE.Group();
-  const stripShape = new THREE.Shape();
-  stripShape.moveTo(-1.05, -0.26);
-  stripShape.lineTo(0.92, -0.26);
-  stripShape.lineTo(1.24, 0);
-  stripShape.lineTo(0.92, 0.26);
-  stripShape.lineTo(-1.05, 0.26);
-  stripShape.closePath();
-
-  const fingerHole = new THREE.Path();
-  fingerHole.absarc(0.74, 0, 0.12, 0, Math.PI * 2, true);
-  stripShape.holes.push(fingerHole);
-
-  const stripMesh = makeDieCutMesh(stripShape, 0.04, mats.crimsonTab, mats.goldFoil, 0.008);
+  const stripMesh = new THREE.Mesh(P.tabStripGeo, [mats.crimsonTab, mats.goldFoil]);
   stripMesh.rotation.x = -Math.PI / 2;
   stripMesh.position.y = 0.06;
+  stripMesh.castShadow = true;
+  stripMesh.receiveShadow = true;
   slider.add(stripMesh);
 
   for (let c = 0; c < 2; c++) {
-    const chev = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.20, 3), mats.goldFoil);
+    const chev = new THREE.Mesh(P.tabChevGeo, mats.goldFoil);
     chev.rotation.z = -Math.PI / 2;
     chev.position.set(-0.18 + c * 0.34, 0.075, 0);
     slider.add(chev);
   }
 
-  // Crisp non-glowing folded gold paper flag marker above unpulled tab
-  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), mats.goldFoil);
+  const marker = new THREE.Mesh(P.tabMarkerGeo, mats.goldFoil);
   marker.position.set(0.62, 0.72, 0);
   marker.castShadow = true;
   group.add(slider, marker);
@@ -1379,26 +1536,12 @@ export function createPullTabMechanism(maps, mats) {
 export function createUpdraftSpiral(mats) {
   const group = new THREE.Group();
   group.scale.setScalar(MINI_SCALE * 1.08);
-  const ribbons = [];
-
-  for (let r = 0; r < 2; r++) {
-    const pts = [];
-    for (let i = 0; i <= 24; i++) {
-      const u = i / 24;
-      const ang = u * Math.PI * 2.6 + r * Math.PI;
-      const rad = 1.25 - u * 0.38 + Math.sin(u * Math.PI) * 0.18;
-      pts.push(new THREE.Vector3(Math.cos(ang) * rad, u * 6.2 + 0.2, Math.sin(ang) * rad));
-    }
-    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.016, 5, false);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.32
-    });
-    const mesh = new THREE.Mesh(geo, mat);
+  const P = getPropProtos();
+  const ribbons = P.updraftRibbons.map((geo) => {
+    const mesh = new THREE.Mesh(geo, P.updraftMat);
     group.add(mesh);
-    ribbons.push(mesh);
-  }
+    return mesh;
+  });
 
   group.userData.animate = (time, active = true) => {
     group.visible = active;
@@ -1416,15 +1559,16 @@ export function createUpdraftSpiral(mats) {
 export function createOrigamiStarRelic(maps, mats) {
   const group = new THREE.Group();
   group.scale.setScalar(MINI_SCALE);
+  const P = getPropProtos();
 
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), mats.goldFoil);
+  const star = new THREE.Mesh(P.starOuterGeo, mats.goldFoil);
   star.scale.set(1, 1.32, 1);
   star.castShadow = true;
 
-  const innerStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), mats.snowCap);
+  const innerStar = new THREE.Mesh(P.starInnerGeo, mats.snowCap);
   innerStar.rotation.y = Math.PI / 4;
 
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.02, 6, 16), mats.goldFoil);
+  const ring = new THREE.Mesh(P.starRingGeo, mats.goldFoil);
 
   group.add(star, innerStar, ring);
   group.userData.animate = (time, seed = 0) => {
