@@ -85,25 +85,36 @@ export function createPapercraftTraveler(maps, mats) {
 
   const groundShadow = addContactShadow(root, mats, 0.85, 0.85, 0.02, 0.48);
 
-  // Articulated Boots
+  // Articulated Boots + Winter Origami Skate Blades
   const legGeo = new THREE.BoxGeometry(0.17, 0.46, 0.22);
+  const skateBladeGeo = new THREE.BoxGeometry(0.035, 0.055, 0.44);
+  const skateBladeMat = mats.makeCard(0xeaf6ff, { noSeason: true });
   const leftLeg = new THREE.Mesh(legGeo, mats.kraftDark);
   leftLeg.position.set(-0.13, 0.23, 0);
   leftLeg.castShadow = true;
+  const leftBlade = new THREE.Mesh(skateBladeGeo, skateBladeMat);
+  leftBlade.position.set(0, -0.24, 0.03);
+  leftBlade.visible = false;
+  leftLeg.add(leftBlade);
+
   const rightLeg = new THREE.Mesh(legGeo, mats.kraftDark);
   rightLeg.position.set(0.13, 0.23, 0);
   rightLeg.castShadow = true;
+  const rightBlade = new THREE.Mesh(skateBladeGeo, skateBladeMat);
+  rightBlade.position.set(0, -0.24, 0.03);
+  rightBlade.visible = false;
+  rightLeg.add(rightBlade);
   bodyPivot.add(leftLeg, rightLeg);
 
-  // Fresh Coral-Ochre & Birch-Ivory Origami Traveler Coat
+  // Fresh Coral-Ochre & Birch-Ivory Origami Traveler Coat (dyeable via Wardrobe!)
   const coatGroup = new THREE.Group();
   coatGroup.position.y = 0.42;
 
+  const coatMat = mats.makeCard(0xdf825f, { doubleSide: true, bumpScale: 0.018, noSeason: true });
+  const capeFaceMat = mats.makeCard(0xfcf7ed, { bumpScale: 0.014, noSeason: true });
+
   const mainCoatGeo = new THREE.ConeGeometry(0.52, 1.06, 6, 1, true);
-  const mainCoat = new THREE.Mesh(
-    mainCoatGeo,
-    mats.makeCard(0xdf825f, { doubleSide: true, bumpScale: 0.018 })
-  );
+  const mainCoat = new THREE.Mesh(mainCoatGeo, coatMat);
   mainCoat.position.y = 0.52;
   mainCoat.castShadow = true;
   mainCoat.receiveShadow = true;
@@ -119,7 +130,7 @@ export function createPapercraftTraveler(maps, mats) {
   // Pleated Ivory Shoulder Capelet
   const cape = new THREE.Mesh(
     new THREE.ConeGeometry(0.45, 0.42, 6),
-    [mats.ivoryCard, mats.cutEdgeRim]
+    [capeFaceMat, mats.cutEdgeRim]
   );
   cape.position.y = 0.88;
   cape.castShadow = true;
@@ -218,11 +229,14 @@ export function createPapercraftTraveler(maps, mats) {
   leftArm.castShadow = true;
   bodyPivot.add(leftArm);
 
-  // Origami Glider Wings
+  // Origami Glider Wings (tintable per outfit)
   const gliderGroup = new THREE.Group();
   gliderGroup.position.set(0, 1.36, -0.20);
   gliderGroup.scale.setScalar(0.001);
   gliderGroup.visible = false;
+
+  const wingFaceMat = mats.makeCard(0xffffff, { bumpScale: 0.012, noSeason: true });
+  const wingTrimMat = mats.goldFoil.clone();
 
   const buildPleatedWing = (side) => {
     const wg = new THREE.Group();
@@ -234,11 +248,11 @@ export function createPapercraftTraveler(maps, mats) {
     wingShape.lineTo(0, -0.26);
     wingShape.closePath();
 
-    const wMesh = makeDieCutMesh(wingShape, 0.025, mats.snowCap, mats.goldFoil, 0.008);
+    const wMesh = makeDieCutMesh(wingShape, 0.025, wingFaceMat, wingTrimMat, 0.008);
     wMesh.rotation.x = -Math.PI * 0.36;
     wg.add(wMesh);
 
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.03, 0.04), mats.goldFoil);
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.03, 0.04), wingTrimMat);
     spar.position.set(side * 1.05, 0.11, -0.07);
     spar.rotation.z = side * 0.18;
     wg.add(spar);
@@ -291,11 +305,24 @@ export function createPapercraftTraveler(maps, mats) {
   let gliderBlend = 0;
   let boatBlend = 0;
 
+  function setOutfit(spec) {
+    if (!spec) return;
+    if (spec.coatHex != null) coatMat.color.setHex(spec.coatHex);
+    if (spec.capeHex != null) capeFaceMat.color.setHex(spec.capeHex);
+    if (spec.wingHex != null) wingFaceMat.color.setHex(spec.wingHex);
+    if (spec.trimHex != null) wingTrimMat.color.setHex(spec.trimHex);
+    if (spec.lanternHex != null) lanternLight.color.setHex(spec.lanternHex);
+  }
+
   function update(dt, time, speed, mode, lanternBasePower = 0.65) {
     const moving = speed > 0.1;
-    if (moving && mode === 'walk') {
-      walkCycle += dt * (6.2 + speed * 1.35);
+    if (moving && (mode === 'walk' || mode === 'skate')) {
+      walkCycle += dt * (mode === 'skate' ? 4.2 + speed * 0.9 : 6.2 + speed * 1.35);
     }
+
+    const isSkate = mode === 'skate';
+    leftBlade.visible = isSkate;
+    rightBlade.visible = isSkate;
 
     const targetGlide = mode === 'glide' ? 1 : 0;
     const targetBoat = mode === 'boat' ? 1 : 0;
@@ -330,6 +357,14 @@ export function createPapercraftTraveler(maps, mats) {
       bodyPivot.position.y = moving ? Math.abs(Math.cos(walkCycle)) * 0.075 : Math.sin(time * 2.0) * 0.012;
       bodyPivot.rotation.x = moving ? 0.06 : 0;
       bodyPivot.rotation.z = moving ? Math.sin(walkCycle) * 0.035 : 0;
+    } else if (mode === 'skate') {
+      const glideSweep = moving ? Math.sin(walkCycle * 0.65) * 0.52 : 0;
+      leftLeg.rotation.x = glideSweep;
+      rightLeg.rotation.x = -glideSweep;
+      leftArm.rotation.x = -glideSweep * 0.55;
+      bodyPivot.position.y = 0.035 + (moving ? Math.abs(Math.sin(walkCycle * 0.65)) * 0.055 : 0);
+      bodyPivot.rotation.x = moving ? 0.14 : 0.03;
+      bodyPivot.rotation.z = moving ? Math.cos(walkCycle * 0.65) * 0.11 : 0;
     } else if (mode === 'boat') {
       leftLeg.rotation.x = 0;
       rightLeg.rotation.x = 0;
@@ -351,7 +386,7 @@ export function createPapercraftTraveler(maps, mats) {
     lanternLight.intensity = lanternBasePower * flicker;
   }
 
-  return { root: outer, lanternLight, update };
+  return { root: outer, lanternLight, setOutfit, update };
 }
 
 // ============================================================================
