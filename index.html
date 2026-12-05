@@ -217,22 +217,110 @@
     .wonder-desc { font-size: 10.5px; color: var(--ink-muted); line-height: 1.4; }
 
     .postcard-frame {
-      max-width: 900px; width: 100%;
+      max-width: 920px; width: 100%;
       background: #fdfaf3; color: var(--ink-dark);
-      padding: 15px 15px 17px; border-radius: 8px;
-      box-shadow: 0 20px 60px rgba(32, 44, 39, 0.26);
-      display: flex; flex-direction: column; gap: 12px;
+      padding: 16px 18px 18px; border-radius: 10px;
+      box-shadow: 0 22px 64px rgba(32, 44, 39, 0.28);
+      display: flex; flex-direction: column; gap: 11px;
     }
-    .postcard-frame img {
-      width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px;
+    #postcard-canvas {
+      width: 100%; aspect-ratio: 1280 / 760; display: block;
+      border-radius: 5px; cursor: crosshair;
+      box-shadow: 0 3px 14px rgba(32, 44, 39, 0.10);
+    }
+    .postcard-tools {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 8px 12px; border-radius: 7px;
+      background: rgba(110, 132, 122, 0.06); border: 1px solid rgba(110, 132, 122, 0.18);
+    }
+    .seal-palette { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .seal-chip {
+      border: 1px solid rgba(212, 81, 69, 0.38); background: #fffdf9; color: var(--seal-coral);
+      font-family: "Noto Serif SC", "Songti SC", serif; font-size: 12px; font-weight: 700;
+      padding: 3px 8px; border-radius: 4px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .seal-chip.active, .seal-chip:hover {
+      background: var(--seal-coral); color: #fffaf3; border-color: var(--seal-coral);
+    }
+    .postcard-input {
+      flex: 1; min-width: 180px; max-width: 300px;
+      padding: 5px 10px; border-radius: 5px;
+      border: 1px solid rgba(110, 132, 122, 0.30); background: #ffffff;
+      font-family: "Noto Serif SC", "Songti SC", serif; font-size: 12.5px; color: var(--ink-dark);
+      user-select: text; -webkit-user-select: text;
     }
     .postcard-bar {
       display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
       font-size: 12px; letter-spacing: 0.05em;
     }
+    .postcard-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .postcard-btn {
       background: var(--sage-accent); color: #ffffff; border: none; border-radius: 5px;
-      padding: 7px 15px; font-size: 12px; cursor: pointer; letter-spacing: 0.05em;
+      padding: 7px 14px; font-size: 12px; cursor: pointer; letter-spacing: 0.05em; font-family: inherit;
+    }
+    .postcard-btn.secondary {
+      background: transparent; color: var(--ink-dark); border: 1px solid rgba(110, 132, 122, 0.35);
+    }
+    .postcard-btn.coral { background: var(--seal-coral); }
+
+    /* ---------- Diorama Prop Workshop Dock ---------- */
+    #workshop-dock {
+      position: fixed; bottom: 52px; left: 50%; transform: translateX(-50%) translateY(14px);
+      display: none; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: center;
+      padding: 8px 14px; border-radius: 10px; z-index: 16;
+      background: rgba(252, 249, 242, 0.94);
+      border: 1px solid rgba(63, 117, 104, 0.35);
+      box-shadow: 0 10px 30px rgba(32, 44, 39, 0.16);
+      backdrop-filter: blur(8px);
+    }
+    #workshop-dock.open { display: flex; transform: translateX(-50%) translateY(0); }
+    .ws-prop-btn {
+      display: flex; align-items: center; gap: 5px;
+      padding: 5px 10px; border-radius: 6px; cursor: pointer;
+      border: 1px solid rgba(110, 132, 122, 0.25); background: #fffdf8;
+      font-size: 11.5px; color: var(--ink-dark); font-family: inherit;
+      transition: all 0.15s ease;
+    }
+    .ws-prop-btn i {
+      font-style: normal; width: 20px; height: 20px; display: grid; place-items: center;
+      border-radius: 4px; background: rgba(63, 117, 104, 0.12); color: var(--sage-accent);
+      font-family: "Noto Serif SC", "Songti SC", serif; font-weight: 700; font-size: 12px;
+    }
+    .ws-prop-btn.active {
+      border-color: var(--seal-coral); background: rgba(212, 81, 69, 0.08);
+    }
+    .ws-prop-btn.active i { background: var(--seal-coral); color: #ffffff; }
+    .ws-tool-btn {
+      padding: 5px 9px; border-radius: 6px; cursor: pointer;
+      border: 1px dashed rgba(110, 132, 122, 0.38); background: transparent;
+      font-size: 11px; color: var(--ink-muted); font-family: inherit;
+    }
+    .ws-tool-btn:hover { color: var(--ink-dark); border-color: var(--sage-accent); }
+
+    /* ---------- Mobile & Tablet Multi-Touch Controls ---------- */
+    #touch-ui {
+      position: fixed; inset: 0; pointer-events: none; z-index: 14; display: none;
+    }
+    #touch-ui.visible { display: block; }
+    #touch-stick-zone {
+      position: absolute; bottom: 58px; left: 22px; width: 104px; height: 104px;
+      border-radius: 50%; pointer-events: auto; touch-action: none;
+      background: rgba(252, 249, 242, 0.52); border: 1.5px solid rgba(63, 117, 104, 0.35);
+      backdrop-filter: blur(6px); display: grid; place-items: center;
+    }
+    #touch-stick-knob {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: rgba(63, 117, 104, 0.78); border: 2px solid #fffdf8;
+      box-shadow: 0 3px 10px rgba(32, 44, 39, 0.2);
+    }
+    .touch-actions {
+      position: absolute; bottom: 68px; right: 22px; display: flex; gap: 10px; pointer-events: auto;
+    }
+    .touch-pill {
+      width: 56px; height: 56px; border-radius: 50%; cursor: pointer; touch-action: none;
+      background: rgba(252, 249, 242, 0.85); border: 1.5px solid rgba(212, 81, 69, 0.48);
+      color: var(--seal-coral); font-family: "Noto Serif SC", "Songti SC", serif;
+      font-size: 15px; font-weight: 700; box-shadow: 0 4px 14px rgba(32, 44, 39, 0.16);
     }
 
     /* ---------- Season pill & alcove counter ---------- */
@@ -428,6 +516,7 @@
         <button class="text-action active" id="btn-music" type="button">配乐 · 开 [M]</button>
         <button class="text-action" id="btn-light" type="button">晴光 [L]</button>
         <button class="text-action" id="btn-wave" type="button">翻折波 [G]</button>
+        <button class="text-action" id="btn-workshop" type="button">工坊 [B]</button>
         <button class="text-action" id="btn-ledger" type="button">奇观印章 [J]</button>
         <button class="text-action" id="btn-photo" type="button">明信片 [R]</button>
         <button class="text-action" id="btn-lang" type="button">EN</button>
@@ -443,6 +532,24 @@
 
   <div id="stamp-toast"></div>
   <div id="ui-prompt"></div>
+
+  <!-- Diorama Prop Workshop Palette Dock -->
+  <div id="workshop-dock" role="toolbar" aria-label="Origami Prop Workshop">
+    <div id="workshop-props" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+    <button class="ws-tool-btn" id="ws-rotate" type="button">旋转 0°</button>
+    <button class="ws-tool-btn" id="ws-undo" type="button">撤销</button>
+    <button class="ws-tool-btn" id="ws-clear" type="button">清空</button>
+    <button class="ws-tool-btn" id="ws-done" type="button" style="color: var(--seal-coral); border-color: rgba(212,81,69,0.4);">收起 [B]</button>
+  </div>
+
+  <!-- Mobile & Tablet Multi-Touch UI -->
+  <div id="touch-ui">
+    <div id="touch-stick-zone"><div id="touch-stick-knob"></div></div>
+    <div class="touch-actions">
+      <button class="touch-pill" id="touch-btn-glide" type="button">乘风</button>
+      <button class="touch-pill" id="touch-btn-act" type="button">雅事</button>
+    </div>
+  </div>
 
   <footer class="hud-bottom">
     <div class="bottom-pill" id="ui-hint">WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 · 右键拖拽/滚轮调微距视角</div>
@@ -508,13 +615,21 @@
 
   <div class="modal-overlay" id="postcard-overlay">
     <div class="postcard-frame">
-      <img id="postcard-img" alt="Pop-up Atlas Postcard Snapshot" />
+      <canvas id="postcard-canvas" width="1280" height="760"></canvas>
+      <div class="postcard-tools">
+        <div class="seal-palette" id="postcard-seals"></div>
+        <input class="postcard-input" id="postcard-note" type="text" maxlength="36" placeholder="题写明信片落款诗句…" />
+      </div>
       <div class="postcard-bar">
         <div>
-          <strong id="postcard-caption">微距折纸明信片 · 实时渲染定格</strong>
-          <div style="font-size: 11px; opacity: 0.75; margin-top: 2px;" id="postcard-hint">按 [R] 或点击空白处返回漫游</div>
+          <strong id="postcard-caption">微距折纸明信片 · 点击画幅任意处加盖朱砂印</strong>
+          <div style="font-size: 11px; opacity: 0.75; margin-top: 2px;" id="postcard-hint">点选上方印章后点击明信片盖印 · 按 [R] 或点击空白处返回漫游</div>
         </div>
-        <button class="postcard-btn" id="btn-save-postcard" type="button">保存明信片 PNG</button>
+        <div class="postcard-actions">
+          <button class="postcard-btn secondary" id="btn-clear-stamps" type="button">重盖印章</button>
+          <button class="postcard-btn secondary" id="btn-share-seed" type="button">复制山河种子链接</button>
+          <button class="postcard-btn coral" id="btn-save-postcard" type="button">保存明信片 PNG</button>
+        </div>
       </div>
     </div>
   </div>
