@@ -8,6 +8,7 @@ import { PaperBreezeParticleSystem } from './atmosphere.js';
 import { SeasonSystem, SEASONS } from './seasons.js';
 import { AlcoveDirector } from './alcoveDirector.js';
 import { WishBoatFleet, CraneFlock } from './alcoveRewards.js';
+import { SeasonalQuestManager } from './seasonalQuest.js';
 import {
   PopupWorldManager,
   CHAPTERS,
@@ -33,6 +34,7 @@ const I18N = {
     langBtn: 'EN',
     hint: 'WASD / 点击书页行走 · [Space] 折纸滑翔翼 · 步入碧水乘舟 · [E] 抽拉机关 / 秘境雅事 · 右键拖拽/滚轮调微距视角',
     modeWalk: '提灯漫步',
+    modeSkate: '踏冰滑行',
     modeBoat: '折纸轻舟',
     modeGlide: '折纸滑翔翼',
     stampsLabel: '藏书印',
@@ -48,6 +50,7 @@ const I18N = {
     alcovesLabel: '雅趣',
     seasonNatural: '时令 · 随章',
     seasonPrefix: '时令 · ',
+    outfitPrefix: '衣袂 · ',
     seasonToast: '四季更迭 · 书页已入'
   },
   en: {
@@ -64,6 +67,7 @@ const I18N = {
     langBtn: '中文',
     hint: 'WASD / Click Page to Walk · [Space] Origami Glider · Enter Stream to Sail · [E] Pull-Tab / Alcove Pastime · Right-Drag / Scroll',
     modeWalk: 'Miniature Walk',
+    modeSkate: 'Ice Skating',
     modeBoat: 'Origami Boat',
     modeGlide: 'Origami Glider',
     stampsLabel: 'Seals',
@@ -79,6 +83,7 @@ const I18N = {
     alcovesLabel: 'Pastimes',
     seasonNatural: 'Season · Natural',
     seasonPrefix: 'Season · ',
+    outfitPrefix: 'Cloak · ',
     seasonToast: 'The seasons turn · Now'
   }
 };
@@ -174,9 +179,34 @@ if (director.state.season) {
   seasons.setSeason(director.state.season, { instant: true });
 }
 
+const quest = new SeasonalQuestManager({
+  traveler,
+  getLang: () => lang,
+  audio,
+  cranes,
+  onToast: (msg) => showCustomToast(msg),
+  onStateChange: () => updateCountersUI()
+});
+if (seasons.current) {
+  quest.winterBlend = seasons.current === 'winter' ? 1 : 0;
+  quest.summerBlend = seasons.current === 'summer' ? 1 : 0;
+}
+
+function getCourierQuestPayload() {
+  const wishes = director.state.wishes || [];
+  const lastWish = wishes.length ? wishes[wishes.length - 1] : null;
+  return {
+    hasWish: !!lastWish,
+    claimed: quest.state.letterClaimed && quest.state.claimedWishChar === (lastWish?.char || null),
+    wishChar: lastWish?.char || '愿',
+    paperColor: lastWish?.color || '#f4b2bd'
+  };
+}
+
 const world = new PopupWorldManager(scene, maps, mats, audio, {
-  onWonderDiscovered: (info) => {
+  onWonderDiscovered: (info, totalCount) => {
     showStampToast(info);
+    if (totalCount >= 3) quest.unlockOutfit('astral', false);
     renderLedgerGrid();
     updateCountersUI();
   },
@@ -184,8 +214,33 @@ const world = new PopupWorldManager(scene, maps, mats, audio, {
   onLanternLit: () => updateCountersUI(),
   onPullTabActivated: () => updateCountersUI(),
   onAlcoveBuilt: (rec) => director.onAlcoveBuilt(rec),
-  onChunkDisposed: (idx) => director.onChunkDisposed(idx)
+  onChunkDisposed: (idx) => director.onChunkDisposed(idx),
+  onCourierBuilt: (cp) => cp.group.userData.setQuestState(getCourierQuestPayload()),
+  onWinterSanctuaryVisited: (ws) => {
+    cranes.spawn(new THREE.Vector3(ws.x, 0.3, ws.z), 3, { lift: 1.25 });
+    audio.bell(880, 0.08);
+    const unlocked = quest.unlockOutfit('astral', true);
+    if (!unlocked) {
+      showCustomToast(lang === 'zh'
+        ? '踏冰寻得「河心冰莲晶亭」· 折纸星 +3！'
+        : 'Winter Frost-Lotus Sanctuary Discovered · +3 Stars!');
+    }
+    updateCountersUI();
+  },
+  onSummerRingPassed: (si, firstVisit) => {
+    verticalVel = Math.max(verticalVel, 5.8);
+    audio.chime(1046.5, 0.07, 0.8);
+    if (firstVisit) {
+      cranes.spawn(new THREE.Vector3(si.x, si.y, si.z), 2, { lift: 0.9 });
+      showCustomToast(lang === 'zh'
+        ? '穿过盛夏「云端风铃浮岛」· 热气流托举 & 折纸星 +3！'
+        : 'Soared through Summer Cloud Arch · Thermal Boost & +3 Stars!');
+      updateCountersUI();
+    }
+  }
 });
+world.winterBlend = quest.winterBlend;
+world.summerBlend = quest.summerBlend;
 
 function applyAlcoveReward(type, result, record) {
   const p = result.payload || {};
@@ -198,11 +253,13 @@ function applyAlcoveReward(type, result, record) {
         director.refreshSeasonSteles(p.season);
         world.triggerPageFoldWave(traveler.root.position.z);
         showSeasonToast(p.season);
+        quest.unlockOutfit('celadon', false);
       }
       cranes.spawn(origin, 2, { lift: 1.1 });
       break;
     case 'waterfall':
       fleet.launchFromWaterfall(record, p.wish || { char: '愿' }, p.paperColor || '#ffffff');
+      world.syncCourierPosts(getCourierQuestPayload());
       break;
     case 'flower_terraces':
       cranes.spawn(origin, 1, { lift: 0.9 });
@@ -293,13 +350,26 @@ function updateCountersUI() {
   elSeason.textContent = sInfo ? `${t.seasonPrefix}${lang === 'zh' ? sInfo.zh : sInfo.en}` : t.seasonNatural;
   elSeason.classList.toggle('active', !!sInfo);
 
+  const elOutfit = document.getElementById('stat-outfit');
+  if (elOutfit) {
+    const oInfo = quest.activeOutfitInfo;
+    elOutfit.textContent = `${t.outfitPrefix}${lang === 'zh' ? oInfo.nameZh : oInfo.nameEn} (${quest.state.unlockedOutfits.length}/4)`;
+  }
+
   const modeLabel =
     traversalMode === 'glide' ? t.modeGlide :
+    traversalMode === 'skate' ? t.modeSkate :
     traversalMode === 'boat' ? t.modeBoat : t.modeWalk;
   elModePill.textContent = modeLabel;
 }
 
 let toastTimer = null;
+function showCustomToast(text, duration = 3600) {
+  elStampToast.textContent = text;
+  elStampToast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => elStampToast.classList.remove('show'), duration);
+}
 function showSeasonToast(seasonId) {
   const t = I18N[lang];
   const info = SEASONS.find((s) => s.id === seasonId);
@@ -447,22 +517,74 @@ document.getElementById('stat-season').addEventListener('click', () => {
   updateCountersUI();
 });
 
+document.getElementById('stat-outfit').addEventListener('click', () => {
+  audio.ensureContext();
+  quest.cycleOutfit();
+});
+
+const elLetterModal = document.getElementById('letter-overlay');
+let letterOpen = false;
+function openCourierLetter(cp) {
+  const q = getCourierQuestPayload();
+  if (!q.hasWish) {
+    showCustomToast(lang === 'zh'
+      ? '守埠木偶：「先去第一章三叠飞瀑放流一只折纸许愿船，顺水漂来必有回信！」'
+      : 'Bridge-Keeper: "Release a Wish Boat at Ch.I Waterfall first, and return here for a reply!"', 4200);
+    audio.clack(1.1, 0.14);
+    return;
+  }
+  letterOpen = true;
+  const zh = lang === 'zh';
+  document.getElementById('letter-seal').textContent = q.wishChar;
+  document.getElementById('letter-title').textContent = zh
+    ? `桃霞河埠 ·「${q.wishChar}」字纸舟回信`
+    : `Rosy Quay · Reply to Your “${q.wishChar}” Boat`;
+  document.getElementById('letter-body').textContent = zh
+    ? `展信佳：今晨桃霞初霁，守埠人于三孔虹桥下拾得君自翠谷飞瀑放流之「${q.wishChar}」字折纸轻舟。一纸波涛万里，船帆朱砂犹温。特裁桃霞云锦，折成羽氅一袭相赠，愿君此后踏雪乘风，皆如今朝所愿。`
+    : `Greetings, traveler: At rosy dawn beneath the Three-Arch Viaduct, I caught the little “${q.wishChar}” origami skiff you set adrift down the Spring Valley falls. Its vermilion calligraphy survived the rapids untouched. Please accept this Rosy Brocade Cloak for the skies ahead.`;
+  const firstClaim = !q.claimed;
+  document.getElementById('letter-reward').textContent = firstClaim
+    ? (zh ? '跨章漂流圆满 · 解锁并换上「桃霞织锦氅」 · 折纸星 +5' : 'Quest Complete · Unlocked “Rosy Brocade Cloak” · +5 Origami Stars')
+    : (zh ? '已珍藏此封河埠回信 · 已为你换上「桃霞织锦氅」' : 'Treasured Quay Letter · Equipped “Rosy Brocade Cloak”');
+  elLetterModal.classList.add('open');
+
+  if (firstClaim) {
+    quest.state.letterClaimed = true;
+    quest.state.claimedWishChar = q.wishChar;
+    world.collectedRelics += 5;
+    cranes.spawn(new THREE.Vector3(cp.x, 0.8, cp.z), 4, { lift: 1.35 });
+  }
+  quest.unlockOutfit('brocade', true);
+  world.syncCourierPosts(getCourierQuestPayload());
+  audio.playWonderStamp();
+  updateCountersUI();
+}
+function closeCourierLetter() {
+  letterOpen = false;
+  elLetterModal.classList.remove('open');
+}
+document.getElementById('btn-close-letter').addEventListener('click', closeCourierLetter);
+elLetterModal.addEventListener('click', (e) => {
+  if (e.target === elLetterModal) closeCourierLetter();
+});
+
 function startGliderJump() {
   audio.ensureContext();
   const pos = traveler.root.position;
   const surf = world.sampleSurface(pos.x, pos.z);
   const nearUpdraft = world.checkUpdraftAt(pos.x, pos.z);
+  const summerBoost = seasons.current === 'summer' ? 1.28 : 1.0;
 
   if (traversalMode !== 'glide') {
     traversalMode = 'glide';
-    verticalVel = nearUpdraft ? 5.8 : 3.9;
+    verticalVel = (nearUpdraft ? 5.8 : 3.9) * summerBoost;
     if (pos.y <= surf.y + 0.1) {
       pos.y += 0.22;
     }
     audio.playPaperFold(1.35, 0.1);
     updateCountersUI();
   } else if (nearUpdraft) {
-    verticalVel = 5.4;
+    verticalVel = 5.4 * summerBoost;
     audio.playPaperFold(1.4, 0.08);
   }
 }
@@ -481,13 +603,24 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (code === 'KeyE') {
+    if (letterOpen) {
+      closeCourierLetter();
+      return;
+    }
     const nearTab = world.findNearestPullTab(traveler.root.position.x, traveler.root.position.z, 3.4);
+    const nearCourier = !nearTab ? world.findNearestCourier(traveler.root.position.x, traveler.root.position.z, 2.9) : null;
     if (nearTab) {
       world.activatePullTab(nearTab);
+    } else if (nearCourier) {
+      openCourierLetter(nearCourier);
     } else {
       const rec = director.findNearby(traveler.root.position);
       if (rec) director.open(rec);
     }
+    return;
+  }
+  if (code === 'KeyC') {
+    quest.cycleOutfit();
     return;
   }
   if (code === 'KeyL') {
@@ -538,7 +671,7 @@ wrap.addEventListener('pointerdown', (e) => {
     dragPrevX = e.clientX;
     return;
   }
-  if (e.button !== 0 || ledgerOpen || postcardOpen || director.isOpen) return;
+  if (e.button !== 0 || ledgerOpen || postcardOpen || letterOpen || director.isOpen) return;
 
   pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -554,6 +687,16 @@ wrap.addEventListener('pointerdown', (e) => {
       );
       if (distPlayer < 6.5) {
         world.activatePullTab(clickedTab);
+        return;
+      }
+    }
+
+    // Click courier postbox to read cross-chapter reply letter
+    const clickedCourier = world.findNearestCourier(hit.x, hit.z, 1.9);
+    if (clickedCourier) {
+      const dPlayer = Math.hypot(clickedCourier.x - traveler.root.position.x, clickedCourier.z - traveler.root.position.z);
+      if (dPlayer < 6.5) {
+        openCourierLetter(clickedCourier);
         return;
       }
     }
@@ -610,7 +753,7 @@ world.update(0.016, 0, traveler.root.position, traveler.root.position.z - 4, { i
 refreshUIText();
 
 // QA / sharing helpers: ?play=<alcove_type> opens that pastime directly
-window.__atlas = { director, world, traveler, seasons, fleet, cranes, jumpToChapter };
+window.__atlas = { director, world, traveler, seasons, quest, fleet, cranes, jumpToChapter };
 {
   const playType = new URLSearchParams(location.search).get('play');
   if (playType) {
@@ -706,15 +849,21 @@ function animate(now) {
     targetRingMat.opacity = walkTarget ? 0.5 + Math.sin(time * 5) * 0.2 : targetRingMat.opacity * 0.88;
   }
 
+  quest.updateBlends(dt, seasons.current);
+  world.winterBlend = quest.winterBlend;
+  world.summerBlend = quest.summerBlend;
+
   const activeUpdraft = world.checkUpdraftAt(pos.x, pos.z);
+  const isSummer = seasons.current === 'summer';
   if (activeUpdraft && (traversalMode === 'glide' || pos.y > 0.28)) {
     traversalMode = 'glide';
-    verticalVel = Math.min(5.4, verticalVel + dt * 12.5);
+    verticalVel = Math.min(isSummer ? 6.8 : 5.4, verticalVel + dt * (isSummer ? 16.0 : 12.5));
   }
 
   // Proportionally scaled movement speeds matching 0.54x miniature world!
   const maxSpeed =
-    traversalMode === 'glide' ? 6.4 :
+    traversalMode === 'glide' ? (isSummer ? 7.1 : 6.4) :
+    traversalMode === 'skate' ? 5.3 :
     traversalMode === 'boat' ? 4.6 : 3.8;
 
   if (traversalMode === 'glide' && desiredDir.lengthSq() < 0.01) {
@@ -722,7 +871,10 @@ function animate(now) {
   }
 
   const targetVel = desiredDir.multiplyScalar(maxSpeed);
-  playerVel.lerp(targetVel, Math.min(1, dt * (traversalMode === 'glide' ? 3.8 : 9.0)));
+  const accelRate =
+    traversalMode === 'glide' ? 3.8 :
+    traversalMode === 'skate' ? (desiredDir.lengthSq() > 0.01 ? 3.6 : 1.85) : 9.0;
+  playerVel.lerp(targetVel, Math.min(1, dt * accelRate));
 
   pos.x += playerVel.x * dt;
   pos.z += playerVel.z * dt;
@@ -734,21 +886,23 @@ function animate(now) {
 
   if (traversalMode === 'glide') {
     if (!activeUpdraft) {
-      verticalVel = Math.max(-1.35, verticalVel - dt * 3.8);
+      const minSink = isSummer ? -0.86 : -1.35;
+      const grav = isSummer ? 2.85 : 3.8;
+      verticalVel = Math.max(minSink, verticalVel - dt * grav);
     }
     pos.y += verticalVel * dt;
     if (pos.y <= surf.y + 0.04) {
       pos.y = surf.y;
       verticalVel = 0;
-      traversalMode = surf.inRiver ? 'boat' : 'walk';
+      traversalMode = surf.onIce ? 'skate' : surf.inRiver ? 'boat' : 'walk';
       audio.playPaperFold(0.95, 0.07);
       updateCountersUI();
     }
   } else {
     const prevMode = traversalMode;
-    traversalMode = surf.inRiver ? 'boat' : 'walk';
+    traversalMode = surf.onIce ? 'skate' : surf.inRiver ? 'boat' : 'walk';
     if (prevMode !== traversalMode) {
-      audio.playPaperFold(traversalMode === 'boat' ? 1.18 : 0.92, 0.08);
+      audio.playPaperFold(traversalMode === 'skate' ? 1.32 : traversalMode === 'boat' ? 1.18 : 0.92, 0.08);
       updateCountersUI();
     }
     pos.y += (surf.y - pos.y) * Math.min(1, dt * 13);
@@ -772,11 +926,24 @@ function animate(now) {
   atlasBook.update(time, bookAnchorZ);
 
   const nearTab = world.findNearestPullTab(pos.x, pos.z, 3.2);
-  const nearAlcove = !nearTab && !director.isOpen ? director.findNearby(pos) : null;
-  if (director.isOpen) {
+  const nearCourier = !nearTab && !director.isOpen && !letterOpen
+    ? world.findNearestCourier(pos.x, pos.z, 2.8)
+    : null;
+  const nearAlcove = !nearTab && !nearCourier && !director.isOpen ? director.findNearby(pos) : null;
+  if (director.isOpen || letterOpen) {
     elPromptBanner.classList.remove('visible');
   } else if (nearTab) {
     elPromptBanner.textContent = lang === 'zh' ? nearTab.promptZh : nearTab.promptEn;
+    elPromptBanner.classList.add('visible');
+  } else if (nearCourier) {
+    const q = getCourierQuestPayload();
+    elPromptBanner.textContent = q.hasWish
+      ? (lang === 'zh'
+        ? `按 [E] 展读河埠回信 · 守埠木偶拾到了你的「${q.wishChar}」字许愿船！`
+        : `Press [E] · Read Quay Reply for your “${q.wishChar}” Wish Boat!`)
+      : (lang === 'zh'
+        ? '河埠书信驿 · 先在第一章三叠飞瀑放流许愿船，此处将收到远方回信'
+        : 'Courier Quay · Release a Wish Boat at Ch.I Waterfall to receive a reply here');
     elPromptBanner.classList.add('visible');
   } else if (nearAlcove) {
     elPromptBanner.textContent = director.promptFor(nearAlcove);

@@ -38,6 +38,12 @@ import {
   createFlutteringButterflies
 } from './atmosphere.js';
 import { createPaperRill } from './alcoveRewards.js';
+import {
+  buildChunkIceSheet,
+  createWinterFrostSanctuary,
+  createSummerCloudIsland,
+  createWishCourierPost
+} from './seasonalQuest.js';
 
 // Local (vignette frame, rotated by rotY) -> world helper for pop-up pivots
 function vignetteToWorld(px, pz, rotY, lx, ly, lz) {
@@ -181,6 +187,8 @@ export class PopupWorldManager {
     this.pulledTabs = 0;
     this.waveTime = -999;
     this.waveOriginZ = 0;
+    this.winterBlend = 0;
+    this.summerBlend = 0;
   }
 
   triggerPageFoldWave(originZ) {
@@ -273,6 +281,18 @@ export class PopupWorldManager {
 
     // Topmost Milk-Ivory Atlas Page Slabs (yTop = 0.06)
     buildSteppedBankPair(0.06, 0.075, 0.52, this.pageTopMat);
+
+    // Winter River Frost-Ice Sheet (smoothly crystallizes when season === 'winter')
+    const iceSheet = buildChunkIceSheet(
+      zMax,
+      CHUNK_LEN,
+      getRiverCenterX,
+      getRiverHalfWidth,
+      this.clipPlanes,
+      this.mats
+    );
+    iceSheet.userData.setBlend(this.winterBlend);
+    chunkGroup.add(iceSheet);
 
     // Delicate Paper Water Ripples & Tiny Drifting Origami Boats / Lotus Boats
     for (let r = 0; r < 5; r++) {
@@ -380,7 +400,11 @@ export class PopupWorldManager {
       animatedNodes,
       floatingBoats,
       interactives,
-      rillSpots
+      rillSpots,
+      iceSheet,
+      winterSanctuary: null,
+      summerIsland: null,
+      courierPost: null
     };
     this.chunks.set(chunkIdx, chunkData);
     return chunkData;
@@ -752,6 +776,44 @@ export class PopupWorldManager {
       addPopup(bench, benchX, benchZ, { rotY: 0.32 });
     }
 
+    // 2b. SEASONAL REALMS (Winter Frost-Lotus Sanctuary & Summer Cloud Archipelago)
+    //     + CROSS-CHAPTER WISH-BOAT COURIER DOCK (Chapter III Riverfront!)
+    if (Math.abs(chunkIdx) % 2 === 0 && chunkIdx < 0) {
+      const frostZ = zMin + 3.0;
+      if (!bridges.some((b) => Math.abs(b.z - frostZ) < 2.2) && localIdx !== 6 && localIdx !== 8) {
+        const frostX = getRiverCenterX(frostZ);
+        const sanct = createWinterFrostSanctuary(this.mats);
+        sanct.position.set(frostX, -0.285, frostZ);
+        sanct.userData.update(0, this.winterBlend);
+        chunkGroup.add(sanct);
+        chunkData.winterSanctuary = { group: sanct, x: frostX, z: frostZ };
+      }
+    }
+    if (Math.abs(chunkIdx) % 2 === 1 && chunkIdx <= 0) {
+      const skyZ = zMid - 1.2;
+      const skyX = getRiverCenterX(skyZ) - 0.5;
+      const skyY = 4.45;
+      const island = createSummerCloudIsland(this.mats);
+      island.position.set(skyX, skyY, skyZ);
+      island.userData.update(0, this.summerBlend, chunkIdx * 1.9);
+      chunkGroup.add(island);
+      chunkData.summerIsland = { group: island, x: skyX, y: skyY + 0.52, z: skyZ, seed: chunkIdx * 1.9 };
+    }
+    if (chunkIdx < 0 && (localIdx === 6 || localIdx === 8)) {
+      const cZ = zMid + 3.6;
+      const cX = getRiverCenterX(cZ) - getRiverHalfWidth(cZ) - 0.62;
+      const courier = createWishCourierPost(this.mats);
+      addPopup(courier, cX, cZ, {
+        rotY: 0.42,
+        nameEn: 'Wish-Boat Courier Quay',
+        nameZh: '桃霞河埠书信驿'
+      });
+      chunkData.courierPost = { group: courier, x: cX, z: cZ };
+      if (this.callbacks.onCourierBuilt) {
+        this.callbacks.onCourierBuilt(chunkData.courierPost);
+      }
+    }
+
     // 3. SUB-BRANCHES (子分支：十字分岔汀步/木栈支路、三叠折纸飞瀑与六大侧翼秘境!)
     const SUB_VIGNETTES_BY_LOCAL = [
       { side: -1, type: 'tea_pavilion', style: 'stepping', zh: '子分支 · 樱花曲水茶亭', en: 'Sakura Brook Tea Pavilion' },
@@ -1049,9 +1111,35 @@ export class PopupWorldManager {
     const rCx = getRiverCenterX(z);
     const rHw = getRiverHalfWidth(z);
     if (Math.abs(x - rCx) < rHw + 0.08) {
-      return { y: -0.34, inRiver: true, onBridge: false };
+      if (this.winterBlend > 0.62) {
+        return { y: -0.292, inRiver: false, onBridge: false, onIce: true };
+      }
+      return { y: -0.34, inRiver: true, onBridge: false, onIce: false };
     }
-    return { y: 0.065, inRiver: false, onBridge: false };
+    return { y: 0.065, inRiver: false, onBridge: false, onIce: false };
+  }
+
+  findNearestCourier(x, z, maxDist = 2.8) {
+    let best = null;
+    let bestD2 = maxDist * maxDist;
+    for (const chunk of this.chunks.values()) {
+      const cp = chunk.courierPost;
+      if (!cp) continue;
+      const d2 = (cp.x - x) ** 2 + (cp.z - z) ** 2;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        best = cp;
+      }
+    }
+    return best;
+  }
+
+  syncCourierPosts(questState) {
+    for (const chunk of this.chunks.values()) {
+      if (chunk.courierPost) {
+        chunk.courierPost.group.userData.setQuestState(questState);
+      }
+    }
   }
 
   findNearestPullTab(x, z, maxDist = 2.8) {
@@ -1200,9 +1288,46 @@ export class PopupWorldManager {
         node.userData.animate(time);
       }
 
+      if (chunk.iceSheet) {
+        chunk.iceSheet.userData.setBlend(this.winterBlend);
+      }
+
+      if (chunk.winterSanctuary) {
+        const ws = chunk.winterSanctuary;
+        ws.group.userData.update(time, this.winterBlend);
+        if (this.winterBlend > 0.65 && !ws.group.userData.collected) {
+          const d2 = (ws.x - playerPos.x) ** 2 + (ws.z - playerPos.z) ** 2;
+          if (d2 < 3.4) {
+            ws.group.userData.collected = true;
+            this.collectedRelics += 3;
+            if (this.callbacks.onWinterSanctuaryVisited) {
+              this.callbacks.onWinterSanctuaryVisited(ws);
+            }
+          }
+        }
+      }
+
+      if (chunk.summerIsland) {
+        const si = chunk.summerIsland;
+        si.group.userData.update(time, this.summerBlend, si.seed);
+        if (this.summerBlend > 0.65) {
+          const d2 = (si.x - playerPos.x) ** 2 + (si.y - playerPos.y) ** 2 + (si.z - playerPos.z) ** 2;
+          if (d2 < 3.8) {
+            const firstVisit = !si.group.userData.collected;
+            if (firstVisit) {
+              si.group.userData.collected = true;
+              this.collectedRelics += 3;
+            }
+            if (this.callbacks.onSummerRingPassed) {
+              this.callbacks.onSummerRingPassed(si, firstVisit);
+            }
+          }
+        }
+      }
+
       for (const fb of chunk.floatingBoats) {
         fb.group.position.x = fb.baseX + Math.sin(time * 1.5 + fb.phase) * 0.16;
-        fb.group.position.y = -0.34 + Math.cos(time * 2.3 + fb.phase) * 0.015;
+        fb.group.position.y = (-0.34 + this.winterBlend * 0.045) + Math.cos(time * 2.3 + fb.phase) * 0.015 * (1 - this.winterBlend);
       }
 
       for (const pt of chunk.pullTabs) {
