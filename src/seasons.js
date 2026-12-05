@@ -139,11 +139,25 @@ export class SeasonSystem {
     this.season = info ? info.id : null;
     currentSeason = this.season;
 
-    // Capture starting colours for a smooth glide
-    forEachLive((m) => {
-      m.userData.seasonFrom = m.color.clone();
-    });
-    this.transition = { t: 0, dur: instant ? 0.0001 : 2.8, target: this.season };
+    if (instant) {
+      forEachLive((m) => {
+        const base = m.userData.seasonBase;
+        if (!base) return;
+        if (this.season && this.season !== 'spring') {
+          computeSeasonalColor(base, this.season, m.color, m.userData.seasonJitter ?? 0.5);
+        } else {
+          m.color.copy(base);
+        }
+        delete m.userData.seasonFrom;
+      });
+      this.transition = null;
+    } else {
+      // Capture starting colours for a smooth glide
+      forEachLive((m) => {
+        m.userData.seasonFrom = m.color.clone();
+      });
+      this.transition = { t: 0, dur: 2.8, target: this.season };
+    }
 
     if (this.lighting && info) this.lighting.setPreset(info.lightPreset);
     if (this.audio && info && !instant) this.audio.seasonSweep(info.idx);
@@ -158,7 +172,8 @@ export class SeasonSystem {
   update(dt) {
     if (!this.transition) return;
     const tr = this.transition;
-    tr.t = Math.min(1, tr.t + dt / tr.dur);
+    const step = Math.max(0, dt) / Math.max(0.001, tr.dur);
+    tr.t = THREE.MathUtils.clamp(tr.t + step, 0, 1);
     const k = tr.t < 1 ? 1 - Math.pow(1 - tr.t, 3) : 1;
     forEachLive((m) => {
       const base = m.userData.seasonBase;

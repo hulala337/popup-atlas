@@ -45,8 +45,8 @@ const FLOWER_TYPES = [
 
 const TOTAL_TIME = 60;
 const TOTAL_JARS = 3;
-const HIVE_POS = { x: 92, y: 374, r: 58 };
-const JAR_POS = { x: 192, y: 374 };
+const HIVE_POS = { x: 92, y: 380, r: 58 };
+const JAR_POS = { x: 194, y: 382 };
 const NOTE_RISING = [4, 7, 9];
 
 // Smooth contour curves separating the 5 terraced garden bands
@@ -355,7 +355,7 @@ function createTerraceBackdrop() {
   g.restore();
 
   // Warm cedar wooden garden deck for beehives & honey jar at bottom-left
-  drawCard(g, 20, 314, 218, 128, {
+  drawCard(g, 20, 298, 222, 144, {
     fill: '#efe3cd',
     stroke: 'rgba(140, 101, 68, 0.3)',
     radius: 18,
@@ -367,10 +367,10 @@ function createTerraceBackdrop() {
   g.save();
   g.strokeStyle = 'rgba(140, 101, 68, 0.15)';
   g.lineWidth = 1;
-  for (let py = 336; py <= 424; py += 22) {
+  for (let py = 322; py <= 426; py += 24) {
     g.beginPath();
     g.moveTo(28, py);
-    g.lineTo(230, py);
+    g.lineTo(234, py);
     g.stroke();
   }
   g.restore();
@@ -680,8 +680,8 @@ export function createHoneyGame(ctx) {
 
     // Draw two white wooden beehives
     const hives = [
-      { x: 64, y: 372, scale: 1.0 },
-      { x: 118, y: 388, scale: 0.86 }
+      { x: 64, y: 378, scale: 1.0 },
+      { x: 118, y: 394, scale: 0.86 }
     ];
     for (let i = 0; i < hives.length; i++) {
       const h = hives[i];
@@ -837,8 +837,8 @@ export function createHoneyGame(ctx) {
     g.stroke();
 
     // Cork lid pops open slightly during gooey pour
-    const lidLift = pourAnim > 0 ? Math.sin(clamp(pourAnim) * Math.PI) * 14 : 0;
-    const lidTilt = pourAnim > 0 ? Math.sin(clamp(pourAnim) * Math.PI) * 0.25 : 0;
+    const lidLift = pourAnim > 0 ? Math.sin(clamp(pourAnim) * Math.PI) * 9 : 0;
+    const lidTilt = pourAnim > 0 ? Math.sin(clamp(pourAnim) * Math.PI) * 0.22 : 0;
     g.save();
     g.translate(jx, top - 10 - lidLift);
     g.rotate(lidTilt);
@@ -881,9 +881,9 @@ export function createHoneyGame(ctx) {
     // 3 tiny honey-jar pips underneath
     for (let i = 0; i < TOTAL_JARS; i++) {
       const px = jx - 20 + i * 20;
-      const py = jy + 52;
+      const py = jy + 48;
       g.beginPath();
-      g.arc(px, py, 6.5, 0, Math.PI * 2);
+      g.arc(px, py, 6, 0, Math.PI * 2);
       g.fillStyle = i < jars ? '#f4b43a' : '#e6dfd0';
       g.fill();
       g.strokeStyle = i < jars ? '#ffffff' : 'rgba(130, 120, 104, 0.35)';
@@ -891,8 +891,8 @@ export function createHoneyGame(ctx) {
       g.stroke();
     }
 
-    drawText(g, t(`${jars}/3 罐`, `${jars}/3 Jars`), jx, jy - 47, {
-      size: 11,
+    drawText(g, t(`${jars}/3 罐`, `${jars}/3 Jars`), jx, 314, {
+      size: 11.5,
       weight: 600,
       color: PALETTE.inkSoft,
       align: 'center'
@@ -901,10 +901,10 @@ export function createHoneyGame(ctx) {
   }
 
   function drawOrderCard(g, time) {
-    const cardW = 286;
-    const cardH = 74;
+    const cardW = 294;
+    const cardH = 80;
     const cardX = (MG_W - cardW) / 2;
-    const cardY = 12;
+    const cardY = 10;
 
     const flipSquash = cardFlip > 0 ? 1 - Math.sin(cardFlip * Math.PI) * 0.25 : 1;
     g.save();
@@ -930,7 +930,7 @@ export function createHoneyGame(ctx) {
       g,
       t(`蜜单 · 第 ${currentOrder + 1} / 3 罐`, `Order ${currentOrder + 1} of 3`),
       cardX + 16,
-      cardY + 18,
+      cardY + 16,
       { size: 11, weight: 600, color: PALETTE.inkSoft, serif: true }
     );
 
@@ -943,7 +943,7 @@ export function createHoneyGame(ctx) {
         g,
         t('采齐三色 · 速归蜂箱 ↙', 'Pollen Full · Return to Hive ↙'),
         MG_W / 2,
-        cardY + 46,
+        cardY + 48,
         {
           size: 15,
           weight: 700,
@@ -954,9 +954,9 @@ export function createHoneyGame(ctx) {
         }
       );
     } else {
-      const startX = cardX + 68;
-      const gap = 75;
-      const cy = cardY + 46;
+      const startX = cardX + 63;
+      const gap = 84;
+      const cy = cardY + 39;
 
       for (let i = 0; i < 3; i++) {
         const sx = startX + i * gap;
@@ -968,11 +968,11 @@ export function createHoneyGame(ctx) {
           g.strokeStyle = 'rgba(130, 120, 108, 0.4)';
           g.lineWidth = 1.4;
           g.beginPath();
-          g.moveTo(sx + 24, cy);
-          g.lineTo(sx + gap - 24, cy);
-          g.lineTo(sx + gap - 29, cy - 3);
-          g.moveTo(sx + gap - 24, cy);
-          g.lineTo(sx + gap - 29, cy + 3);
+          g.moveTo(sx + 22, cy);
+          g.lineTo(sx + gap - 22, cy);
+          g.lineTo(sx + gap - 27, cy - 3);
+          g.moveTo(sx + gap - 22, cy);
+          g.lineTo(sx + gap - 27, cy + 3);
           g.stroke();
         }
 
@@ -980,14 +980,14 @@ export function createHoneyGame(ctx) {
           const pulse = 1 + 0.08 * Math.sin(time * 5.5);
           g.save();
           g.beginPath();
-          g.arc(sx, cy, 18 * pulse, 0, Math.PI * 2);
+          g.arc(sx, cy, 16.5 * pulse, 0, Math.PI * 2);
           g.strokeStyle = PALETTE.coral;
           g.lineWidth = 2;
           g.stroke();
           g.restore();
         }
 
-        const spSize = isNext ? 32 : 27;
+        const spSize = isNext ? 28 : 24;
         g.save();
         if (isDone) g.globalAlpha = 0.45;
         g.drawImage(sprites[seq[i]], sx - spSize / 2, cy - spSize / 2, spSize, spSize);
@@ -997,22 +997,23 @@ export function createHoneyGame(ctx) {
           g.save();
           g.fillStyle = PALETTE.sage;
           g.beginPath();
-          g.arc(sx + 10, cy + 9, 7, 0, Math.PI * 2);
+          g.arc(sx + 9, cy + 8, 6.5, 0, Math.PI * 2);
           g.fill();
           g.strokeStyle = '#ffffff';
           g.lineWidth = 1.6;
           g.beginPath();
-          g.moveTo(sx + 7, cy + 9);
-          g.lineTo(sx + 9.5, cy + 11.5);
-          g.lineTo(sx + 13.5, cy + 6.5);
+          g.moveTo(sx + 6, cy + 8);
+          g.lineTo(sx + 8.5, cy + 10.5);
+          g.lineTo(sx + 12.5, cy + 5.5);
           g.stroke();
           g.restore();
         } else {
-          drawText(g, t(type.shortZh, type.shortEn), sx + 17, cy + 11, {
-            size: 10,
+          drawText(g, t(type.shortZh, type.shortEn), sx, cy + 26, {
+            size: 10.5,
             weight: isNext ? 700 : 500,
             color: isNext ? PALETTE.ink : PALETTE.inkSoft,
-            align: 'left'
+            align: 'center',
+            baseline: 'middle'
           });
         }
       }

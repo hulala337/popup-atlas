@@ -5,7 +5,8 @@
 import {
   MG_W, MG_H, PALETTE, FONT_SERIF, FONT_SANS,
   clamp, lerp, invLerp, easeOutCubic, easeInOutSine, easeOutBack, seededRandom, rgba, mixColor,
-  drawPaperBackground, roundRect, drawCard, drawText, drawSeal, drawRing,
+  drawPaperBackground,
+  watercolorBlob, roundRect, drawCard, drawText, drawSeal, drawRing,
   createFloaters, createParticles, drawHillBand, makeT
 } from './mgKit.js';
 

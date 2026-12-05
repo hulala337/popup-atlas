@@ -165,6 +165,8 @@ function toKanjiNumber(n) {
 
 const RITUAL_STEPS = ['bow', 'bow', 'clap', 'clap', 'bow'];
 const BEAT_PERIOD = 1.45;
+const RING_X = 644;
+const RING_Y = 148;
 
 // Build cached static shrine architecture backdrop once
 function createShrineBackdrop() {
@@ -606,8 +608,8 @@ export function createOmikujiGame(ctx) {
       ctx.sfx.miss();
       floaters.spawn(
         expected === 'bow' ? t('此刻行礼 ↓', 'Bow now ↓') : t('此刻击掌 Space', 'Clap now Space'),
-        380,
-        164,
+        RING_X,
+        RING_Y - 46,
         PALETTE.coral,
         15
       );
@@ -654,7 +656,7 @@ export function createOmikujiGame(ctx) {
       });
     }
 
-    floaters.spawn(t(labelZh, labelEn), 380, 152, col, rawScore === 1 ? 22 : 18);
+    floaters.spawn(t(labelZh, labelEn), RING_X, RING_Y - 46, col, rawScore === 1 ? 22 : 18);
 
     promptIdx += 1;
     missedOnCurrent = 0;
@@ -1103,29 +1105,29 @@ export function createOmikujiGame(ctx) {
       g.restore();
     }
 
-    // Shrinking Timing Ring above the pilgrim
+    // Shrinking Timing Ring in open sky right of the torii
     if (!step0Outro && promptIdx < RITUAL_STEPS.length) {
-      const rx = 380 + (wrongShake > 0 ? Math.sin(time * 48) * wrongShake * 10 : 0);
-      const ry = 226;
+      const rx = RING_X + (wrongShake > 0 ? Math.sin(time * 48) * wrongShake * 10 : 0);
+      const ry = RING_Y;
       const expected = RITUAL_STEPS[promptIdx];
       const rem = clamp((targetTime - elapsed) / BEAT_PERIOD, 0, 1.1);
-      const outerR = 28 + rem * 44;
+      const outerR = 26 + rem * 38;
       const inSweet = Math.abs(elapsed - targetTime) <= 0.22;
 
       // Soft paper disc backing
       g.save();
-      g.fillStyle = 'rgba(255, 253, 247, 0.88)';
+      g.fillStyle = 'rgba(255, 253, 247, 0.9)';
       g.shadowColor = 'rgba(40, 52, 47, 0.14)';
       g.shadowBlur = 8;
       g.beginPath();
-      g.arc(rx, ry, 28, 0, Math.PI * 2);
+      g.arc(rx, ry, 26, 0, Math.PI * 2);
       g.fill();
       g.restore();
 
       // Target crisp ring
       g.save();
       g.beginPath();
-      g.arc(rx, ry, 28, 0, Math.PI * 2);
+      g.arc(rx, ry, 26, 0, Math.PI * 2);
       g.strokeStyle = inSweet ? PALETTE.vermilion : PALETTE.inkSoft;
       g.lineWidth = inSweet ? 3.5 : 2.2;
       g.stroke();
@@ -1139,9 +1141,18 @@ export function createOmikujiGame(ctx) {
       g.restore();
 
       drawText(g, expected === 'bow' ? t('礼', 'BOW') : t('拍', 'CLAP'), rx, ry + 1, {
-        size: expected === 'bow' ? 22 : 18,
+        size: expected === 'bow' ? 21 : 17,
         weight: 700,
         color: inSweet ? PALETTE.vermilion : PALETTE.ink,
+        align: 'center',
+        baseline: 'middle',
+        serif: true
+      });
+
+      drawText(g, t('随环击节', 'On the ring'), rx, ry + 42, {
+        size: 11,
+        weight: 600,
+        color: PALETTE.inkSoft,
         align: 'center',
         baseline: 'middle',
         serif: true
@@ -1577,7 +1588,7 @@ export function createOmikujiGame(ctx) {
         if (!step0Outro && promptIdx < RITUAL_STEPS.length && elapsed > targetTime + 0.56) {
           missedOnCurrent = Math.min(3, missedOnCurrent + 1);
           targetTime += BEAT_PERIOD;
-          floaters.spawn(t('慢', 'Slow'), 380, 174, PALETTE.inkSoft, 15);
+          floaters.spawn(t('慢', 'Slow'), RING_X, RING_Y - 46, PALETTE.inkSoft, 15);
         }
 
         if (step0Outro) {

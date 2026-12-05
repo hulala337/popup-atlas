@@ -414,7 +414,7 @@ export class AlcoveDirector {
     } catch (err) {
       console.error('[AlcoveDirector] failed to start mini-game', record.type, err);
       active.game = null;
-      ctx.finish({ stars: 1, titleZh: '静观片刻', titleEn: 'A Quiet Moment', summaryZh: '秘境暂时安静，你在此静坐片刻。', summaryEn: 'The alcove is quiet; you rest here a while.', payload: {} });
+      ctx.finish({ stars: 1, fallback: true, titleZh: '静观片刻', titleEn: 'A Quiet Moment', summaryZh: '秘境暂时安静，你在此静坐片刻。', summaryEn: 'The alcove is quiet; you rest here a while.', payload: {} });
     }
 
     if (this.audio) this.audio.playPaperFold(0.9, 0.12);
@@ -438,6 +438,7 @@ export class AlcoveDirector {
 
   _applyResult(active) {
     const { record, result } = active;
+    if (result.fallback) return; // a crashed/aborted game never counts as completion
     const type = record.type;
     const stars = Math.max(1, Math.min(3, result.stars || 1));
     this.state.best[type] = Math.max(this.state.best[type] || 0, stars);
@@ -567,7 +568,7 @@ export class AlcoveDirector {
         active.game = null;
         if (!active.finished) {
           active.finished = true;
-          active.result = { stars: 1, payload: {} };
+          active.result = { stars: 1, fallback: true, payload: {} };
           active.finishAt = time;
         }
       }
@@ -744,6 +745,31 @@ export class AlcoveDirector {
       success: safe(() => a.success()),
       miss: safe(() => a.miss())
     };
+  }
+
+  // --------------------------------------------------------------------------
+  // QA helper: instantly complete an alcove with a given result (used by tests)
+  // --------------------------------------------------------------------------
+  debugComplete(type, result = {}) {
+    const rec = [...this.records.values()].find((r) => r.type === type);
+    if (!rec) return false;
+    const def = ALCOVE_GAMES[type];
+    if (this.active) this.close(false);
+    this.open(rec);
+    if (this.active) {
+      this.active.finished = true;
+      this.active.result = {
+        stars: 3,
+        titleZh: def ? `${def.titleZh} · 圆满` : '秘境雅事 · 圆满',
+        titleEn: def ? `${def.titleEn} · Complete` : 'Alcove Complete',
+        summaryZh: '',
+        summaryEn: '',
+        payload: {},
+        ...result
+      };
+      this.active.finishAt = this.time - 1;
+    }
+    return true;
   }
 
   // --------------------------------------------------------------------------

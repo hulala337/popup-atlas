@@ -152,6 +152,9 @@ let isRightDragging = false;
 let dragPrevX = 0;
 
 // Secret alcove mini-game director (created before the world so chunks can register alcoves)
+if (new URLSearchParams(location.search).get('reset') === '1') {
+  try { localStorage.removeItem('popupAtlas.alcoves.v1'); } catch (e) { /* ignore */ }
+}
 const director = new AlcoveDirector({
   mats,
   audio,
@@ -622,13 +625,43 @@ window.__atlas = { director, world, traveler, seasons, fleet, cranes, jumpToChap
       director.open(rec);
     }, 600);
   }
+
+  // ?qa=<alcove_type> : teleport beside that alcove, complete it instantly with a sample
+  // result and auto-accept — used to verify the 3D consequences (boats, seasons, kites...)
+  const qaType = new URLSearchParams(location.search).get('qa');
+  if (qaType) {
+    const QA = {
+      tea_pavilion: { ch: 0, payload: { season: 'autumn', temperature: 82, froth: 1 } },
+      waterfall: { ch: 0, payload: { wish: { char: '安', lineZh: '愿行路皆平安', lineEn: 'Safe journeys always' }, paperColor: '#f4b2bd' } },
+      flower_terraces: { ch: 0, payload: { jars: 3, time: 30 } },
+      woodland_booknook: { ch: 0, payload: { pages: 5, storyZh: '林间书屋藏着一页会飞的地图。', storyEn: 'The book nook hides a map that can fly.' } },
+      glider_belvedere: { ch: 1, payload: { found: 6, items: [] } },
+      bamboo_grove: { ch: 2, payload: { accuracy: 0.9, perfect: 10, maxCombo: 12 } },
+      mountain_shrine: { ch: 2, payload: { rank: '大吉', rankEn: 'Great Blessing', number: 17, verseZh: '春水初生处，扁舟逐梦行。', verseEn: 'Where spring waters rise, a skiff chases dreams.' } }
+    };
+    const spec = QA[qaType];
+    if (spec) {
+      setTimeout(() => {
+        if (spec.ch > 0) jumpToChapter(spec.ch);
+        setTimeout(() => {
+          const rec = [...director.records.values()].find((r) => r.type === qaType);
+          if (!rec) return;
+          traveler.root.position.set(rec.x - (rec.rotY > 0 ? -2.4 : 2.6), 0.065, rec.z + 3.2);
+          setTimeout(() => {
+            director.debugComplete(qaType, { payload: spec.payload });
+            setTimeout(() => director.close(true), 2400);
+          }, 900);
+        }, 700);
+      }, 500);
+    }
+  }
 }
 
 function animate(now) {
   requestAnimationFrame(animate);
 
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
+  const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
+  lastTime = Math.max(lastTime, now);
   const time = now * 0.001;
 
   fpsAccum += dt;

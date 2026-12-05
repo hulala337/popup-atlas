@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MINI_SCALE, makeDieCutMesh, addContactShadow } from './models.js';
+import { registerSeasonalMaterial } from './seasons.js';
 
 // ============================================================================
 // INTERNAL SHARED HELPERS
@@ -24,6 +25,10 @@ function createClippedMatResolver(clipPlanes) {
     const cloned = mat.clone();
     cloned.clippingPlanes = clipPlanes;
     cloned.clipShadows = true;
+    if (mat.userData?.seasonBase) {
+      cloned.color.copy(mat.userData.seasonBase);
+      registerSeasonalMaterial(cloned);
+    }
     cache.set(mat, cloned);
     return cloned;
   };

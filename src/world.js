@@ -844,8 +844,8 @@ export class PopupWorldManager {
             rec.rillPoints = [startP, aP, bP, endP];
             const rill = createPaperRill(rec.rillPoints.map((p) => p.clone()), this.mats, {
               rim: this.clippedCutRim,
-              bank: this.clippedRiverMats[0],
-              water: this.clippedRiverMats[2]
+              bank: this.clippedRiverMats[1],
+              water: this.clippedRiverMats[3]
             });
             chunkGroup.add(rill);
             rillSpots.push(startP, aP, bP, endP);
