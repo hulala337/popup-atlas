@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pop-up Atlas · 60FPS Feature Showcase Trailer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #171e1c; display: grid; place-items: center;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Serif SC", sans-serif;
+    }
+    #stage { width: 1280px; height: 720px; max-width: 100vw; max-height: 100vh; display: block; }
+    #status {
+      position: fixed; top: 10px; left: 10px; padding: 6px 12px; border-radius: 999px;
+      background: rgba(18, 25, 22, 0.82); color: #f6efe2; font-size: 12px;
+    }
+  </style>
+  <script>window.__WASHI_PAGE_URI__ = '../assets/washi_atlas_page.jpg';</script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../vendor/three/build/three.module.min.js",
+        "three/addons/": "../vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="stage" width="1280" height="720"></canvas>
+  <div id="status">Initializing 60FPS Offline Renderer...</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createPaperTextures, createPaperMaterialLibrary } from '../src/textures.js';
+    import { createLightingAndPostFX } from '../src/lighting.js';
+    import { createGrandAtlasBook } from '../src/bookBase.js';
+    import { createPapercraftTraveler } from '../src/models.js';
+    import { PaperBreezeParticleSystem } from '../src/atmosphere.js';
+    import { CraneFlock } from '../src/alcoveRewards.js';
+    import { StoryManager, SkyLanternFestival } from '../src/storySystem.js';
+    import { DioramaWorkshop, WORKSHOP_PROPS } from '../src/workshop.js';
+    import {
+      PopupWorldManager,
+      getRoadCenterX,
+      getRiverCenterX,
+      getRiverHalfWidth,
+      getTerrainHeight,
+      getGroundY
+    } from '../src/world.js';
+
+    const W = 1280, H = 720;
+    const FPS = 60;
+    const DURATION = 30.0;
+    const TOTAL_FRAMES = Math.round(DURATION * FPS); // 1800 exact locked frames!
+    const DT = 1 / FPS;
+
+    const stageCanvas = document.getElementById('stage');
+    const ctx = stageCanvas.getContext('2d');
+    const elStatus = document.getElementById('status');
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.localClippingEnabled = true;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd3dfdc, 0.0022);
+    const camera = new THREE.PerspectiveCamera(34, W / H, 0.4, 180);
+
+    const maps = createPaperTextures();
+    const mats = createPaperMaterialLibrary(maps);
+    const silentAudio = new Proxy({}, { get: () => () => {} });
+    const lighting = createLightingAndPostFX(renderer, scene, camera);
+
+    // Shadow-proxy layer routing
+    let shadowLayerPass = false;
+    Object.defineProperty(camera.layers, 'mask', {
+      get: () => (shadowLayerPass ? 3 : 1),
+      set: () => {}
+    });
+    scene.onBeforeRender = () => { shadowLayerPass = false; };
+    {
+      const sunShadow = lighting.sunLight.shadow;
+      const origUpdate = sunShadow.updateMatrices.bind(sunShadow);
+      sunShadow.updateMatrices = (light, vp) => {
+        shadowLayerPass = true;
+        origUpdate(light, vp);
+      };
+    }
+
+    const atlasBook = createGrandAtlasBook(maps, mats);
+    scene.add(atlasBook.root);
+
+    const traveler = createPapercraftTraveler(maps, mats);
+    scene.add(traveler.root);
+
+    const breeze = new PaperBreezeParticleSystem(scene, mats);
+    const cranes = new CraneFlock(scene, mats);
+    const story = new StoryManager({ getLang: () => 'zh' });
+    // Start Ch.II Windmill half-folded so Scene 3 can showcase LIVE Wonder Restoration!
+    story.state.restored = { 0: true, 1: false, 2: true, 3: true };
+    const skyFestival = new SkyLanternFestival(scene, mats);
+    skyFestival.setActive(false);
+
+    const world = new PopupWorldManager(scene, maps, mats, silentAudio, {});
+    world.storyState = story;
+
+    const workshop = new DioramaWorkshop({
+      scene, mats, audio: silentAudio, cranes,
+      getLang: () => 'zh',
+      onToast: () => {},
+      onChange: () => {}
+    });
+    workshop.clearAll();
+
+    const emblemImg = new Image();
+    emblemImg.src = '../assets/atlas_bookplate_emblem.jpg';
+
+    // Pre-build all 4 chapter showcase zones cleanly
+    const warmCenters = [0, -1, -3, -4, -6, -7, -9, -10, -11];
+    for (const c of warmCenters) world.buildFullChunk(c);
+    world.syncStoryVisuals();
+
+    // Hide noisy ring courses so the architectural craft & diverse mechanics take center stage!
+    for (const chunk of world.chunks.values()) {
+      for (const rc of chunk.ringCourses || []) rc.group.visible = false;
+    }
+
+    // Grab exact live references to key 3D mechanisms for real animated triggers!
+    const ch0 = world.chunks.get(0);
+    const ch1 = world.chunks.get(-3);
+    const ch3 = world.chunks.get(-9);
+    const ch0Stairs = ch0?.mechanisms?.find((m) => m.kind === 'accordion_stairs');
+    const ch0Chest = ch0?.chests?.[0];
+    const ch1Volvelle = ch1?.mechanisms?.find((m) => m.kind === 'volvelle_turntable');
+    const ch1Plinth = ch1?.plinths?.[0];
+    const ch1Updraft = ch1?.updrafts?.[0];
+    const ch3FlipBridge = ch3?.mechanisms?.find((m) => m.kind === 'flip_glacier_bridge');
+    const ch0Alcove = ch0?.interactives?.[0]; // Tea pavilion / waterfall alcove
+
+    function easeInOut(u) {
+      return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    }
+    function easeOut(u) {
+      return 1 - Math.pow(1 - u, 3);
+    }
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+    }
+
+    // ------------------------------------------------------------------------
+    // 8 DISTINCT FEATURE SHOWCASE SCENES (30.0s total — zero repetition!)
+    // ------------------------------------------------------------------------
+    const CUTS = [0.0, 3.6, 7.6, 11.6, 15.4, 19.2, 23.0, 26.8, 30.0];
+    const LABELS = [
+      { tag: '立体书核心奇观', title: '真实 3D 翻页 · 前方层峦立起，身后折归书页' },
+      { tag: '3D 立体空间机关', title: '拉环展开【折扇山梯】· 登高开启黄金星匣' },
+      { tag: '残卷奇观修复', title: '转动【书页风向圆盘】· 唤醒沉睡大风车' },
+      { tag: '水陆空冰无缝变形', title: '折纸滑翔翼御风掠野 · 翻转冰桥踏雪疾驰' },
+      { tag: '七处秘境雅趣小游戏', title: '点茶 · 题字许愿船 · 竹林击节 · 观星寻宝' },
+      { tag: '昼夜光影 × 孔明灯夜市', title: '桃霞峡谷入夜 · 44 盏孔明灯凌空升起' },
+      { tag: '造景工坊 × 朱砂明信片', title: '自由摆放折纸景物 · 一键定格盖印明信片' },
+      { tag: '四印合璧 · 免费网页 3D 立体书', title: 'Pop-up Atlas · 立体书漫游奇境' }
+    ];
+
+    // Live trigger state flags (each fires once at its exact choreography timestamp)
+    const fired = {};
+    function once(key, fn) { if (!fired[key]) { fired[key] = true; fn(); } }
+
+    // Offscreen snapshot buffer for Scene 7 live Postcard Shutter Freeze!
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = W;
+    snapCanvas.height = H;
+    const snapCtx = snapCanvas.getContext('2d');
+    let hasPostcardSnap = false;
+
+    function drawSealStamp(c, text, cx, cy, size, rot, scalePop) {
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(rot);
+      c.scale(scalePop, scalePop);
+      roundRect(c, -size / 2, -size / 2, size, size, 8);
+      c.fillStyle = 'rgba(204, 62, 50, 0.92)';
+      c.fill();
+      c.strokeStyle = 'rgba(255, 246, 232, 0.9)';
+      c.lineWidth = 2.5;
+      c.stroke();
+      c.fillStyle = '#fff9f0';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.font = `700 ${Math.round(size * 0.46)}px "Noto Serif SC", "Songti SC", serif`;
+      c.fillText(text, 0, 2);
+      c.restore();
+    }
+
+    function drawPastimeCardsOverlay(u) {
+      // Elegant floating Washi showcase triptych of 3 real secret alcove mini-games
+      const aIn = Math.min(1, u / 0.14);
+      const aOut = Math.min(1, (1 - u) / 0.14);
+      const alpha = Math.min(aIn, aOut);
+      if (alpha <= 0.01) return;
+
+      const cards = [
+        { seal: '茶', title: '茶亭温杯点茶', sub: '控温注水 · 拂出四时茶沫', color: '#5b8a63', accent: '#f3d284', delay: 0.04 },
+        { seal: '舟', title: '飞瀑题字许愿船', sub: '折纸题字 · 跨章漂流收复信', color: '#458399', accent: '#f4b2bd', delay: 0.18 },
+        { seal: '竹', title: '古竹林听音击节', sub: '五声音律 · 节拍唤醒林间鹤', color: '#7d6b47', accent: '#98c47a', delay: 0.32 }
+      ];
+
+      ctx.save();
+      cards.forEach((cd, idx) => {
+        const lu = Math.min(1, Math.max(0, (u - cd.delay) / 0.18));
+        const pop = easeOut(lu);
+        if (pop <= 0.01) return;
+        const cw = 308, ch = 122;
+        const x = W - cw - 36;
+        const y = 76 + idx * 142 + (1 - pop) * 28;
+        ctx.save();
+        ctx.globalAlpha = alpha * pop;
+        roundRect(ctx, x, y, cw, ch, 14);
+        ctx.fillStyle = 'rgba(253, 249, 240, 0.95)';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(110, 132, 122, 0.35)';
+        ctx.stroke();
+
+        // Left illustrated medallion
+        roundRect(ctx, x + 16, y + 18, 86, 86, 12);
+        ctx.fillStyle = cd.color;
+        ctx.fill();
+        // Simple geometric papercraft icon inside medallion
+        ctx.fillStyle = cd.accent;
+        ctx.beginPath();
+        if (idx === 0) {
+          ctx.arc(x + 59, y + 66, 22, 0, Math.PI, false);
+          ctx.fill();
+          ctx.strokeStyle = '#fffaf0'; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(x + 50, y + 40); ctx.quadraticCurveTo(x + 56, y + 30, x + 50, y + 24);
+          ctx.moveTo(x + 66, y + 40); ctx.quadraticCurveTo(x + 72, y + 30, x + 66, y + 24); ctx.stroke();
+        } else if (idx === 1) {
+          ctx.moveTo(x + 30, y + 68); ctx.lineTo(x + 88, y + 68); ctx.lineTo(x + 76, y + 84); ctx.lineTo(x + 42, y + 84); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.moveTo(x + 59, y + 32); ctx.lineTo(x + 74, y + 66); ctx.lineTo(x + 44, y + 66); ctx.closePath(); ctx.fill();
+        } else {
+          for (let b = 0; b < 3; b++) {
+            ctx.fillRect(x + 36 + b * 18, y + 30 + (b % 2) * 8, 9, 58 - (b % 2) * 8);
+          }
+        }
+        // Corner seal
+        drawSealStamp(ctx, cd.seal, x + cw - 28, y + 28, 30, 0.1, 1);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#24302c';
+        ctx.font = '700 18px "Noto Serif SC", "PingFang SC", serif';
+        ctx.fillText(cd.title, x + 116, y + 54);
+        ctx.fillStyle = '#5c6b64';
+        ctx.font = '500 13px "PingFang SC", sans-serif';
+        ctx.fillText(cd.sub, x + 116, y + 82);
+        // 3 golden stars
+        ctx.fillStyle = '#e0a938';
+        ctx.font = '700 14px sans-serif';
+        ctx.fillText('★ ★ ★', x + 116, y + 104);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
+    function drawPostcardOverlay(u) {
+      // Second half of Scene 7 (u > 0.45): Shutter flash -> Framed Washi Postcard + 2 Live Cinnabar Stamps!
+      if (u < 0.44 || !hasPostcardSnap) return;
+      const pu = Math.min(1, (u - 0.44) / 0.56);
+
+      // Camera shutter flash
+      if (pu < 0.12) {
+        const fl = 1 - pu / 0.12;
+        ctx.fillStyle = `rgba(255, 252, 244, ${(fl * 0.92).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      const scale = 0.88 + 0.12 * easeOut(Math.min(1, pu / 0.28));
+      const alpha = Math.min(1, pu / 0.18);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(26, 35, 32, 0.48)';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.translate(W / 2, H / 2 - 14);
+      ctx.scale(scale, scale);
+
+      const pw = 820, ph = 510;
+      roundRect(ctx, -pw / 2, -ph / 2, pw, ph, 14);
+      ctx.fillStyle = '#fdfaf2';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(110, 132, 122, 0.35)';
+      ctx.stroke();
+
+      // Photo inside postcard
+      ctx.save();
+      roundRect(ctx, -pw / 2 + 22, -ph / 2 + 22, pw - 44, ph - 102, 8);
+      ctx.clip();
+      ctx.drawImage(snapCanvas, -pw / 2 + 22, -ph / 2 + 22, pw - 44, ph - 102);
+      ctx.restore();
+
+      // Inscription bottom strip
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#2d3b36';
+      ctx.font = '700 20px "Noto Serif SC", "Songti SC", serif';
+      ctx.fillText('晴风翠谷 · 纸上人间一页秋', -pw / 2 + 28, ph / 2 - 34);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#6b7b74';
+      ctx.font = '500 13px "PingFang SC", sans-serif';
+      ctx.fillText('POP-UP ATLAS  ·  POSTCARD STUDIO', pw / 2 - 28, ph / 2 - 36);
+
+      // Animated stamp #1 at pu > 0.25
+      if (pu > 0.24) {
+        const s1 = Math.min(1, (pu - 0.24) / 0.18);
+        const pop1 = 1.65 - 0.65 * easeOut(s1);
+        drawSealStamp(ctx, '漫游', pw / 2 - 154, ph / 2 - 122, 62, -0.14, pop1);
+      }
+      // Animated stamp #2 at pu > 0.48
+      if (pu > 0.48) {
+        const s2 = Math.min(1, (pu - 0.48) / 0.18);
+        const pop2 = 1.65 - 0.65 * easeOut(s2);
+        drawSealStamp(ctx, '水车', pw / 2 - 78, ph / 2 - 110, 62, 0.12, pop2);
+      }
+      ctx.restore();
+    }
+
+    function drawFrameOverlays(t, scIdx, u) {
+      // Subtle top/bottom vignette gradients
+      const gBot = ctx.createLinearGradient(0, H - 140, 0, H);
+      gBot.addColorStop(0, 'rgba(22, 30, 27, 0)');
+      gBot.addColorStop(1, 'rgba(22, 30, 27, 0.46)');
+      ctx.fillStyle = gBot;
+      ctx.fillRect(0, H - 140, W, 140);
+
+      // Opening badge on Scene 0 (0.15s..2.8s) — compact upper-center so the 3D book page-turn stays 100% visible!
+      if (scIdx === 0 && t < 3.1) {
+        const aIn = Math.min(1, Math.max(0, (t - 0.15) / 0.45));
+        const aOut = Math.min(1, Math.max(0, (3.05 - t) / 0.55));
+        const alpha = Math.min(aIn, aOut);
+        if (alpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const cw = 460, ch = 104, cx = (W - cw) / 2, cy = 28;
+          roundRect(ctx, cx, cy, cw, ch, 14);
+          ctx.fillStyle = 'rgba(253, 249, 240, 0.93)';
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = 'rgba(196, 152, 92, 0.55)';
+          ctx.stroke();
+
+          if (emblemImg.complete && emblemImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx + 54, cy + 52, 30, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(emblemImg, cx + 24, cy + 22, 60, 60);
+            ctx.restore();
+          }
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#3f7568';
+          ctx.font = '700 12px "PingFang SC", sans-serif';
+          ctx.fillText('POP-UP ATLAS  ·  EDITION 1.0', cx + 100, cy + 38);
+          ctx.fillStyle = '#24302c';
+          ctx.font = '700 28px "Noto Serif SC", "Songti SC", serif';
+          ctx.fillText('立体书漫游奇境', cx + 100, cy + 76);
+          ctx.restore();
+        }
+      }
+
+      // Scene 4: 3 Secret Pastime Showcase Cards
+      if (scIdx === 4) drawPastimeCardsOverlay(u);
+
+      // Scene 6: Postcard Shutter + Stamp Studio
+      if (scIdx === 6) drawPostcardOverlay(u);
+
+      // Scene 7: Grand Finale Closing Card
+      if (scIdx === 7 && u > 0.22) {
+        const alpha = easeOut(Math.min(1, (u - 0.22) / 0.35));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = 'rgba(20, 28, 38, 0.44)';
+        ctx.fillRect(0, 0, W, H);
+
+        const cw = 620, ch = 304, cx = (W - cw) / 2, cy = (H - ch) / 2;
+        roundRect(ctx, cx, cy, cw, ch, 18);
+        ctx.fillStyle = 'rgba(253, 249, 240, 0.97)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(208, 152, 74, 0.72)';
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#3f7568';
+        ctx.font = '700 13px "PingFang SC", sans-serif';
+        ctx.fillText('POP-UP ATLAS  ·  3D INTERACTIVE POP-UP BOOK', W / 2, cy + 44);
+        ctx.fillStyle = '#24302c';
+        ctx.font = '700 36px "Noto Serif SC", "Songti SC", serif';
+        ctx.fillText('立体书漫游奇境', W / 2, cy + 92);
+
+        ['墨', '风', '青', '星'].forEach((s, i) => {
+          drawSealStamp(ctx, s, W / 2 - 108 + i * 72, cy + 140, 46, (i - 1.5) * 0.04, 1);
+        });
+
+        ctx.fillStyle = '#4e5d56';
+        ctx.font = '500 15.5px "PingFang SC", sans-serif';
+        ctx.fillText('立体翻页山河 · 空间折纸机关 · 七处雅趣 · 孔明灯夜市 · 造景与明信片', W / 2, cy + 206);
+
+        roundRect(ctx, W / 2 - 148, cy + 228, 296, 46, 23);
+        ctx.fillStyle = '#c83e32';
+        ctx.fill();
+        ctx.fillStyle = '#fffaf2';
+        ctx.font = '700 16px "PingFang SC", sans-serif';
+        ctx.fillText('无需下载 · 浏览器即开即玩', W / 2, cy + 257);
+        ctx.restore();
+      }
+
+      // Lower-left crisp feature pill (scenes 0..6)
+      if (scIdx < 7) {
+        const aIn = Math.min(1, u / 0.12);
+        const aOut = Math.min(1, (1 - u) / 0.12);
+        const alpha = Math.min(aIn, aOut);
+        if (alpha > 0.01) {
+          const lb = LABELS[scIdx];
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const bx = 38, by = H - 104, bw = 530, bh = 70;
+          roundRect(ctx, bx, by, bw, bh, 12);
+          ctx.fillStyle = 'rgba(253, 249, 240, 0.92)';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = 'rgba(110, 132, 122, 0.36)';
+          ctx.stroke();
+
+          roundRect(ctx, bx + 12, by + 12, 5, bh - 24, 3);
+          ctx.fillStyle = '#c83e32';
+          ctx.fill();
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillStyle = '#3f7568';
+          ctx.font = '700 13px "PingFang SC", sans-serif';
+          ctx.fillText(lb.tag, bx + 28, by + 27);
+          ctx.fillStyle = '#24302c';
+          ctx.font = '700 19.5px "Noto Serif SC", "PingFang SC", sans-serif';
+          ctx.fillText(lb.title, bx + 28, by + 53);
+          ctx.restore();
+        }
+      }
+
+      // Smooth warm Washi crossfades at scene cuts
+      for (let i = 1; i < CUTS.length - 1; i++) {
+        const d = Math.abs(t - CUTS[i]);
+        if (d < 0.24) {
+          const f = 1 - d / 0.24;
+          ctx.fillStyle = `rgba(250, 245, 235, ${(f * f * 0.94).toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      }
+      if (t < 0.35) {
+        ctx.fillStyle = `rgba(250, 245, 235, ${((1 - t / 0.35) * 0.95).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+
+    let prevSc = -1;
+
+    function stepAndRender(frameIdx) {
+      const t = frameIdx * DT;
+      let scIdx = 0;
+      for (let i = 0; i < CUTS.length - 1; i++) {
+        if (t >= CUTS[i] && t < CUTS[i + 1]) { scIdx = i; break; }
+      }
+      if (t >= CUTS[CUTS.length - 1]) scIdx = CUTS.length - 2;
+      const u = Math.min(1, Math.max(0, (t - CUTS[scIdx]) / (CUTS[scIdx + 1] - CUTS[scIdx])));
+      const eu = easeInOut(u);
+
+      const entering = scIdx !== prevSc;
+      prevSc = scIdx;
+
+      let px = 0, py = 0.065, pz = 0, heading = Math.PI, mode = 'walk', speed = 3.5;
+      let camX = 0, camY = 15, camZ = 18, lookX = 0, lookY = 0.6, lookZ = -2;
+      let anchorZ = -3.6;
+      let chSeason = 0;
+
+      if (scIdx === 0) {
+        // SCENE 0 (0.0-3.6s): GRAND HARDCOVER BOOK ON OAK DESK + REAL 3D CURVED PAGE TURN + POP-UP WAVE!
+        chSeason = 0;
+        if (entering) {
+          lighting.setPreset(0);
+          skyFestival.setActive(false);
+          world.update(0.016, t, new THREE.Vector3(getRoadCenterX(1.5), 0.065, 1.5), -2.5, { immediate: true });
+        }
+        if (u > 0.06) once('s0_turn', () => { atlasBook.triggerPageTurn(1, null); });
+        if (u > 0.42) once('s0_wave', () => { world.triggerPageFoldWave(-1.0); });
+
+        pz = 1.8 - eu * 2.8;
+        px = getRoadCenterX(pz);
+        py = getGroundY(px, pz);
+        anchorZ = -2.6;
+        // Wide hero macro showing the hardcover book, linen boards, brass corners & oak desk -> sweeping in!
+        const dist = 36.0 - eu * 13.5;
+        const yaw = -0.52 + eu * 0.34;
+        camX = Math.sin(yaw) * dist;
+        camZ = anchorZ + Math.cos(yaw) * dist;
+        camY = 23.5 - eu * 7.8;
+        lookX = 0.0; lookY = 0.6; lookZ = anchorZ + 0.5;
+      } else if (scIdx === 1) {
+        // SCENE 1 (3.6-7.6s): CLOSE-UP 3D ACCORDION CLIFF STAIRS UNFOLDING + CLIMBING TO OPEN GOLDEN STAR CHEST!
+        chSeason = 0;
+        const sx = ch0Stairs ? ch0Stairs.originX : -2.6;
+        const sz = ch0Stairs ? ch0Stairs.originZ : -1.9;
+        const sy = ch0Stairs ? ch0Stairs.originY : 0.06;
+        if (entering) {
+          lighting.setPreset(0);
+          skyFestival.setActive(false);
+          world.update(0.016, t, new THREE.Vector3(sx + 0.8, sy, sz), sz - 3.6, { immediate: true });
+        }
+        if (u > 0.14 && ch0Stairs) once('s1_stairs', () => { ch0Stairs.group.userData.activate(); });
+        if (u > 0.72 && ch0Chest) {
+          once('s1_chest', () => {
+            ch0Chest.group.userData.open();
+            cranes.spawn(new THREE.Vector3(ch0Chest.x, ch0Chest.y + 0.6, ch0Chest.z), 5, { lift: 1.3 });
+          });
+        }
+        // Traveler waits beside handle (0..0.30), then climbs up the unfolded steps (0.30..0.72), celebrates at summit!
+        if (u < 0.30) {
+          px = sx + 0.45; pz = sz + 0.15; py = sy; heading = -Math.PI * 0.5; speed = 0.2;
+        } else {
+          const cu = Math.min(1, (u - 0.30) / 0.44);
+          px = sx - easeInOut(cu) * 3.85;
+          pz = sz + 0.05;
+          const surf = world.sampleSurface(px, pz);
+          py = surf.y;
+          heading = -Math.PI * 0.5;
+          speed = cu < 0.99 ? 4.2 : 0.0;
+        }
+        anchorZ = sz - 3.2;
+        // Intimate close-up framing the stair mechanism & golden chest!
+        const dist = 13.8 - eu * 1.4;
+        const yaw = -0.32 + eu * 0.52;
+        camX = (sx - 2.0) + Math.sin(yaw) * dist;
+        camZ = sz + Math.cos(yaw) * dist;
+        camY = 9.4 - eu * 1.1;
+        lookX = sx - 2.1; lookY = sy + 1.15; lookZ = sz;
+      } else if (scIdx === 2) {
+        // SCENE 2 (7.6-11.6s): MEADOW VOLVELLE ROTARY DISC + COLLAPSED WINDMILL RESTORING UPRIGHT & SPINNING!
+        chSeason = 1;
+        const vx = ch1Volvelle ? ch1Volvelle.originX : -6.0;
+        const vz = ch1Volvelle ? ch1Volvelle.originZ : -36.5;
+        const plx = ch1Plinth ? ch1Plinth.x : -1.5;
+        const plz = ch1Plinth ? ch1Plinth.z : -34.2;
+        if (entering) {
+          lighting.setPreset(1);
+          skyFestival.setActive(false);
+          world.update(0.016, t, new THREE.Vector3(plx, 0.065, plz), plz - 3.6, { immediate: true });
+        }
+        // Spin Volvelle twice so viewer sees the giant book-page turntable rotating & locking!
+        if (u > 0.12 && ch1Volvelle) once('s2_vol1', () => { ch1Volvelle.group.userData.activate(); });
+        if (u > 0.34 && ch1Volvelle) once('s2_vol2', () => { ch1Volvelle.group.userData.activate(); });
+        // Restore Windmill Wonder at u = 0.50 -> Windmill pops upright from half-folded draft + cranes + updraft!
+        if (u > 0.50) {
+          once('s2_restore', () => {
+            story.state.restored[1] = true;
+            world.syncStoryVisuals();
+            if (ch1Updraft) ch1Updraft.active = true;
+            if (ch1Plinth?.wonderPopup?.pivot) {
+              cranes.spawn(new THREE.Vector3(plx - 0.8, 1.4, plz - 1.2), 6, { lift: 1.5 });
+            }
+          });
+        }
+        px = THREE.MathUtils.lerp(vx + 1.2, plx, easeInOut(Math.min(1, u / 0.48)));
+        pz = THREE.MathUtils.lerp(vz + 1.4, plz + 0.5, easeInOut(Math.min(1, u / 0.48)));
+        py = getGroundY(px, pz);
+        heading = Math.PI * 0.3;
+        speed = u < 0.48 ? 4.4 : 0.1;
+        anchorZ = plz - 3.8;
+        const midX = (vx + plx) * 0.5 + 0.6;
+        const midZ = (vz + plz) * 0.5;
+        const dist = 16.5 - eu * 1.8;
+        const yaw = -0.36 + eu * 0.62;
+        camX = midX + Math.sin(yaw) * dist;
+        camZ = midZ + Math.cos(yaw) * dist;
+        camY = 10.6 - eu * 0.8;
+        lookX = midX; lookY = 1.45; lookZ = midZ - 0.5;
+      } else if (scIdx === 3) {
+        // SCENE 3 (11.6-15.4s): MULTIMODAL TRAVERSAL — FIRST HALF GLIDER SOARING, SECOND HALF FLIP-BRIDGE + ICE SKATING!
+        if (u < 0.50) {
+          chSeason = 1;
+          const lu = u / 0.50;
+          pz = -39.5 - lu * 12.0;
+          px = getRiverCenterX(pz) - 2.2 + Math.sin(lu * Math.PI) * 2.4;
+          py = 2.45 + Math.sin(lu * Math.PI) * 0.95;
+          heading = Math.PI + Math.cos(lu * Math.PI) * 0.25;
+          mode = 'glide'; speed = 6.8;
+          anchorZ = pz - 3.6;
+          if (entering) {
+            lighting.setPreset(1);
+            skyFestival.setActive(false);
+            world.update(0.016, t, new THREE.Vector3(px, py, pz), anchorZ, { immediate: true });
+          }
+          camX = px + Math.sin(-0.42 + lu * 0.48) * 16.5;
+          camZ = pz + Math.cos(-0.42 + lu * 0.48) * 15.0;
+          camY = 11.4;
+          lookX = px; lookY = py * 0.7; lookZ = pz - 2.6;
+        } else {
+          chSeason = 3;
+          const lu = (u - 0.50) / 0.50;
+          const fbx = ch3FlipBridge ? ch3FlipBridge.originX : getRiverCenterX(-110.6);
+          const fbz = ch3FlipBridge ? ch3FlipBridge.originZ : -110.6;
+          if (lu < 0.05) {
+            once('s3_ice_enter', () => {
+              lighting.setPreset(3);
+              skyFestival.setActive(false);
+              world.update(0.016, t, new THREE.Vector3(fbx, -0.292, fbz + 3.0), fbz - 2.5, { immediate: true });
+            });
+          }
+          if (lu > 0.14 && ch3FlipBridge) {
+            once('s3_flip', () => { ch3FlipBridge.group.userData.activate(); });
+          }
+          pz = fbz + 4.8 - lu * 11.5;
+          px = getRiverCenterX(pz) + Math.sin(lu * Math.PI * 2.5) * 0.55;
+          py = -0.292;
+          heading = Math.PI + Math.cos(lu * Math.PI * 2.5) * 0.28;
+          mode = 'skate'; speed = 6.5;
+          anchorZ = pz - 3.6;
+          camX = px + Math.sin(0.32 - lu * 0.42) * 16.0;
+          camZ = pz + Math.cos(0.32 - lu * 0.42) * 15.2;
+          camY = 10.6;
+          lookX = fbx; lookY = 0.65; lookZ = pz - 2.2;
+        }
+      } else if (scIdx === 4) {
+        // SCENE 4 (15.4-19.2s): 7 SECRET ALCOVE PASTIMES (Live scenic Tea Pavilion & Waterfall + Triptych Cards!)
+        chSeason = 0;
+        const ax = ch0Alcove ? ch0Alcove.x : -7.8;
+        const az = ch0Alcove ? ch0Alcove.z : -1.5;
+        if (entering) {
+          lighting.setPreset(0);
+          skyFestival.setActive(false);
+          world.update(0.016, t, new THREE.Vector3(ax + 1.4, 0.065, az + 1.0), az - 3.0, { immediate: true });
+        }
+        px = ax + 1.35; pz = az + 1.15; py = getGroundY(px, pz);
+        heading = -2.2; mode = 'walk'; speed = 0.0;
+        anchorZ = az - 3.0;
+        // Frame Tea Pavilion cleanly on the LEFT half while the 3 Washi Pastime cards cascade on the RIGHT!
+        const yaw = -0.18 + eu * 0.24;
+        camX = (ax + 2.6) + Math.sin(yaw) * 13.8;
+        camZ = (az + 0.5) + Math.cos(yaw) * 13.8;
+        camY = 9.2;
+        lookX = ax + 2.2; lookY = 0.85; lookZ = az - 0.3;
+      } else if (scIdx === 5) {
+        // SCENE 5 (19.2-23.0s): RED-ROCK CANYON DAY-TO-NIGHT + 44 GLOWING KONGMING SKY LANTERNS RISING!
+        chSeason = 2;
+        const zBase = -83.5;
+        if (entering) {
+          lighting.setPreset(2); // Start in warm rosy apricot sunset!
+          skyFestival.setActive(false);
+          for (const chunk of world.chunks.values()) {
+            for (const l of chunk.lanterns || []) l.group.userData.lightUp?.();
+          }
+          world.update(0.016, t, new THREE.Vector3(getRiverCenterX(zBase), -0.34, zBase), zBase - 3.6, { immediate: true });
+        }
+        // Smooth transition into Night Festival at u = 0.22!
+        if (u > 0.22) {
+          once('s5_night', () => {
+            lighting.setPreset(4);
+            skyFestival.setActive(true);
+          });
+        }
+        pz = zBase + 3.0 - eu * 7.2;
+        px = getRiverCenterX(pz);
+        py = -0.34;
+        mode = 'boat'; speed = 3.8; heading = Math.PI;
+        anchorZ = pz - 3.6;
+        const dist = 20.5 + eu * 3.0;
+        const yaw = -0.34 + eu * 0.56;
+        camX = Math.sin(yaw) * dist;
+        camZ = anchorZ + Math.cos(yaw) * dist;
+        camY = 12.6 + eu * 3.8;
+        lookX = -1.2; lookY = 1.6 + eu * 0.8; lookZ = pz - 2.6;
+      } else if (scIdx === 6) {
+        // SCENE 6 (23.0-26.8s): DIORAMA PROP WORKSHOP (live props popping onto meadow!) -> SHUTTER -> POSTCARD STAMPING!
+        chSeason = 0;
+        const wx = 4.6, wz = -4.2;
+        if (entering) {
+          lighting.setPreset(0);
+          skyFestival.setActive(false);
+          workshop.clearAll();
+          world.update(0.016, t, new THREE.Vector3(wx - 2.2, 0.065, wz + 2.0), wz - 3.6, { immediate: true });
+        }
+        // Pop 5 charming workshop props onto the sunlit meadow one by one (u = 0.06..0.34)!
+        if (u > 0.06) once('ws_1', () => { workshop.selectProp('bonsai'); workshop.placeAt(wx - 1.2, wz - 0.6); });
+        if (u > 0.13) once('ws_2', () => { workshop.selectProp('parasol'); workshop.placeAt(wx + 0.5, wz - 0.1); });
+        if (u > 0.20) once('ws_3', () => { workshop.selectProp('pinwheel'); workshop.placeAt(wx - 0.5, wz + 1.1); });
+        if (u > 0.27) once('ws_4', () => { workshop.selectProp('lantern'); workshop.placeAt(wx + 1.4, wz + 0.9); });
+        if (u > 0.34) once('ws_5', () => { workshop.selectProp('rabbit'); workshop.placeAt(wx + 0.3, wz + 1.5); });
+
+        px = wx - 2.4; pz = wz + 1.6; py = getGroundY(px, pz);
+        heading = 1.25; mode = 'walk'; speed = 0.0;
+        anchorZ = wz - 3.2;
+        const yaw = 0.28 - eu * 0.36;
+        camX = wx + Math.sin(yaw) * 14.5;
+        camZ = wz + Math.cos(yaw) * 14.5;
+        camY = 10.0;
+        lookX = wx + 0.1; lookY = 0.85; lookZ = wz + 0.1;
+      } else {
+        // SCENE 7 (26.8-30.0s): GRAND FINALE CLOUD-CROWN CITADEL + LANTERN SKY + FOUR-SEAL COLOPHON CARD!
+        chSeason = 3;
+        const cz = -132.0;
+        if (entering) {
+          lighting.setPreset(4);
+          skyFestival.setActive(true);
+          cranes.spawn(new THREE.Vector3(-2.0, 2.0, cz - 1.5), 7, { lift: 1.6 });
+          world.update(0.016, t, new THREE.Vector3(getRoadCenterX(cz), 0.065, cz), cz - 3.6, { immediate: true });
+        }
+        pz = cz; px = getRoadCenterX(cz); py = 0.065;
+        heading = Math.PI; mode = 'walk'; speed = 0.0;
+        anchorZ = cz - 3.6;
+        const yaw = -0.38 + eu * 0.72;
+        const dist = 21.0 + eu * 3.5;
+        camX = Math.sin(yaw) * dist;
+        camZ = anchorZ + Math.cos(yaw) * dist;
+        camY = 14.2 + eu * 2.2;
+        lookX = -1.6; lookY = 1.8; lookZ = cz - 1.5;
+      }
+
+      traveler.root.position.set(px, py, pz);
+      traveler.root.rotation.y = heading;
+      const surf = world.sampleSurface(px, pz);
+      traveler.update(DT, t, speed, mode, lighting.activeState.lanternPower, surf.y - py);
+
+      camera.position.set(camX, camY, camZ);
+      camera.lookAt(lookX, lookY, lookZ);
+
+      world.pageTurnFold = atlasBook.updatePageTurn(DT);
+      world.update(DT, t, traveler.root.position, anchorZ, { cameraPos: camera.position });
+      workshop.update(DT, t, anchorZ, world.pageTurnFold);
+      atlasBook.update(t, anchorZ);
+      lighting.update(DT, new THREE.Vector3(0, 0, anchorZ), mats);
+      breeze.update(DT, t, new THREE.Vector3(0, 0, anchorZ), chSeason);
+      skyFestival.update(DT, t, anchorZ);
+      cranes.update(DT, t);
+
+      lighting.composer.render();
+      ctx.drawImage(renderer.domElement, 0, 0, W, H);
+
+      // Capture exact clean frame right before the Postcard Shutter fires in Scene 6!
+      if (scIdx === 6 && u >= 0.42 && !hasPostcardSnap) {
+        hasPostcardSnap = true;
+        snapCtx.drawImage(renderer.domElement, 0, 0, W, H);
+      }
+
+      drawFrameOverlays(t, scIdx, u);
+    }
+
+    async function captureAll() {
+      const inFlight = new Set();
+      const MAX_CONC = 6;
+      const tStart = performance.now();
+
+      for (let f = 0; f < TOTAL_FRAMES; f++) {
+        stepAndRender(f);
+        const blob = await new Promise((res) => stageCanvas.toBlob(res, 'image/jpeg', 0.92));
+
+        const p = fetch(`/_frame?i=${f}`, { method: 'POST', body: blob }).finally(() => inFlight.delete(p));
+        inFlight.add(p);
+        if (inFlight.size >= MAX_CONC) {
+          await Promise.race(inFlight);
+        }
+        if ((f & 29) === 0 || f === TOTAL_FRAMES - 1) {
+          const pct = Math.round(((f + 1) / TOTAL_FRAMES) * 100);
+          const sec = ((performance.now() - tStart) / 1000).toFixed(1);
+          elStatus.textContent = `Rendering 60FPS: ${f + 1}/${TOTAL_FRAMES} (${pct}% · ${sec}s)`;
+          // Yield 1 tick so browser UI updates cleanly
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      }
+      await Promise.all(inFlight);
+      await fetch('/_done', { method: 'POST', body: String(TOTAL_FRAMES) });
+      const totalSec = ((performance.now() - tStart) / 1000).toFixed(1);
+      elStatus.textContent = `CAPTURE_DONE_60FPS (${TOTAL_FRAMES} frames in ${totalSec}s)`;
+      document.title = 'CAPTURE_DONE_60FPS';
+    }
+
+    setTimeout(() => captureAll(), 350);
+  </script>
+</body>
+</html>
