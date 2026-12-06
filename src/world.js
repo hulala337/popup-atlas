@@ -72,7 +72,8 @@ import {
   getGroundY,
   getTerrainSlope,
   getFootprintGroundY,
-  getAlcoveLayout
+  getAlcoveLayout,
+  getCorridorTypeAtChapter
 } from './terrain.js';
 import { buildTerrainChunk } from './terrainMesh.js';
 import { bakeStaticObject } from './staticBatch.js';
@@ -96,6 +97,22 @@ import {
   createTibetanStupaAndFlags,
   createPlateauYakFlock
 } from './regionalFolk.js';
+import {
+  createJiangnanArcadeRow,
+  createJiangnanDrawbridgeMechanism,
+  createJiangnanLiftFlapMechanism,
+  createSichuanCourtyardHouse,
+  createSichuanOperaStageMechanism,
+  createPandaFeedSpot,
+  createYumenPassFortress,
+  createMogaoCliffTemple,
+  createCrescentOasis,
+  createSilkRoadBeaconMechanism,
+  createTibetanFortressHouse,
+  createPrayerWheelGalleryMechanism,
+  createVFoldPotalaMechanism,
+  createManiStoneShrine
+} from './regionalLandmarks.js';
 
 export {
   CHUNK_LEN,
@@ -249,12 +266,22 @@ export class PopupWorldManager {
     this.clippedCutRim = mats.cutEdgeRim.clone();
     this.clippedCutRim.clippingPlanes = this.clipPlanes;
 
-    this.clippedRiverMats = mats.riverStrata.map((m) => {
+    const clipList = (arr) => arr.map((m) => {
       const cm = m.clone();
       cm.clippingPlanes = this.clipPlanes;
       cm.clipShadows = true;
       return cm;
     });
+    this.clippedRiverMats = clipList(mats.riverStrata);
+    this.clippedChengduCurb = clipList(mats.chengduCurbStrata);
+    this.clippedDanxiaSand = clipList(mats.danxiaSandStrata);
+    this.clippedGlacierIce = clipList(mats.glacierIceStrata);
+    this.clippedChengduAvenue = mats.chengduAvenue.clone();
+    this.clippedChengduAvenue.clippingPlanes = this.clipPlanes;
+    this.clippedChengduAvenue.clipShadows = true;
+    this.clippedChengduAvenue.polygonOffset = true;
+    this.clippedChengduAvenue.polygonOffsetFactor = -1;
+    this.clippedChengduAvenue.polygonOffsetUnits = -2;
 
     this.clippedCobbleMat = mats.cobblePath.clone();
     this.clippedCobbleMat.clippingPlanes = this.clipPlanes;
@@ -341,86 +368,150 @@ export class PopupWorldManager {
 
     const halfW = BOOK_WIDTH * 0.5 - 1.5;
     const samples = 18;
+    const corridor = getCorridorTypeAtChapter(chapterIdx);
 
     // ------------------------------------------------------------------------
-    // A. RECESSED 5-LAYER PAPER RIVER (strata scale with the landform's river width)
+    // A. FOUR COMPLETELY DISTINCT REGIONAL CORRIDORS (NO MORE SAME RIVER!)
+    //    Ch.I  canal        : 5-layer Song celadon Jiangnan Grand Canal (boatable!)
+    //    Ch.II avenue       : Flush Old Chengdu bluestone flagstone street (walkable!)
+    //    Ch.III canyon_sand : 5-layer golden-ochre Silk-Road desert sand wadi (walkable!)
+    //    Ch.IV glacier_road : 5-layer frosted sapphire Himalayan glacier ice path (skatable!)
     // ------------------------------------------------------------------------
     const riverGroup = new THREE.Group();
-    const bedMesh = new THREE.Mesh(this.sharedBedGeo, this.clippedRiverMats[4]);
-    bedMesh.position.set(0, -0.38, zMid);
-    bedMesh.receiveShadow = true;
-    riverGroup.add(bedMesh);
+    const activeStrata = corridor === 'avenue'
+      ? this.clippedChengduCurb
+      : corridor === 'canyon_sand'
+        ? this.clippedDanxiaSand
+        : corridor === 'glacier_road'
+          ? this.clippedGlacierIce
+          : this.clippedRiverMats;
 
-    const buildSteppedBankPair = (yTop, thickness, widenOffset, faceMat) => {
-      const leftShape = new THREE.Shape();
-      const rightShape = new THREE.Shape();
-      leftShape.moveTo(-halfW, -zMax);
-      rightShape.moveTo(halfW, -zMax);
-      for (let i = 0; i <= samples; i++) {
-        const wz = zMax - (i / samples) * CHUNK_LEN;
+    if (corridor === 'avenue') {
+      // Flush Old Chengdu Bluestone Flagstone Promenade (level with ground — zero river trough!)
+      const avSegs = 22;
+      const avPos = [];
+      const avUv = [];
+      const avIdx = [];
+      for (let i = 0; i <= avSegs; i++) {
+        const v = i / avSegs;
+        const wz = zMax - v * CHUNK_LEN;
         const rc = getRiverCenterX(wz);
-        const hw = getRiverHalfWidth(wz);
-        const k = THREE.MathUtils.clamp(hw / 1.46, 0.55, 1.15);
-        const off = Math.max(0.035, hw + widenOffset * k);
-        leftShape.lineTo(Math.max(-halfW + 0.35, rc - off), -wz);
+        const hw = getRiverHalfWidth(wz) + 0.58;
+        avPos.push(rc - hw, 0.058, wz, rc + hw, 0.058, wz);
+        avUv.push(0, v * 5.0, 1, v * 5.0);
+        if (i < avSegs) {
+          const b = i * 2;
+          avIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
       }
-      for (let i = 0; i <= samples; i++) {
-        const wz = zMax - (i / samples) * CHUNK_LEN;
-        const rc = getRiverCenterX(wz);
-        const hw = getRiverHalfWidth(wz);
-        const k = THREE.MathUtils.clamp(hw / 1.46, 0.55, 1.15);
-        const off = Math.max(0.035, hw + widenOffset * k);
-        rightShape.lineTo(Math.min(halfW - 0.35, rc + off), -wz);
-      }
-      leftShape.lineTo(-halfW, -zMin);
-      leftShape.closePath();
-      rightShape.lineTo(halfW, -zMin);
-      rightShape.closePath();
+      const avGeo = new THREE.BufferGeometry();
+      avGeo.setAttribute('position', new THREE.Float32BufferAttribute(avPos, 3));
+      avGeo.setAttribute('uv', new THREE.Float32BufferAttribute(avUv, 2));
+      avGeo.setIndex(avIdx);
+      avGeo.computeVertexNormals();
+      const avMesh = new THREE.Mesh(avGeo, this.clippedChengduAvenue);
+      avMesh.receiveShadow = true;
+      riverGroup.add(avMesh);
 
-      [leftShape, rightShape].forEach((sh) => {
-        const geo = new THREE.ExtrudeGeometry(sh, {
-          depth: thickness,
-          bevelEnabled: false,
-          curveSegments: 8
+      // Subtle under-bed backup so zero seam ever peeks through
+      const subBed = new THREE.Mesh(this.sharedBedGeo, activeStrata[4]);
+      subBed.position.set(0, -0.02, zMid);
+      riverGroup.add(subBed);
+    } else {
+      const bedY = corridor === 'canyon_sand' ? -0.14 : (corridor === 'glacier_road' ? -0.28 : -0.38);
+      const bedMesh = new THREE.Mesh(this.sharedBedGeo, activeStrata[4]);
+      bedMesh.position.set(0, bedY, zMid);
+      bedMesh.receiveShadow = true;
+      riverGroup.add(bedMesh);
+
+      const buildSteppedBankPair = (yTop, thickness, widenOffset, faceMat) => {
+        const leftShape = new THREE.Shape();
+        const rightShape = new THREE.Shape();
+        leftShape.moveTo(-halfW, -zMax);
+        rightShape.moveTo(halfW, -zMax);
+        for (let i = 0; i <= samples; i++) {
+          const wz = zMax - (i / samples) * CHUNK_LEN;
+          const rc = getRiverCenterX(wz);
+          const hw = getRiverHalfWidth(wz);
+          const k = THREE.MathUtils.clamp(hw / 1.46, 0.55, 1.15);
+          const off = Math.max(0.035, hw + widenOffset * k);
+          leftShape.lineTo(Math.max(-halfW + 0.35, rc - off), -wz);
+        }
+        for (let i = 0; i <= samples; i++) {
+          const wz = zMax - (i / samples) * CHUNK_LEN;
+          const rc = getRiverCenterX(wz);
+          const hw = getRiverHalfWidth(wz);
+          const k = THREE.MathUtils.clamp(hw / 1.46, 0.55, 1.15);
+          const off = Math.max(0.035, hw + widenOffset * k);
+          rightShape.lineTo(Math.min(halfW - 0.35, rc + off), -wz);
+        }
+        leftShape.lineTo(-halfW, -zMin);
+        leftShape.closePath();
+        rightShape.lineTo(halfW, -zMin);
+        rightShape.closePath();
+
+        [leftShape, rightShape].forEach((sh) => {
+          const geo = new THREE.ExtrudeGeometry(sh, {
+            depth: thickness,
+            bevelEnabled: false,
+            curveSegments: 8
+          });
+          const mesh = new THREE.Mesh(geo, [faceMat, this.clippedCutRim]);
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.position.y = yTop - thickness;
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+          riverGroup.add(mesh);
         });
-        const mesh = new THREE.Mesh(geo, [faceMat, this.clippedCutRim]);
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.y = yTop - thickness;
-        mesh.castShadow = false;
-        mesh.receiveShadow = true;
-        riverGroup.add(mesh);
-      });
-    };
+      };
 
-    const strataSpecs = [
-      { y: -0.285, h: 0.08, widen: -0.82, mat: this.clippedRiverMats[3] },
-      { y: -0.195, h: 0.08, widen: -0.46, mat: this.clippedRiverMats[2] },
-      { y: -0.105, h: 0.08, widen: -0.14, mat: this.clippedRiverMats[1] },
-      { y: -0.016, h: 0.08, widen: 0.18, mat: this.clippedRiverMats[0] }
-    ];
-    strataSpecs.forEach((st) => buildSteppedBankPair(st.y, st.h, st.widen, st.mat));
+      const strataSpecs = corridor === 'canyon_sand'
+        ? [
+            { y: -0.105, h: 0.04, widen: -0.78, mat: activeStrata[3] },
+            { y: -0.072, h: 0.04, widen: -0.44, mat: activeStrata[2] },
+            { y: -0.040, h: 0.04, widen: -0.12, mat: activeStrata[1] },
+            { y: -0.008, h: 0.04, widen: 0.20, mat: activeStrata[0] }
+          ]
+        : corridor === 'glacier_road'
+          ? [
+              { y: -0.225, h: 0.06, widen: -0.76, mat: activeStrata[3] },
+              { y: -0.155, h: 0.06, widen: -0.42, mat: activeStrata[2] },
+              { y: -0.085, h: 0.06, widen: -0.12, mat: activeStrata[1] },
+              { y: -0.014, h: 0.06, widen: 0.18, mat: activeStrata[0] }
+            ]
+          : [
+              { y: -0.285, h: 0.08, widen: -0.82, mat: activeStrata[3] },
+              { y: -0.195, h: 0.08, widen: -0.46, mat: activeStrata[2] },
+              { y: -0.105, h: 0.08, widen: -0.14, mat: activeStrata[1] },
+              { y: -0.016, h: 0.08, widen: 0.18, mat: activeStrata[0] }
+            ];
+      strataSpecs.forEach((st) => buildSteppedBankPair(st.y, st.h, st.widen, st.mat));
 
-    // Organic water ripples (merged into the river batch)
-    const rippleCount = 3 + Math.floor(seeded(chunkIdx, 240) * 4);
-    for (let r = 0; r < rippleCount; r++) {
-      const rz = zMax - (0.10 + seeded(chunkIdx, 250 + r) * 0.82) * CHUNK_LEN;
-      const rHw = getRiverHalfWidth(rz);
-      const rx = getRiverCenterX(rz) + (seeded(chunkIdx, 260 + r) - 0.5) * (rHw * 1.05);
-      const ripple = new THREE.Mesh(this.sharedRippleGeo, this.clippedCutRim);
-      ripple.scale.set(0.8 + seeded(chunkIdx, 270 + r) * 0.5, 1, 0.65 + seeded(chunkIdx, 275 + r) * 0.65);
-      ripple.position.set(rx, -0.36, rz);
-      ripple.rotation.y = (getRiverCenterX(rz - 1) - getRiverCenterX(rz + 1)) * 0.4;
-      riverGroup.add(ripple);
+      // Surface motion dashes: water ripples in Ch.I, wind-carved sand ridges in Ch.III, ice frost veins in Ch.IV
+      const rippleCount = 3 + Math.floor(seeded(chunkIdx, 240) * 4);
+      const dashY = corridor === 'canyon_sand' ? -0.12 : (corridor === 'glacier_road' ? -0.255 : -0.36);
+      const dashMat = corridor === 'canyon_sand' ? activeStrata[0] : this.clippedCutRim;
+      for (let r = 0; r < rippleCount; r++) {
+        const rz = zMax - (0.10 + seeded(chunkIdx, 250 + r) * 0.82) * CHUNK_LEN;
+        const rHw = getRiverHalfWidth(rz);
+        const rx = getRiverCenterX(rz) + (seeded(chunkIdx, 260 + r) - 0.5) * (rHw * 1.05);
+        const ripple = new THREE.Mesh(this.sharedRippleGeo, dashMat);
+        ripple.scale.set(
+          corridor === 'canyon_sand' ? 2.1 : 0.8 + seeded(chunkIdx, 270 + r) * 0.5,
+          1,
+          corridor === 'canyon_sand' ? 0.38 : 0.65 + seeded(chunkIdx, 275 + r) * 0.65
+        );
+        ripple.position.set(rx, dashY, rz);
+        ripple.rotation.y = corridor === 'canyon_sand'
+          ? Math.PI * 0.5 + (seeded(chunkIdx, 277 + r) - 0.5) * 0.3
+          : (getRiverCenterX(rz - 1) - getRiverCenterX(rz + 1)) * 0.4;
+        riverGroup.add(ripple);
+      }
     }
     bakeStaticObject(riverGroup, { force: true });
     chunkGroup.add(riverGroup);
 
-    // ------------------------------------------------------------------------
-    // A2. LANDFORM HEIGHTFIELD GROUND is built as the first (time-sliced) step of
-    //     populateChunkSteps so streaming a new chunk never spikes a frame.
-    // ------------------------------------------------------------------------
-
-    // Frost-ice sheet: permanent glacier in the Alpine chapter, seasonal elsewhere
+    // Frost-ice sheet: only on water canal (winter) or glacier corridor — NEVER on dry Chengdu street or Danxia desert!
     const iceSheet = buildChunkIceSheet(
       zMax,
       CHUNK_LEN,
@@ -429,12 +520,14 @@ export class PopupWorldManager {
       this.clipPlanes,
       this.mats
     );
-    iceSheet.userData.setBlend(frozen ? 1 : this.winterBlend);
+    const usesIce = corridor === 'canal' || corridor === 'glacier_road';
+    iceSheet.visible = usesIce;
+    iceSheet.userData.setBlend(corridor === 'glacier_road' ? 1 : (corridor === 'canal' ? this.winterBlend : 0));
     chunkGroup.add(iceSheet);
 
-    // Chapter-distinct river craft (none on the frozen glacier)
+    // Floating river boats ONLY exist in Chapter I Jiangnan Grand Canal!
     const boatRoll = seeded(chunkIdx, 280);
-    const boatCount = frozen ? 0 : chapterIdx === 2 ? (boatRoll > 0.25 ? 2 : 1) : (boatRoll > 0.38 ? 1 : 0);
+    const boatCount = corridor === 'canal' ? (boatRoll > 0.35 ? 1 : 0) : 0;
     for (let b = 0; b < boatCount; b++) {
       const bz = zMax - (0.22 + b * 0.44 + seeded(chunkIdx, 290 + b) * 0.22) * CHUNK_LEN;
       const bx = getRiverCenterX(bz) + (seeded(chunkIdx, 295 + b) - 0.5) * Math.min(0.7, getRiverHalfWidth(bz) * 0.6);
@@ -447,34 +540,37 @@ export class PopupWorldManager {
     }
 
     // ------------------------------------------------------------------------
-    // B. DELICATE MINIATURE COBBLESTONE EXPEDITION RIBBON (on the flat valley floor)
+    // B. SIDE POST-ROAD RIBBON (Ch.I canal bank & Ch.IV alpine trail only;
+    //    Ch.II Chengdu Avenue & Ch.III Silk-Road Sand Wadi ARE their own single bold leading line!)
     // ------------------------------------------------------------------------
-    const segs = 22;
-    const roadHalfW = 0.48;
-    const posArr = [];
-    const uvArr = [];
-    const idxArr = [];
-    for (let i = 0; i <= segs; i++) {
-      const v = i / segs;
-      const wz = zMax - v * CHUNK_LEN;
-      const px = getRoadCenterX(wz);
-      posArr.push(px - roadHalfW, getGroundY(px - roadHalfW, wz) + 0.008, wz);
-      posArr.push(px + roadHalfW, getGroundY(px + roadHalfW, wz) + 0.008, wz);
-      uvArr.push(0, v * 8.5);
-      uvArr.push(1, v * 8.5);
-      if (i < segs) {
-        const b = i * 2;
-        idxArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    if (corridor === 'canal' || corridor === 'glacier_road') {
+      const segs = 22;
+      const roadHalfW = 0.48;
+      const posArr = [];
+      const uvArr = [];
+      const idxArr = [];
+      for (let i = 0; i <= segs; i++) {
+        const v = i / segs;
+        const wz = zMax - v * CHUNK_LEN;
+        const px = getRoadCenterX(wz);
+        posArr.push(px - roadHalfW, getGroundY(px - roadHalfW, wz) + 0.008, wz);
+        posArr.push(px + roadHalfW, getGroundY(px + roadHalfW, wz) + 0.008, wz);
+        uvArr.push(0, v * 8.5);
+        uvArr.push(1, v * 8.5);
+        if (i < segs) {
+          const b = i * 2;
+          idxArr.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
       }
+      const roadGeo = new THREE.BufferGeometry();
+      roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+      roadGeo.setIndex(idxArr);
+      roadGeo.computeVertexNormals();
+      const roadMesh = new THREE.Mesh(roadGeo, this.clippedCobbleMat);
+      roadMesh.receiveShadow = true;
+      chunkGroup.add(roadMesh);
     }
-    const roadGeo = new THREE.BufferGeometry();
-    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
-    roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
-    roadGeo.setIndex(idxArr);
-    roadGeo.computeVertexNormals();
-    const roadMesh = new THREE.Mesh(roadGeo, this.clippedCobbleMat);
-    roadMesh.receiveShadow = true;
-    chunkGroup.add(roadMesh);
 
     const addPopup = (meshGroup, x, z, opts = {}) => {
       const pivot = new THREE.Group();
@@ -737,10 +833,42 @@ export class PopupWorldManager {
       const teaRack = createTeaDryingRack(this.mats, chunkIdx + 2);
       addPopup(teaRack, millX - 1.75, millZ + 1.35, { rotY: 0.38 });
 
-      // CH I SIGNATURE FOLK: Jiangnan Indigo Batik Cloth Drying Rack across the canal!
+      // CH I SIGNATURE FOLK + ARCHITECTURE + LIFT-THE-FLAP POP-UP MECHANISM!
       const dyeX = getRiverCenterX(millZ) + getRiverHalfWidth(millZ) + 2.35;
       const dyeRack = createJiangnanDyeRack(this.mats, chunkIdx + 1);
       addPopup(dyeRack, dyeX, millZ - 0.6, { rotY: -0.25, noBake: true });
+
+      // Jiangnan Whitewash Horse-Head Arcade Row (粉墙黛瓦江南骑楼水街)
+      const arcZ = zMid - 3.1;
+      const arcX = getRiverCenterX(arcZ) + getRiverHalfWidth(arcZ) + 3.25;
+      const arcade = createJiangnanArcadeRow(this.mats, chunkIdx + 2);
+      addPopup(arcade, arcX, arcZ, {
+        rotY: -0.22,
+        nameEn: 'Jiangnan Horse-Head Canal Arcade',
+        nameZh: '粉墙黛瓦江南水街',
+        occluderRadius: 2.3
+      });
+      obstacles.push({ x: arcX, z: arcZ, r: 1.35 });
+
+      // Pop-Up Mechanism #1B: Jiangnan Lift-the-Flap Secret Dye-House Door (立体掀页折扉!)
+      const flZ = millZ + 1.85;
+      const flX = getRiverCenterX(flZ) + getRiverHalfWidth(flZ) + 2.55;
+      const flY = getGroundY(flX, flZ);
+      const flKey = `${chunkIdx}:liftflap0`;
+      const flInit = !!this.storyState?.state?.mechanisms?.[flKey];
+      const liftFlap = createJiangnanLiftFlapMechanism(this.mats, { initialActive: flInit });
+      liftFlap.position.set(flX, flY, flZ);
+      liftFlap.rotation.y = -0.18;
+      chunkGroup.add(liftFlap);
+      const flH = liftFlap.userData.handleOffset;
+      mechanisms.push({
+        key: flKey, kind: 'lift_flap', chapterIdx: 0, group: liftFlap,
+        originX: flX, originY: flY, originZ: flZ,
+        x: flX + flH.x, z: flZ + flH.z,
+        promptZh: '按 [E] 或点击朱红拉条 · 掀开【江南染坊立体折扉】寻获苏绣星匣',
+        promptEn: 'Press [E] or Click Pull-Tab · Lift Jiangnan Secret Flap Door'
+      });
+      rillSpots.push(new THREE.Vector3(flX, flY, flZ));
 
       const brZ = zMid - 2.5;
       const brX = getRiverCenterX(brZ);
@@ -754,32 +882,29 @@ export class PopupWorldManager {
       bridges.push({ x: brX, z: brZ, spanX: brSpan * 0.5, halfZ: 0.75, archH: 0.78 });
       wonders.push({ id: 'archbridge', x: brX, z: brZ, radius: 3.8 });
     } else if (localIdx === 1) {
-      // CH I-B: Pull-Tab Folding Footbridge + Riverside Pier & Mossy Boulder Terrace!
+      // CH I-B: Hinged Double-Leaf Pop-Up Drawbridge (双开剪纸水闸廊桥!) + River Slalom + Jiangnan Arcade!
       const shrineZ = zMid + 0.4;
       const shrineX = getRiverCenterX(shrineZ);
-      const bridgeSpan = (getRiverHalfWidth(shrineZ) + 0.85) * 2;
-      const secretBridge = createArchedBridge(this.maps, this.mats, bridgeSpan, 1.32);
-      const bridgePopup = addPopup(secretBridge, shrineX, shrineZ, {
-        rotY: Math.PI / 2,
-        lockedUntilPull: true,
-        nameEn: 'Pull-Tab Folding Footbridge',
-        nameZh: '抽拉机关折纸桥'
+      const bridgeSpan = (getRiverHalfWidth(shrineZ) + 0.88) * 2;
+      const dbKey = `${chunkIdx}:drawbridge0`;
+      const dbInit = !!this.storyState?.state?.mechanisms?.[dbKey];
+      const drawBridge = createJiangnanDrawbridgeMechanism(this.mats, bridgeSpan, { initialActive: dbInit });
+      drawBridge.position.set(shrineX, 0.06, shrineZ);
+      chunkGroup.add(drawBridge);
+      const dbH = drawBridge.userData.handleOffset;
+      mechanisms.push({
+        key: dbKey, kind: 'drawbridge', chapterIdx: 0, group: drawBridge,
+        originX: shrineX, originY: 0.06, originZ: shrineZ,
+        x: shrineX + dbH.x, z: shrineZ + dbH.z,
+        promptZh: '按 [E] 或点击朱红拉条 · 落下【双开剪纸水闸廊桥】贯通运河两岸',
+        promptEn: 'Press [E] or Click Pull-Tab · Lower Double-Leaf Pop-Up Drawbridge'
       });
 
-      const tabX = shrineX - bridgeSpan * 0.5 - 1.35;
-      const tab = createPullTabMechanism(this.maps, this.mats);
-      addPopup(tab, tabX, shrineZ + 1.05, { rotY: 0 });
-      pullTabs.push({
-        group: tab,
-        x: tabX,
-        z: shrineZ + 1.05,
-        promptEn: 'Press [E] or Click Pull-Tab · Unfold River Bridge',
-        promptZh: '按 [E] 或点击红金拉环 · 展开跨河折纸拱桥',
-        onActivate: () => {
-          bridgePopup.unlocked = true;
-          bridges.push({ x: shrineX, z: shrineZ, spanX: bridgeSpan * 0.5, halfZ: 0.75, archH: 0.78 });
-        }
-      });
+      const arc1Z = zMid - 2.6;
+      const arc1X = getRiverCenterX(arc1Z) + getRiverHalfWidth(arc1Z) + 3.1;
+      const arcade1 = createJiangnanArcadeRow(this.mats, chunkIdx + 5);
+      addPopup(arcade1, arc1X, arc1Z, { rotY: -0.25, occluderRadius: 2.2 });
+      obstacles.push({ x: arc1X, z: arc1Z, r: 1.3 });
 
       const pierZ = zMid - 2.4;
       const pier = createWoodenPier(this.mats);
@@ -878,15 +1003,52 @@ export class PopupWorldManager {
       const bales = createHayBaleCluster(this.mats, chunkIdx + 5);
       addPopup(bales, wmX - 1.7, zMid + 1.8, { rotY: 0.42 });
 
-      // CH II CHENGDU PLAIN SIGNATURE FOLK: Giant Panda Bamboo Grove + Chengdu Gaiwan Teahouse + Sichuan Opera Banner!
-      const pandaX = getRiverCenterX(zMid + 1.4) + getRiverHalfWidth(zMid + 1.4) + 2.35;
+      // CH II CHENGDU PLAIN SIGNATURE FOLK + POP-UP OPERA STAGE + INTERACTIVE PANDA FEEDING!
+      const pandaX = getRiverCenterX(zMid + 2.3) + getRiverHalfWidth(zMid + 2.3) + 2.65;
+      const pandaZ = zMid + 2.3;
       const pandas = createGiantPandaCluster(this.mats, chunkIdx + 3);
-      addPopup(pandas, pandaX, zMid + 1.4, { rotY: -0.22, noBake: true });
-      const cdTeaX = getRiverCenterX(zMid - 2.3) + getRiverHalfWidth(zMid - 2.3) + 2.65;
+      addPopup(pandas, pandaX, pandaZ, { rotY: -0.18, noBake: true });
+
+      // Interactive Panda Bamboo-Shoot Feeding Spot right beside Mama & Cub Panda!
+      const pfKey = `${chunkIdx}:pandafeed1`;
+      const pfInit = !!this.storyState?.state?.mechanisms?.[pfKey];
+      const pfY = getGroundY(pandaX, pandaZ);
+      const pandaFeed = createPandaFeedSpot(this.mats, { initialActive: pfInit });
+      pandaFeed.position.set(pandaX, pfY, pandaZ);
+      chunkGroup.add(pandaFeed);
+      const pfH = pandaFeed.userData.handleOffset;
+      mechanisms.push({
+        key: pfKey, kind: 'panda_feed', chapterIdx: 1, group: pandaFeed,
+        originX: pandaX, originY: pfY, originZ: pandaZ,
+        x: pandaX + pfH.x, z: pandaZ + pfH.z,
+        promptZh: '按 [E] 或点击拉条 · 采嫩竹笋投喂【竹林大熊猫母子】',
+        promptEn: 'Press [E] or Click · Feed Fresh Bamboo Shoots to Giant Pandas'
+      });
+
+      // Pop-Up Mechanism #2B: Interactive Sichuan Opera Face-Changing Stage (川剧变脸拉条纸戏台!)
+      const opZ = zMid - 2.4;
+      const opX = getRiverCenterX(opZ) + getRiverHalfWidth(opZ) + 2.95;
+      const opY = getGroundY(opX, opZ);
+      const opKey = `${chunkIdx}:operastage1`;
+      const opInit = !!this.storyState?.state?.mechanisms?.[opKey];
+      const operaStage = createSichuanOperaStageMechanism(this.mats, { initialActive: opInit });
+      operaStage.position.set(opX, opY, opZ);
+      operaStage.rotation.y = -0.22;
+      chunkGroup.add(operaStage);
+      const opH = operaStage.userData.handleOffset;
+      mechanisms.push({
+        key: opKey, kind: 'opera_stage', chapterIdx: 1, group: operaStage,
+        originX: opX, originY: opY, originZ: opZ,
+        x: opX + opH.x * 0.85, z: opZ + opH.z,
+        promptZh: '按 [E] 或点击朱红拉条 · 拉动【川剧变脸纸戏台】切换四大脸谱！',
+        promptEn: 'Press [E] or Click Pull-Tab · Trigger Sichuan Opera Face-Changing Stage!'
+      });
+      rillSpots.push(new THREE.Vector3(opX, opY, opZ));
+      obstacles.push({ x: opX, z: opZ, r: 1.55 });
+
+      const cdTeaX = wmX + 1.8;
       const cdTea = createChengduTeahouseStand(this.mats, chunkIdx + 4);
-      addPopup(cdTea, cdTeaX, zMid - 2.3, { rotY: -0.35, noBake: true });
-      const operaBanner = createSichuanOperaBanner(this.mats, chunkIdx + 5);
-      addPopup(operaBanner, wmX + 1.9, zMid - 2.4, { rotY: 0.12, noBake: true });
+      addPopup(cdTea, cdTeaX, zMid - 2.8, { rotY: 0.16, noBake: true });
 
       const updraftX = wmX + 1.95;
       const updraftZ = zMid + 1.6;
@@ -913,13 +1075,17 @@ export class PopupWorldManager {
         }
       });
     } else if (localIdx === 4) {
-      // CH II-B: Sky-Glider Thermal Sanctuary + Grazing Origami Sheep Flock + Meadow Bridge!
-      const brZ = zMid + 1.8;
-      const brX = getRiverCenterX(brZ);
-      const brSpan = (getRiverHalfWidth(brZ) + 0.85) * 2;
-      const br = createArchedBridge(this.maps, this.mats, brSpan, 1.34);
-      addPopup(br, brX, brZ, { rotY: Math.PI / 2 });
-      bridges.push({ x: brX, z: brZ, spanX: brSpan * 0.5, halfZ: 0.75, archH: 0.78 });
+      // CH II-B: Sichuan Chuandou Timber Courtyard Tea-House + Sky-Glider Thermal Sanctuary (NO fake river bridge on bluestone street!)
+      const scZ = zMid + 1.4;
+      const scX = getRiverCenterX(scZ) + getRiverHalfWidth(scZ) + 3.05;
+      const scHouse = createSichuanCourtyardHouse(this.mats, chunkIdx + 4);
+      addPopup(scHouse, scX, scZ, {
+        rotY: -0.26,
+        nameEn: 'Sichuan Chuandou Bamboo Teahouse',
+        nameZh: '川西穿斗青瓦竹院茶楼',
+        occluderRadius: 2.2
+      });
+      obstacles.push({ x: scX, z: scZ, r: 1.35 });
 
       const upX = getRiverCenterX(zMid - 1.0) - getRiverHalfWidth(zMid - 1.0) - 1.75;
       const spiral = createUpdraftSpiral(this.mats);
@@ -930,8 +1096,10 @@ export class PopupWorldManager {
       updrafts.push({ x: upX, z: zMid - 1.0, radius: 1.85, active: true, spiral });
       wonders.push({ id: 'skyglider', x: upX, z: zMid - 1.0, radius: 4.5 });
 
-      const flock = createOrigamiSheepFlock(this.mats, chunkIdx * 4.7 + SEED_PHASE);
-      addPopup(flock, brX + brSpan * 0.5 + 2.2, zMid - 0.6, { rotY: 0.35 });
+      const cdTea2 = createChengduTeahouseStand(this.mats, chunkIdx + 7);
+      addPopup(cdTea2, scX - 0.3, zMid - 2.6, { rotY: -0.18, noBake: true });
+      const scBanner2 = createSichuanOperaBanner(this.mats, chunkIdx + 9);
+      addPopup(scBanner2, upX - 1.5, zMid + 2.4, { rotY: 0.22, noBake: true });
 
       for (let s = 0; s < 3; s++) {
         const skyRelic = createOrigamiStarRelic(this.maps, this.mats);
@@ -958,40 +1126,58 @@ export class PopupWorldManager {
         titleZh: '平原乘风穿环', titleEn: 'Plains Thermal Glide'
       });
     } else if (localIdx === 5) {
-      // CH II-C: Octagonal Dovecote Granary Tower + Circling Origami Doves + Hay Harvest! (Replaces duplicate windmill!)
+      // CH II-C: Second Sichuan Courtyard Tea-Pavilion + Dovecote Granary + Giant Panda Grove!
       const granZ = zMid + 0.5;
-      const granX = getRiverCenterX(granZ) + getRiverHalfWidth(granZ) + 2.35;
-      const granary = createDovecoteGranaryTower(this.mats, chunkIdx * 5.3 + SEED_PHASE);
-      addPopup(granary, granX, granZ, {
-        rotY: -0.42,
-        nameEn: 'Octagonal Dovecote Granary',
-        nameZh: '田园八角谷仓白鸽塔',
-        occluderRadius: 2.1
+      const granX = getRiverCenterX(granZ) + getRiverHalfWidth(granZ) + 2.75;
+      const scHall = createSichuanCourtyardHouse(this.mats, chunkIdx * 5.3 + SEED_PHASE);
+      addPopup(scHall, granX, granZ, {
+        rotY: -0.32,
+        nameEn: 'Tianfu Bamboo Courtyard',
+        nameZh: '天府宽窄青瓦院落',
+        occluderRadius: 2.2
       });
-      obstacles.push({ x: granX, z: granZ, r: 1.25 });
+      obstacles.push({ x: granX, z: granZ, r: 1.35 });
 
-      const bales = createHayBaleCluster(this.mats, chunkIdx * 2.1 + 9);
-      addPopup(bales, granX + 1.85, granZ - 1.5, { rotY: -0.28 });
-
-      const flock = createOrigamiSheepFlock(this.mats, chunkIdx * 8.1 + 3);
-      addPopup(flock, granX - 0.4, granZ + 2.5, { rotY: 1.1 });
+      const pandas2 = createGiantPandaCluster(this.mats, chunkIdx * 2.1 + 9);
+      addPopup(pandas2, granX - 0.2, granZ - 2.8, { rotY: -0.22, noBake: true });
+      const cdTea3 = createChengduTeahouseStand(this.mats, chunkIdx * 8.1 + 3);
+      addPopup(cdTea3, getRiverCenterX(granZ) - getRiverHalfWidth(granZ) - 2.6, granZ + 1.8, { rotY: 0.25, noBake: true });
     } else if (localIdx === 6) {
-      // CH III-A: Three-Arch Canyon Viaduct + Wish-Boat Courier Post + Waterside Horse-Head House!
-      const viaduct = createGrandViaduct(this.maps, this.mats);
-      addPopup(viaduct, riverMidX, zMid, {
+      // CH III-A: Yumen Pass Rammed-Earth Frontier Fortress spanning the Silk-Road Sand Canyon + Beacon Tower #1 + Camel Caravan!
+      const passSpan = (riverHalfW + 0.65) * 2;
+      const yumenPass = createYumenPassFortress(this.mats, passSpan);
+      addPopup(yumenPass, riverMidX, zMid, {
         rotY: 0,
-        nameEn: 'Three-Arch Canyon Viaduct',
-        nameZh: '赤岩三孔高架桥',
-        occluderRadius: 4.6
+        nameEn: 'Yumen Pass Silk-Road Frontier Gate',
+        nameZh: '玉门关土夯丝路关城',
+        occluderRadius: 4.2,
+        noBake: true
       });
       wonders.push({ id: 'viaduct', x: riverMidX, z: zMid, radius: 5.5 });
-      const vScale = MINI_SCALE * 1.04;
-      [-9.6, -3.2, 3.2, 9.6].forEach((px) => {
-        obstacles.push({ x: riverMidX + px * vScale, z: zMid, r: 0.68 });
+      obstacles.push({ x: riverMidX - passSpan * 0.5 - 0.95, z: zMid, r: 1.05 });
+      obstacles.push({ x: riverMidX + passSpan * 0.5 + 0.95, z: zMid, r: 1.05 });
+
+      // Pop-Up Mechanism #3B: Silk-Road Beacon Tower #1 (拉条点烽!)
+      const b1Z = zMid - 3.35;
+      const b1X = getRiverCenterX(b1Z) + getRiverHalfWidth(b1Z) + 2.65;
+      const b1Y = getGroundY(b1X, b1Z);
+      const b1Key = `${chunkIdx}:beacon_a`;
+      const b1Init = !!this.storyState?.state?.mechanisms?.[b1Key];
+      const beacon1 = createSilkRoadBeaconMechanism(this.mats, { initialActive: b1Init, tabDir: -1 });
+      beacon1.position.set(b1X, b1Y, b1Z);
+      chunkGroup.add(beacon1);
+      const b1H = beacon1.userData.handleOffset;
+      mechanisms.push({
+        key: b1Key, kind: 'silk_beacon', chapterIdx: 2, group: beacon1,
+        originX: b1X, originY: b1Y, originZ: b1Z,
+        x: b1X + b1H.x, z: b1Z + b1H.z,
+        promptZh: '按 [E] 或点击朱红拉条 · 点燃【玉门关烽火台】升起立体金焰狼烟！',
+        promptEn: 'Press [E] or Click Pull-Tab · Ignite Silk-Road Beacon Tower!'
       });
+      obstacles.push({ x: b1X, z: b1Z, r: 1.05 });
 
       const houseZ = zMid - 3.2;
-      const houseX = getRiverCenterX(houseZ) - getRiverHalfWidth(houseZ) - 2.95;
+      const houseX = getRiverCenterX(houseZ) - getRiverHalfWidth(houseZ) - 3.15;
       const silkRelay = createSilkRoadYurtCamp(this.mats, chunkIdx + 6);
       addPopup(silkRelay, houseX, houseZ, {
         rotY: 0.25,
@@ -1007,10 +1193,6 @@ export class PopupWorldManager {
       const camX = getRiverCenterX(camZ) + getRiverHalfWidth(camZ) + 2.45;
       const camels = createSilkRoadCamelCaravan(this.mats, chunkIdx + 6);
       addPopup(camels, camX, camZ, { rotY: -0.18, noBake: true });
-      const yurtZ = zMid - 2.45;
-      const yurtX = getRiverCenterX(yurtZ) + getRiverHalfWidth(yurtZ) + 2.85;
-      const yurt = createSilkRoadYurtCamp(this.mats, chunkIdx + 7);
-      addPopup(yurt, yurtX, yurtZ, { rotY: -0.32, noBake: true });
 
       // ACT III STORY: Canyon Courier Azure-Plume NPC + Red-Rock Accordion Escalator onto the Mesa!
       const npc3Z = zMid + 3.25;
@@ -1110,33 +1292,62 @@ export class PopupWorldManager {
         lanterns.push({ group: lamp, x: lx, z: lz });
       }
 
-      // Silk-Road Camel Caravan & Yurt Camp across the Danxia oasis stream!
-      const rhZ = zMid - 1.1;
-      const rhX = getRiverCenterX(rhZ) + getRiverHalfWidth(rhZ) + 2.35;
-      const rightCaravan = createSilkRoadCamelCaravan(this.mats, chunkIdx * 3 + 1);
-      addPopup(rightCaravan, rhX, rhZ, { rotY: -0.22, noBake: true });
-      const rhYurt = createSilkRoadYurtCamp(this.mats, chunkIdx * 3 + 5);
-      addPopup(rhYurt, rhX + 2.1, rhZ - 1.8, { rotY: -0.18, noBake: true });
-      obstacles.push({ x: rhX, z: rhZ, r: 1.05 });
-    } else if (localIdx === 8) {
-      // CH III-C: Walkable Covered Timber Corridor Bridge (风雨廊桥) + Bluestone Quay! (Replaces duplicate viaduct!)
-      const cbZ = zMid + 0.8;
-      const cbX = getRiverCenterX(cbZ);
-      const cbSpan = (getRiverHalfWidth(cbZ) + 0.92) * 2;
-      const covBridge = createCoveredCorridorBridge(this.mats, cbSpan, 1.46);
-      addPopup(covBridge, cbX, cbZ, {
-        rotY: Math.PI / 2,
-        nameEn: 'Jiangnan Covered Gallery Bridge',
-        nameZh: '雕花飞檐风雨廊桥',
-        occluderRadius: 2.1
+      // CH III-B EXCLUSIVE: Dunhuang Crescent Moon Spring Oasis (敦煌月牙泉绿洲) + Mogao Cliff Pavilion (莫高窟崖壁佛阁)!
+      const oaZ = zMid - 0.6;
+      const oaX = getRiverCenterX(oaZ) + getRiverHalfWidth(oaZ) + 3.25;
+      const oaY = getGroundY(oaX, oaZ);
+      const oaKey = `${chunkIdx}:crescent_oasis`;
+      const oaInit = !!this.storyState?.state?.mechanisms?.[oaKey];
+      const oasis = createCrescentOasis(this.mats, { initialActive: oaInit });
+      oasis.position.set(oaX, oaY, oaZ);
+      chunkGroup.add(oasis);
+      const oaH = oasis.userData.handleOffset;
+      mechanisms.push({
+        key: oaKey, kind: 'crescent_oasis', chapterIdx: 2, group: oasis,
+        originX: oaX, originY: oaY, originZ: oaZ,
+        x: oaX + oaH.x, z: oaZ + oaH.z,
+        promptZh: '按 [E] 或点击拉条 · 在沙漠唯一碧泉【敦煌月牙泉】祈愿获星！',
+        promptEn: 'Press [E] or Click · Make a Wish at Crescent Moon Desert Oasis!'
       });
-      bridges.push({ x: cbX, z: cbZ, spanX: cbSpan * 0.5, halfZ: 0.80, archH: 0.78 });
+      rillSpots.push(new THREE.Vector3(oaX, oaY, oaZ));
 
-      const lhZ = zMid - 2.6;
-      const lhX = getRiverCenterX(lhZ) - getRiverHalfWidth(lhZ) - 3.05;
-      const leftCamp = createSilkRoadYurtCamp(this.mats, chunkIdx * 5 + 2);
-      addPopup(leftCamp, lhX, lhZ, { rotY: 0.24, noBake: true });
-      obstacles.push({ x: lhX, z: lhZ, r: 1.1 });
+      const mogaoZ = zMid - 3.6;
+      const mogaoX = Math.max(-halfW + 3.6, pagX - 2.4);
+      const mogao = createMogaoCliffTemple(this.mats, chunkIdx + 7);
+      addPopup(mogao, mogaoX, mogaoZ, {
+        rotY: 0.28,
+        nameEn: 'Mogao Danxia Cliff Temple',
+        nameZh: '莫高窟丹霞崖壁九层佛阁',
+        occluderRadius: 2.3
+      });
+      obstacles.push({ x: mogaoX, z: mogaoZ, r: 1.4 });
+    } else if (localIdx === 8) {
+      // CH III-C: Danxia Mogao Cliff Sanctuary + Silk-Road Beacon Tower #2 + Camel Bazaar Camp (NO Jiangnan covered bridge!)
+      const b2Z = zMid + 0.6;
+      const b2X = getRiverCenterX(b2Z) + getRiverHalfWidth(b2Z) + 2.55;
+      const b2Y = getGroundY(b2X, b2Z);
+      const b2Key = `${chunkIdx}:beacon_b`;
+      const b2Init = !!this.storyState?.state?.mechanisms?.[b2Key];
+      const beacon2 = createSilkRoadBeaconMechanism(this.mats, { initialActive: b2Init, tabDir: -1 });
+      beacon2.position.set(b2X, b2Y, b2Z);
+      chunkGroup.add(beacon2);
+      const b2H = beacon2.userData.handleOffset;
+      mechanisms.push({
+        key: b2Key, kind: 'silk_beacon', chapterIdx: 2, group: beacon2,
+        originX: b2X, originY: b2Y, originZ: b2Z,
+        x: b2X + b2H.x, z: b2Z + b2H.z,
+        promptZh: '按 [E] 或点击朱红拉条 · 点燃【丹霞丝路烽火台】！',
+        promptEn: 'Press [E] or Click Pull-Tab · Ignite Danxia Silk-Road Beacon!'
+      });
+      obstacles.push({ x: b2X, z: b2Z, r: 1.05 });
+
+      const lhZ = zMid - 2.2;
+      const lhX = getRiverCenterX(lhZ) - getRiverHalfWidth(lhZ) - 3.15;
+      const mogao2 = createMogaoCliffTemple(this.mats, chunkIdx * 5 + 2);
+      addPopup(mogao2, lhX, lhZ, { rotY: 0.30, occluderRadius: 2.2 });
+      obstacles.push({ x: lhX, z: lhZ, r: 1.35 });
+      const bazaarCamels = createSilkRoadCamelCaravan(this.mats, chunkIdx * 5 + 9);
+      addPopup(bazaarCamels, b2X + 0.6, zMid - 3.2, { rotY: -0.22, noBake: true });
     } else if (localIdx === 9) {
       // CH IV-A: Celestial Armillary Observatory + Road-Spanning Starlight Arch Gate + Ice Cairns!
       const obsX = riverMidX - riverHalfW - 3.05;
@@ -1194,27 +1405,86 @@ export class PopupWorldManager {
       chunkGroup.add(sg);
       updrafts.push({ x: obsX + 2.25, z: zMid + 1.2, radius: 1.8, active: true, spiral });
 
-      // CH IV SNOW-PLATEAU SIGNATURE FOLK: Tibetan White Stupa + 5-Color Prayer Flags + Plateau Yak Flock!
-      const stpZ = zMid + 1.65;
+      // CH IV SNOW-PLATEAU SIGNATURE ARCHITECTURE & INTERACTIVE POP-UP MECHANISMS!
+      // 1. Tibetan Golden Prayer-Wheel Gallery (藏式金顶转经筒长廊 — placed clear of east waterfall boardwalk!)
+      const pwZ = zMid + 2.85;
+      const pwX = getRiverCenterX(pwZ) + getRiverHalfWidth(pwZ) + 2.05;
+      const pwY = getGroundY(pwX, pwZ);
+      const pwKey = `${chunkIdx}:prayerwheels3`;
+      const pwInit = !!this.storyState?.state?.mechanisms?.[pwKey];
+      const prayerGallery = createPrayerWheelGalleryMechanism(this.mats, { initialActive: pwInit });
+      prayerGallery.position.set(pwX, pwY, pwZ);
+      chunkGroup.add(prayerGallery);
+      const pwH = prayerGallery.userData.handleOffset;
+      mechanisms.push({
+        key: pwKey, kind: 'prayer_wheel', chapterIdx: 3, group: prayerGallery,
+        originX: pwX, originY: pwY, originZ: pwZ,
+        x: pwX + pwH.x, z: pwZ + pwH.z,
+        promptZh: '按 [E] 或点击朱红拉条 · 拨动五座【藏式金顶转经筒】祈福获星！',
+        promptEn: 'Press [E] or Click Pull-Tab · Spin All 5 Tibetan Golden Prayer Wheels!'
+      });
+      obstacles.push({ x: pwX, z: pwZ, r: 1.15 });
+      rillSpots.push(new THREE.Vector3(pwX, pwY, pwZ));
+
+      // 2. Tibetan Red-White Tapered Fortress House (藏式红白梯形碉房)
+      const tibZ = zMid - 3.1;
+      const tibX = getRiverCenterX(tibZ) + getRiverHalfWidth(tibZ) + 3.25;
+      const tibHouse = createTibetanFortressHouse(this.mats, chunkIdx + 9);
+      addPopup(tibHouse, tibX, tibZ, {
+        rotY: -0.24,
+        nameEn: 'Tibetan Red-White Fortress House',
+        nameZh: '藏式红白梯形碉房',
+        occluderRadius: 2.1
+      });
+      obstacles.push({ x: tibX, z: tibZ, r: 1.32 });
+
+      const stpZ = zMid - 1.55;
       const stpX = getRiverCenterX(stpZ) + getRiverHalfWidth(stpZ) + 2.55;
       const stupa = createTibetanStupaAndFlags(this.mats, chunkIdx + 9);
       addPopup(stupa, stpX, stpZ, { rotY: -0.18, noBake: true });
-      const yakZ = zMid - 2.15;
-      const yakX = getRiverCenterX(yakZ) + getRiverHalfWidth(yakZ) + 2.45;
+      const yakZ = zMid - 2.35;
+      const yakX = obsX - 2.35;
       const yaks = createPlateauYakFlock(this.mats, chunkIdx + 10);
-      addPopup(yaks, yakX, yakZ, { rotY: -0.22, noBake: true });
+      addPopup(yaks, yakX, yakZ, { rotY: 0.22, noBake: true });
     } else if (localIdx === 10) {
-      // CH IV-B: Celestial Star-Bell Sanctum + Pull-Tab Royal Bridge + Prayer Cairns! (Replaces duplicate citadel!)
-      const bellZ = zMid - 0.8;
-      const bellX = getRiverCenterX(bellZ) + getRiverHalfWidth(bellZ) + 2.45;
-      const sanctum = createCelestialBellSanctum(this.mats, chunkIdx * 3.7 + SEED_PHASE);
-      addPopup(sanctum, bellX, bellZ, {
-        rotY: -0.28,
-        nameEn: 'Celestial Star-Bell Sanctum',
-        nameZh: '浑天星钟回廊阁',
-        occluderRadius: 2.2
+      // CH IV-B: GRAND SHOWSTOPPER — V-Fold Potala-Style Snow-Peak Palace (布达拉式 V-Fold 跨页大展阁!) + Mani Stone Shrine!
+      const potZ = zMid - 0.8;
+      const potX = getRiverCenterX(potZ) + getRiverHalfWidth(potZ) + 3.85;
+      const potY = getGroundY(potX, potZ);
+      const potKey = `${chunkIdx}:vfold_potala`;
+      const potInit = !!this.storyState?.state?.mechanisms?.[potKey];
+      const potala = createVFoldPotalaMechanism(this.mats, { initialActive: potInit });
+      potala.position.set(potX, potY, potZ);
+      potala.rotation.y = -0.22;
+      chunkGroup.add(potala);
+      const potH = potala.userData.handleOffset;
+      mechanisms.push({
+        key: potKey, kind: 'vfold_potala', chapterIdx: 3, group: potala,
+        originX: potX, originY: potY, originZ: potZ,
+        x: potX + potH.x * 0.8, z: potZ + potH.z,
+        promptZh: '按 [E] 或点击巨型拉条 · 展开【布达拉式雪巅圣殿 V-Fold 立体大折阁】！',
+        promptEn: 'Press [E] or Click Pull-Tab · Unfold V-Fold Snow-Peak Potala Palace!'
       });
-      obstacles.push({ x: bellX, z: bellZ, r: 1.32 });
+      obstacles.push({ x: potX, z: potZ, r: 1.95 });
+      rillSpots.push(new THREE.Vector3(potX, potY, potZ));
+
+      // Interactive Mani Stone Blessing Shrine on the left bank!
+      const maniZ = zMid + 2.2;
+      const maniX = getRiverCenterX(maniZ) - getRiverHalfWidth(maniZ) - 2.85;
+      const maniY = getGroundY(maniX, maniZ);
+      const maniKey = `${chunkIdx}:mani_shrine`;
+      const maniInit = !!this.storyState?.state?.mechanisms?.[maniKey];
+      const mani = createManiStoneShrine(this.mats, { initialActive: maniInit });
+      mani.position.set(maniX, maniY, maniZ);
+      chunkGroup.add(mani);
+      const mH = mani.userData.handleOffset;
+      mechanisms.push({
+        key: maniKey, kind: 'mani_shrine', chapterIdx: 3, group: mani,
+        originX: maniX, originY: maniY, originZ: maniZ,
+        x: maniX + mH.x, z: maniZ + mH.z,
+        promptZh: '按 [E] 或点击拉条 · 为【雪域玛尼石堆】叠石祈福！',
+        promptEn: 'Press [E] or Click Pull-Tab · Stack a Blessing Stone on the Mani Cairn!'
+      });
 
       // ACT IV RING CHALLENGE: 5 Frozen Glacier Ice-Skating Slalom Gates!
       const skatePts = [];
@@ -1233,28 +1503,9 @@ export class PopupWorldManager {
         titleZh: '冰川踏冰穿门', titleEn: 'Glacier Ice Slalom'
       });
 
-      const brZ = zMid + 1.9;
-      const brX = getRiverCenterX(brZ);
-      const brSpan = (getRiverHalfWidth(brZ) + 0.9) * 2;
-      const royalBridge = createArchedBridge(this.maps, this.mats, brSpan, 1.42);
-      const rbPopup = addPopup(royalBridge, brX, brZ, {
-        rotY: Math.PI / 2,
-        lockedUntilPull: true
-      });
-      const tabX = brX - brSpan * 0.5 - 1.35;
-      const tab = createPullTabMechanism(this.maps, this.mats);
-      addPopup(tab, tabX, brZ + 1.0, { rotY: 0 });
-      pullTabs.push({
-        group: tab,
-        x: tabX,
-        z: brZ + 1.0,
-        promptEn: 'Press [E] · Unfold Star-Bell Sanctuary Bridge',
-        promptZh: '按 [E] 抽拉冰晶机关 · 展开星钟护城折纸桥',
-        onActivate: () => {
-          rbPopup.unlocked = true;
-          bridges.push({ x: brX, z: brZ, spanX: brSpan * 0.5, halfZ: 0.78, archH: 0.78 });
-        }
-      });
+      const tib2 = createTibetanFortressHouse(this.mats, chunkIdx + 14);
+      addPopup(tib2, maniX - 1.4, zMid - 2.4, { rotY: 0.28, occluderRadius: 2.0 });
+      obstacles.push({ x: maniX - 1.4, z: zMid - 2.4, r: 1.3 });
     } else if (localIdx === 11) {
       // CH IV-C: SOLE GRAND CLIMAX — Cloud-Crown Paper Citadel + Triumphal Arch & Royal Bridge!
       const citX = riverMidX - riverHalfW - 3.85;
@@ -1293,8 +1544,8 @@ export class PopupWorldManager {
     // ------------------------------------------------------------------------
     // E. STOCHASTIC CHAPTER-AUTHENTIC MICRO-LIFE & SUB-BRANCH SECRET VIGNETTES!
     // ------------------------------------------------------------------------
-    // 1. River Micro-Life: Lotus/Koi in the warm valley & plains brooks (rare in the canyon, none on the glacier)
-    const lotusProb = chapterIdx === 3 ? 0.0 : (chapterIdx === 2 ? 0.3 : (chapterIdx === 0 ? 0.62 : 0.5));
+    // 1. River Micro-Life: Lotus/Koi & River Islets ONLY in Chapter I Jiangnan Canal (never on Chengdu street or Danxia desert!)
+    const lotusProb = chapterIdx === 0 ? 0.68 : 0.0;
     if (seeded(chunkIdx, 401) < lotusProb) {
       const lotusZ = zMax - (2.0 + seeded(chunkIdx, 402) * 7.8);
       const lotusRx = getRiverCenterX(lotusZ) + (seeded(chunkIdx, 403) - 0.5) * 0.65;
@@ -1307,7 +1558,7 @@ export class PopupWorldManager {
       }
     }
 
-    if (chapterIdx !== 3 && seeded(chunkIdx, 410) > 0.56 && localIdx !== 6) {
+    if (chapterIdx === 0 && seeded(chunkIdx, 410) > 0.52) {
       const isletZ = zMin + 2.2 + seeded(chunkIdx, 411) * 6.5;
       if (!bridges.some((b) => Math.abs(b.z - isletZ) < 2.0)) {
         const islet = createRiverIslet(this.mats, chunkIdx * 7.7 + SEED_PHASE);
@@ -1933,9 +2184,18 @@ export class PopupWorldManager {
     const rCx = getRiverCenterX(z);
     const rHw = getRiverHalfWidth(z);
     if (Math.abs(x - rCx) < rHw + 0.08) {
-      const frozenHere = getChapterIndexForChunk(Math.round(z / CHUNK_LEN)) === 3;
-      if (this.winterBlend > 0.62 || frozenHere) {
-        return { y: -0.292, inRiver: false, onBridge: false, onIce: true };
+      const chHere = getChapterIndexForChunk(Math.round(z / CHUNK_LEN));
+      const corr = getCorridorTypeAtChapter(chHere);
+      if (corr === 'avenue') {
+        // Chengdu Bluestone Flagstone Street: 100% walkable level promenade!
+        return { y: 0.064, inRiver: false, onBridge: false, onIce: false };
+      }
+      if (corr === 'canyon_sand') {
+        // Northwest Danxia Silk-Road Desert Sand Wadi: 100% walkable caravan trail!
+        return { y: -0.08, inRiver: false, onBridge: false, onIce: false };
+      }
+      if (corr === 'glacier_road' || this.winterBlend > 0.62) {
+        return { y: -0.24, inRiver: false, onBridge: false, onIce: true };
       }
       return { y: -0.34, inRiver: true, onBridge: false, onIce: false };
     }
@@ -2010,7 +2270,9 @@ export class PopupWorldManager {
       }
       for (const m of chunk.mechanisms || []) {
         if (m.group.userData.isActivated()) continue;
-        const mRad = m.kind === 'volvelle_turntable' ? Math.max(maxDist, 3.6) : maxDist;
+        const mRad = ['volvelle_turntable', 'opera_stage', 'vfold_potala', 'drawbridge', 'crescent_oasis', 'prayer_wheel'].includes(m.kind)
+          ? Math.max(maxDist, 3.85)
+          : maxDist;
         const d2 = (m.x - x) ** 2 + (m.z - z) ** 2;
         if (d2 < Math.min(bestD2, mRad * mRad)) { bestD2 = d2; best = { kind: 'mechanism', target: m }; }
       }
@@ -2367,7 +2629,8 @@ export class PopupWorldManager {
       }
 
       if (chunk.iceSheet) {
-        chunk.iceSheet.userData.setBlend(chunk.frozen ? 1 : this.winterBlend);
+        const corr = getCorridorTypeAtChapter(chunk.chapterIdx);
+        chunk.iceSheet.userData.setBlend(corr === 'glacier_road' ? 1 : (corr === 'canal' ? this.winterBlend : 0));
       }
 
       if (chunk.winterSanctuary) {

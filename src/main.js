@@ -820,8 +820,9 @@ function applyChapterTeleport(chapterIdx) {
   // Spawn slightly forward in camera Z (especially Chapter II Windmill!) so traveler stands in clear sunlit view
   const spawnOffsetZ = chapterIdx === 1 ? 2.6 : 1.6;
   const targetZ = targetChunk * CHUNK_LEN + spawnOffsetZ;
-  const targetX = getRoadCenterX(targetZ);
-  traveler.root.position.set(targetX, 0.065, targetZ);
+  const targetX = (chapterIdx === 1 || chapterIdx === 2) ? getRiverCenterX(targetZ) : getRoadCenterX(targetZ);
+  const spawnSurf = world.sampleSurface(targetX, targetZ);
+  traveler.root.position.set(targetX, spawnSurf.y, targetZ);
   world.resolveObstacles(traveler.root.position, 0.38);
   walkTarget = null;
   pendingAutoAction = null;
@@ -1150,9 +1151,32 @@ function handleMechanismInteract(m) {
     }
     return;
   }
+  if (m.kind === 'opera_stage') {
+    audio.playPullTab();
+    audio.bell(587 + (m.group.userData.getProgress() || 1) * 95, 0.08);
+    const faceName = m.group.userData.getFaceName ? m.group.userData.getFaceName() : '川剧脸谱';
+    const prog = m.group.userData.getProgress ? m.group.userData.getProgress() : 1;
+    if (res === 'solved') {
+      story.markMechanism(m.key);
+      world.collectedRelics += 4;
+      cranes.spawn(new THREE.Vector3(m.originX, m.originY + 1.6, m.originZ), 5, { lift: 1.4 });
+      audio.playWonderStamp();
+      showCustomToast(zh
+        ? `川剧变脸圆满谢幕（${faceName} · 4/4）！折纸星 +4`
+        : `Sichuan Opera Face-Change Finale (4/4)! +4 Origami Stars`, 4000);
+      updateCountersUI();
+    } else {
+      showCustomToast(zh
+        ? `咔哒变脸！【${faceName}】(${prog}/4) · 再拉朱红纸条继续变脸！`
+        : `Face Changed! (${prog}/4) · Pull tab again for the next Opera mask!`, 2400);
+    }
+    return;
+  }
+
   story.markMechanism(m.key);
   if (m.onSolved) m.onSolved();
   audio.playPullTab();
+
   if (m.kind === 'accordion_stairs') {
     showCustomToast(zh
       ? '立体书【折扇天梯】展开！沿着纸阶走上高台开启黄金星匣吧'
@@ -1163,8 +1187,66 @@ function handleMechanismInteract(m) {
     showCustomToast(zh
       ? '【星轨翻页冰桥】翻折架通冰河！折纸星 +3'
       : 'Glacier Flip-Page Bridge Spanned! +3 Origami Stars', 3600);
-    updateCountersUI();
+  } else if (m.kind === 'drawbridge') {
+    world.collectedRelics += 3;
+    cranes.spawn(new THREE.Vector3(m.originX, 0.9, m.originZ), 3, { lift: 1.2 });
+    audio.playWonderStamp();
+    showCustomToast(zh
+      ? '【双开剪纸水闸廊桥】优雅合拢贯通江南运河！折纸星 +3'
+      : 'Jiangnan Double-Leaf Pop-Up Drawbridge Lowered! +3 Origami Stars', 3800);
+  } else if (m.kind === 'lift_flap') {
+    world.collectedRelics += 3;
+    cranes.spawn(new THREE.Vector3(m.originX, m.originY + 1.2, m.originZ), 4, { lift: 1.3 });
+    audio.playWonderStamp();
+    showCustomToast(zh
+      ? '掀开【江南染坊立体折扉】，发现苏绣蓝印星匣！折纸星 +3'
+      : 'Lifted Jiangnan Secret Flap Door! Found Indigo Star Chest (+3 Stars)', 3800);
+  } else if (m.kind === 'panda_feed') {
+    world.collectedRelics += 2;
+    cranes.spawn(new THREE.Vector3(m.originX, m.originY + 1.1, m.originZ), 3, { lift: 1.15 });
+    audio.bell(784, 0.08);
+    showCustomToast(zh
+      ? '大熊猫母子开心嚼起嫩竹笋，赠你折纸星 +2！'
+      : 'Giant Pandas happily munched the bamboo shoots! +2 Origami Stars', 3600);
+  } else if (m.kind === 'silk_beacon') {
+    world.collectedRelics += 2;
+    cranes.spawn(new THREE.Vector3(m.originX, m.originY + 2.5, m.originZ), 4, { lift: 1.4 });
+    audio.playWonderStamp();
+    const litCount = Object.keys(story.state.mechanisms || {}).filter((k) => k.includes('beacon_')).length;
+    showCustomToast(zh
+      ? `玉门关丝路烽火台点燃（已燃 ${litCount} 座）！立体金焰冲天 · 折纸星 +2`
+      : `Silk-Road Beacon Tower Ignited (${litCount} lit)! +2 Origami Stars`, 3800);
+  } else if (m.kind === 'crescent_oasis') {
+    world.collectedRelics += 3;
+    cranes.spawn(new THREE.Vector3(m.originX, m.originY + 1.1, m.originZ), 4, { lift: 1.3 });
+    audio.playWonderStamp();
+    showCustomToast(zh
+      ? '在沙漠奇泉【敦煌月牙泉】祈愿成功！清泉映月 · 折纸星 +3'
+      : 'Wished at Dunhuang Crescent Moon Oasis! +3 Origami Stars', 3800);
+  } else if (m.kind === 'prayer_wheel') {
+    world.collectedRelics += 4;
+    cranes.spawn(new THREE.Vector3(m.originX, m.originY + 1.6, m.originZ), 5, { lift: 1.4 });
+    audio.playWonderStamp();
+    showCustomToast(zh
+      ? '五座【藏式金顶转经筒】齐鸣飞转！扎西德勒 · 折纸星 +4'
+      : 'All 5 Tibetan Golden Prayer Wheels Spinning! Tashi Delek · +4 Stars', 4000);
+  } else if (m.kind === 'vfold_potala') {
+    world.collectedRelics += 4;
+    world.triggerPageFoldWave(traveler.root.position.z);
+    cranes.spawn(new THREE.Vector3(m.originX, m.originY + 2.4, m.originZ), 6, { lift: 1.6 });
+    audio.playWonderStamp();
+    showCustomToast(zh
+      ? '【布达拉式雪巅圣殿 V-Fold 跨页大展阁】轰然立体展开！折纸星 +4'
+      : 'V-Fold Snow-Peak Potala Palace Unfolded in 3D! +4 Origami Stars', 4400);
+  } else if (m.kind === 'mani_shrine') {
+    world.collectedRelics += 2;
+    cranes.spawn(new THREE.Vector3(m.originX, m.originY + 1.2, m.originZ), 3, { lift: 1.2 });
+    audio.bell(880, 0.08);
+    showCustomToast(zh
+      ? '亲手为【雪域玛尼石堆】添石祈福！折纸星 +2'
+      : 'Stacked a Blessing Stone on the Tibetan Mani Cairn! +2 Stars', 3600);
   }
+  updateCountersUI();
 }
 
 function handleChestInteract(ch) {

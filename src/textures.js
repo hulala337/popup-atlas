@@ -285,6 +285,45 @@ export function createPaperTextures() {
   gctx.fillRect(0, 0, 64, 64);
   const haloMap = new THREE.CanvasTexture(glowCanvas);
 
+  // 7. Old Chengdu Bluestone Flagstone Street Texture (宽窄巷子青石板老街)
+  const cdCanvas = document.createElement('canvas');
+  cdCanvas.width = 256;
+  cdCanvas.height = 256;
+  const cdx = cdCanvas.getContext('2d');
+  cdx.fillStyle = '#c5bfb0';
+  cdx.fillRect(0, 0, 256, 256);
+  // Warm vermilion-ochre Sichuan brick side-curbs
+  cdx.fillStyle = '#b45c44';
+  cdx.fillRect(0, 0, 14, 256);
+  cdx.fillRect(242, 0, 14, 256);
+  cdx.fillStyle = '#e5d9c3';
+  cdx.fillRect(14, 0, 5, 256);
+  cdx.fillRect(237, 0, 5, 256);
+  // Staggered Sichuan bluestone slabs with ink-brown mortar & lit top lips
+  const sRows = 8;
+  const sRowH = 256 / sRows;
+  for (let r = 0; r < sRows; r++) {
+    const sy = r * sRowH;
+    let sx = 22 + (r % 2) * -18;
+    while (sx < 234) {
+      const sw = Math.min(234 - sx, 44 + hash2(sx + 5, r * 11) * 26);
+      if (sw < 14) break;
+      const tone = Math.floor(172 + hash2(sx * 0.9, r * 4.3) * 18);
+      cdx.fillStyle = `rgb(${tone - 4}, ${tone + 1}, ${tone - 5})`;
+      cdx.strokeStyle = 'rgba(72, 56, 42, 0.52)';
+      cdx.lineWidth = 1.5;
+      cdx.fillRect(sx + 2, sy + 2, sw - 4, sRowH - 4);
+      cdx.strokeRect(sx + 2, sy + 2, sw - 4, sRowH - 4);
+      cdx.fillStyle = 'rgba(252, 246, 232, 0.35)';
+      cdx.fillRect(sx + 3, sy + 3, sw - 6, 2.5);
+      sx += sw;
+    }
+  }
+  const chengduFlagstoneMap = new THREE.CanvasTexture(cdCanvas);
+  chengduFlagstoneMap.wrapS = chengduFlagstoneMap.wrapT = THREE.RepeatWrapping;
+  chengduFlagstoneMap.colorSpace = THREE.SRGBColorSpace;
+  chengduFlagstoneMap.anisotropy = 8;
+
   return {
     paperFiberMap,
     paperBumpMap,
@@ -292,7 +331,8 @@ export function createPaperTextures() {
     cobbleMap,
     walnutMap,
     softShadowMap,
-    haloMap
+    haloMap,
+    chengduFlagstoneMap
   };
 }
 
@@ -365,13 +405,45 @@ export function createPaperMaterialLibrary(maps) {
     sakuraPink: makeCard(0xe89ca6, { bumpScale: 0.018 }),
     frostSpruce: makeCard(0x4e7c8a, { bumpScale: 0.018 }),
     snowCap: makeCard(0xfdfbf4, { bumpScale: 0.012 }),
-    // Five-Layer Song Mineral Celadon-Jade River Strata (千里江山石绿水波)
+    // Five-Layer Song Mineral Celadon-Jade River Strata (Ch.I 江南运河专属)
     riverStrata: [
       makeCard(0xd4e6da, { bumpScale: 0.014, noSeason: true }), // 1. 月白青瓷岸缘
       makeCard(0xa7d1c4, { bumpScale: 0.014, noSeason: true }), // 2. 浅石绿水浅
       makeCard(0x75b6ad, { bumpScale: 0.014, noSeason: true }), // 3. 二青碧波
       makeCard(0x4c9693, { bumpScale: 0.014, noSeason: true }), // 4. 石青中流
       makeCard(0x2f7579, { bumpScale: 0.014, noSeason: true })  // 5. 黛青深潭
+    ],
+    // Ch.II 西南成都平原专属 — 宽窄青石板老街 (NO river!)
+    chengduAvenue: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: maps.chengduFlagstoneMap,
+      bumpMap: maps.paperBumpMap,
+      bumpScale: 0.016,
+      roughness: 0.96,
+      metalness: 0.0
+    }),
+    chengduCurbStrata: [
+      makeCard(0xded5be, { bumpScale: 0.014, noSeason: true }),
+      makeCard(0xc9bd9f, { bumpScale: 0.014, noSeason: true }),
+      makeCard(0xb85e46, { bumpScale: 0.014, noSeason: true }),
+      makeCard(0x9c998e, { bumpScale: 0.014, noSeason: true }),
+      makeCard(0xb8b5aa, { bumpScale: 0.014, noSeason: true })
+    ],
+    // Ch.III 西北丹霞专属 — 五层丝路黄沙驼道峡谷 (NO river!)
+    danxiaSandStrata: [
+      makeCard(0xedd8b0, { bumpScale: 0.016, noSeason: true }), // 1. 浅沙砾岸沿
+      makeCard(0xe1bb7e, { bumpScale: 0.016, noSeason: true }), // 2. 暖金沙丘纹
+      makeCard(0xcf9656, { bumpScale: 0.016, noSeason: true }), // 3. 赭黄驼道沙阶
+      makeCard(0xb8763c, { bumpScale: 0.016, noSeason: true }), // 4. 丹霞赤沙槽
+      makeCard(0xa15e32, { bumpScale: 0.016, noSeason: true })  // 5. 深赭古道沙底
+    ],
+    // Ch.IV 雪域高原专属 — 五层圣洁冰晶雪镜朝圣天路 (NO liquid summer river!)
+    glacierIceStrata: [
+      makeCard(0xf0f6fc, { bumpScale: 0.014, noSeason: true }), // 1. 素雪冰檐
+      makeCard(0xd8e8f5, { bumpScale: 0.014, noSeason: true }), // 2. 浅冰蓝霜阶
+      makeCard(0xb6d1e8, { bumpScale: 0.014, noSeason: true }), // 3. 冰川淡蓝层
+      makeCard(0x8eb2d4, { bumpScale: 0.014, noSeason: true }), // 4. 靛蓝冰镜道
+      makeCard(0x6c90b8, { bumpScale: 0.014, noSeason: true })  // 5. 深冰晶核心
     ],
     cobblePath: new THREE.MeshStandardMaterial({
       color: 0xd4ccb9,

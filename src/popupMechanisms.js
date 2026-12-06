@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MINI_SCALE, poolGeo, addContactShadow } from './models.js';
 import { bakeStaticObject } from './staticBatch.js';
+import { createPopUpPullTabHandle, addFoldCreaseBase } from './regionalLandmarks.js';
 
 // ============================================================================
 // popupMechanisms.js — Interactive 3D Pop-Up Book Spatial Mechanisms,
@@ -44,17 +45,11 @@ export function createAccordionStairsMechanism(mats, opts = {}) {
   const treadMat = mats.makeCard(wallHex, { noSeason: true });
   const rimMat = mats.makeCard(trimHex, { noSeason: true });
 
-  // Pull-tab activator plinth right at the foot of the stairs
-  const footPlinth = new THREE.Mesh(P.box, mats.crimsonTab);
-  footPlinth.scale.set(0.62, 0.10, 0.92);
-  footPlinth.position.set(-dir * 0.45, 0.05, 0);
-  footPlinth.castShadow = true;
-  root.add(footPlinth);
-
-  const footBeacon = new THREE.Mesh(P.oct, mats.goldFoil);
-  footBeacon.position.set(-dir * 0.45, 0.68, 0);
-  footBeacon.castShadow = true;
-  root.add(footBeacon);
+  // Giant physical pop-up book pull-tab right at the foot of the accordion stairs!
+  const pullTab = createPopUpPullTabHandle(mats, opts.labelZh || '拉 · 折梯', { dir: -dir });
+  pullTab.position.set(-dir * 0.45, 0.02, 0);
+  root.add(pullTab);
+  addFoldCreaseBase(root, mats, runLen * 0.72, stairW);
 
   // 6 individual accordion steps that sequentially pop up
   const stepPivots = [];
@@ -121,7 +116,7 @@ export function createAccordionStairsMechanism(mats, opts = {}) {
     const deckEased = 1 - Math.pow(1 - deckLocal, 3);
     deckScaleY = Math.max(0.04, deckEased);
     deckPivot.scale.set(1, deckScaleY, 1);
-    footBeacon.visible = !activated;
+    pullTab.userData.setPulled(activated);
   };
   setUnfoldVisual(unfold);
 
@@ -130,6 +125,7 @@ export function createAccordionStairsMechanism(mats, opts = {}) {
   root.userData.activate = () => {
     if (activated) return false;
     activated = true;
+    pullTab.userData.setPulled(true);
     return true;
   };
   root.userData.update = (dt, time) => {
@@ -138,10 +134,7 @@ export function createAccordionStairsMechanism(mats, opts = {}) {
       unfold += (target - unfold) * Math.min(1, dt * 3.8);
       setUnfoldVisual(unfold);
     }
-    if (!activated) {
-      footBeacon.position.y = 0.68 + Math.sin(time * 3.5) * 0.11;
-      footBeacon.rotation.y = time * 2.2;
-    }
+    pullTab.userData.update(dt, time);
   };
   // World-space walkable ramp & summit surface sampler (relative to originX, originY, originZ)
   root.userData.sampleSurfaceLocal = (lx, lz) => {
@@ -225,10 +218,15 @@ export function createVolvelleTurntableMechanism(mats, opts = {}) {
   beacon.position.y = 0.92;
   discGroup.add(beacon);
 
+  const volTab = createPopUpPullTabHandle(mats, '转 · 风盘', { dir: 1 });
+  volTab.position.set(radius + 0.15, 0.02, 0.65);
+  root.add(volTab);
+
   let solved = !!opts.initialActive;
   let step = solved ? 2 : 0; // Target alignment is step === 2 (180 deg)
   let currentAngle = step * (Math.PI * 0.5);
   discGroup.rotation.y = currentAngle;
+  volTab.userData.setPulled(solved);
   if (solved) {
     arrowMat.color.setHex(0xeac164);
     beacon.visible = false;
@@ -242,6 +240,7 @@ export function createVolvelleTurntableMechanism(mats, opts = {}) {
       solved = true;
       arrowMat.color.setHex(0xeac164);
       beacon.visible = false;
+      volTab.userData.setPulled(true);
       return 'solved';
     }
     return 'rotated';
@@ -258,6 +257,7 @@ export function createVolvelleTurntableMechanism(mats, opts = {}) {
       beacon.position.y = 0.92 + Math.sin(time * 3.4) * 0.10;
       beacon.rotation.y = time * 2.0;
     }
+    volTab.userData.update(dt, time);
   };
   root.userData.handleOffset = new THREE.Vector3(0, 0.55, 0);
   return root;
@@ -304,20 +304,20 @@ export function createFlipPageGlacierBridge(mats, opts = {}) {
     hingePivot.add(rail);
   });
 
-  const beacon = new THREE.Mesh(P.oct, mats.goldFoil);
-  beacon.position.set(-span * 0.5 - 0.55, 0.72, 0);
-  root.add(beacon);
+  const flipTab = createPopUpPullTabHandle(mats, '拉 · 翻桥', { dir: -1 });
+  flipTab.position.set(-span * 0.5 - 0.35, 0.02, 0.85);
+  root.add(flipTab);
 
   let activated = !!opts.initialActive;
   let flip = activated ? 1 : 0;
   hingePivot.rotation.z = (1 - flip) * (Math.PI * 0.47);
-  beacon.visible = !activated;
+  flipTab.userData.setPulled(activated);
 
   root.userData.isActivated = () => activated;
   root.userData.activate = () => {
     if (activated) return false;
     activated = true;
-    beacon.visible = false;
+    flipTab.userData.setPulled(true);
     return true;
   };
   root.userData.update = (dt, time) => {
@@ -327,10 +327,7 @@ export function createFlipPageGlacierBridge(mats, opts = {}) {
       const eased = 1 - Math.pow(1 - flip, 3);
       hingePivot.rotation.z = (1 - eased) * (Math.PI * 0.47);
     }
-    if (!activated) {
-      beacon.position.y = 0.72 + Math.sin(time * 3.5) * 0.11;
-      beacon.rotation.y = time * 2.2;
-    }
+    flipTab.userData.update(dt, time);
   };
   root.userData.sampleSurfaceLocal = (lx, lz) => {
     if (flip < 0.75) return null;
